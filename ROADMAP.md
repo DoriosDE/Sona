@@ -25,35 +25,21 @@ Festgelegtes Desktop-Gerüst: Rust mit Tauri 2.
 
 ### v0.2.0 – KI-gestützte Diktatkorrektur
 
-Die KI-gestützte Diktatkorrektur wird vor der Desktop-Entwicklung umgesetzt und bereits in v0.2.0 in die Android-App integriert. Sie soll anschließend auch in der Desktop-Anwendung verfügbar sein. Die Korrekturlogik soll plattformübergreifend wiederverwendbar sein; eine gemeinsame Implementierung im Rust-Kern ist der vorgesehene Ansatz. Als Bedienungsreferenz dient Open Whisper.
+Lokal umgesetzt. [Bedienung, technische Grenzen und Abnahme](docs/DICTATION_CORRECTION.md).
 
-Festgelegter Umfang siehe [Diktatkorrektur](docs/DICTATION_CORRECTION.md#festgelegter-umfang-für-v020).
+- [x] Gemeinsamer Rust-Kern mit `Corrector`, Zeitlimit und deterministischem Test-Korrektor.
+- [x] Anthropic-Korrektur als unabhängiges Cargo-Feature mit bestehender Anmeldung und festem Haiku 4.5.
+- [x] Editierbarer Caveman-Standard, feste Sicherheitsanweisung und Diktat als reiner Text.
+- [x] Android-Schalter, Original übernehmen oder wiederherstellen, Abbruch und Diagnose.
+- [x] CLI und automatisierte Tests mit getrennten und kombinierten Features.
 
-- [x] Den `Corrector`-Trait und einen deterministischen Test-Korrektor in `sona-core` einführen.
-- [x] Das Modul `correction/` in `sona-anthropic` hinter dem Cargo-Feature `correction` einführen. `AnthropicCorrector` nutzt den gemeinsamen `AnthropicClient` und die bestehende Sona-OAuth-Anmeldung.
-- [ ] Verfügbare Modelle zur Laufzeit über die Models-API abfragen und zwischenspeichern. Kein Standardmodell: Das Modell wird beim ersten Einschalten gewählt.
-- [ ] Rechtschreibung, Zeichensetzung, Großschreibung, Füllwörter und eindeutige mündliche Selbstkorrekturen bereinigen. Diktierte Anweisungen bleiben Text.
-- [ ] Korrektur erst nach erfolgreichem `Session::finish()`. Zeitlimit 10 Sekunden, danach oder bei Fehler das Original. Abbruch verwirft die Ausgabe. Keine doppelte Einfügung.
-- [ ] Android: Schalter „Korrektur“ auf der Tastatur, standardmäßig aus, Zustand gespeichert. Korrigierten Text direkt einfügen, Original für das aktuelle Diktat wiederherstellbar. Während der Korrektur Original sofort übernehmen oder abbrechen.
-- [x] CLI-Befehl `correct` zum Testen der Korrektur mit eingegebenem Text.
-- [x] Testfälle aus der Diktatkorrektur. CI-Builds mit `stt`, `correction` und beiden zusammen.
-- [ ] Integration und Erprobung in der Android-App
-
-**Beispiel**
-
-Gesprochen:
-
-> wir treffen uns äh am dienstag nein am mittwoch um 14 uhr
-
-Eingefügt:
-
-> Wir treffen uns am Mittwoch um 14 Uhr.
+Die Live-Abnahme der finalen APK auf einem Gerät steht aus.
 
 ### v0.2.x – Weiterentwicklung und Optimierung
 
 Die Versionsreihe v0.2.x bleibt für die Weiterentwicklung und Optimierung der KI-gestützten Diktatkorrektur unter Android reserviert.
 
-- [ ] Laufzeiten der Korrektur messen und das Zeitlimit anpassen
+- [ ] Gemessene Laufzeiten auswerten und das Zeitlimit bei Bedarf anpassen
 - [ ] Persönliches Wörterbuch
 - [ ] Optionale lokale Verarbeitung
 

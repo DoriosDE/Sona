@@ -19,7 +19,7 @@
 | `src/stt/audio.rs` | Audioformat und erforderliche Abtastratenkonvertierung | `stt` |
 | `src/stt/transport.rs` | Verbindungsaufbau und Audiotransport | `stt` |
 | `src/stt/events.rs` | Vorschau, Endtext und Fehlerereignisse | `stt` |
-| `src/correction/mod.rs`, `src/correction/models.rs` | Textkorrektur und Modellwahl | `correction` |
+| `src/correction/mod.rs` | Textkorrektur mit festem Haiku 4.5 | `correction` |
 | `tests/` | Integrations- und Vertragstests | Je aktivierter Funktion |
 
 Anbieter mit nur einer Funktion lassen das jeweils andere Modul weg. Die Anwendung unterscheidet zwischen einkompilierten Funktionen und den Berechtigungen des angemeldeten Kontos.
@@ -41,4 +41,4 @@ Die Aufnahme läuft von `android/src/Keyboard.kt` über `Bridge.kt` und `crates/
 
 ## Geplante Erweiterungen
 
-Für v0.2.0 ist die [Diktatkorrektur](DICTATION_CORRECTION.md) nach Abschluss der Transkription vorgesehen. Ab v0.4.0 soll eine Desktop-Oberfläche mit Rust und Tauri 2 den Kern wiederverwenden. Mikrofonzugriff, Bedienung und Texteingabe bleiben plattformspezifisch. Der Desktop-Pfad `apps/desktop/` ist ein Vorschlag.
+Seit v0.2.0 läuft die optionale [Diktatkorrektur](DICTATION_CORRECTION.md) nach Abschluss der Transkription. Ab v0.4.0 soll eine Desktop-Oberfläche mit Rust und Tauri 2 den Kern wiederverwenden. Mikrofonzugriff, Bedienung und Texteingabe bleiben plattformspezifisch. Der Desktop-Pfad `apps/desktop/` ist ein Vorschlag.

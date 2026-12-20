@@ -2,6 +2,14 @@
 
 Die Einträge beschreiben den Entwicklungsverlauf. Die Zuordnung früherer Beobachtungen zu veröffentlichten Builds ist offen.
 
+## v0.2.0 – KI-gestützte Diktatkorrektur
+
+- Android und Rust-Kern unterstützen eine optionale Korrektur mit Claude Haiku 4.5 nach Abschluss der Spracherkennung.
+- Eine editierbare deutsche Caveman-Anweisung ergänzt die feste englische Sicherheitsanweisung. Das Diktat bleibt eine separate Textnachricht.
+- Die Tastatur kann das Original übernehmen oder wiederherstellen. Bei Fehlern oder nach zehn Sekunden greift sie auf das Original zurück.
+- Die Diagnose zeigt Laufzeit, Anfragekennungen und verfügbare Tokenzahlen. Die CLI unterstützt den festen Modellnamen und einen Offline-Test.
+- Android-VersionCode 20. Bestehende eigene Korrekturanweisungen bleiben beim Update erhalten.
+
 ## v0.1.11 – Android-Systemsprache für Anthropic
 
 Tastatur und Verbindungstest verwenden die primäre Systemsprache. Während der Aufnahme und im Diagnosebericht erscheint der gewählte Sprachcode. Der [Gerätetest](android/README.md) für den Sprachwechsel steht aus.

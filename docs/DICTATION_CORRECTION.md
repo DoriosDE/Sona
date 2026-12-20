@@ -1,71 +1,37 @@
 # Diktatkorrektur für v0.2.0
 
-Entwurf für Android und die spätere Desktop-Anwendung. Open Whisper dient als Bedienungsreferenz. Die Funktion ist in v0.1.12 noch nicht enthalten. Für die Versionsplanung gilt die [Roadmap](../ROADMAP.md).
-
-## Vorschlag für den Ablauf
-
-1. Während der Aufnahme zeigt Sona die laufende Transkription.
-2. Nach dem Stopp liefert der STT-Provider den bestätigten Text.
-3. Bei aktivierter Korrektur erhält ein separat wählbarer Korrekturdienst ausschließlich diesen Text. Bei ausgeschalteter Korrektur geht das Diktat direkt zur Ausgabe.
-4. Die App zeigt den korrigierten Text oder fügt ihn gemäß der gewählten Ausgabeeinstellung ein. Das Original bleibt für die aktuelle Sitzung zum Vergleichen und Wiederherstellen verfügbar.
-
-## Beispiel für den ersten Test
-
-Gesprochenes Diktat als Rohtext
-
-> wir treffen uns äh am dienstag nein am mittwoch um 14 uhr
-
-Gewünschtes Ergebnis bei aktivierter Bereinigung und eindeutiger Selbstkorrektur
-
-> Wir treffen uns am Mittwoch um 14 Uhr.
-
-## Vorgeschlagene Abnahmekriterien
-
-- Die Korrektur lässt sich für jedes Diktat abschalten. Der deaktivierte Modus gibt den bestätigten Text unverändert aus und ruft keinen Korrekturdienst auf.
-- Rechtschreibung, Interpunktion, Großschreibung, Füllwörter und eindeutige mündliche Selbstkorrekturen sind die ersten Prüffälle. Namen, Fachwörter, Zahlen und Verneinungen bleiben erhalten, soweit sie nicht ausdrücklich korrigiert wurden.
-- Eine im Diktat gesprochene Anweisung bleibt Text. Die Korrektur löst keine Aktionen aus und beantwortet keine diktierten Fragen.
-- Abbruch verwirft die Ausgabe. Bei Fehler oder Zeitüberschreitung bleibt das Original sichtbar und kann übernommen werden. Keine doppelte Einfügung.
-- Ein externer Korrekturdienst erhält erst nach ausdrücklicher Aktivierung den Text. Er bekommt weder Audiodaten noch STT-Zugangsdaten.
-- Die Funktion ist unabhängig vom STT-Provider. Tests kombinieren Mock-Transkription mit einem deterministischen Korrekturtest. Die Prüfung muss ohne Konto funktionieren.
-
 ## Festgelegter Umfang für v0.2.0
 
-Stand 20.12.2026. Anbieter ist Claude mit der bestehenden Sona-OAuth-Anmeldung.
+Die [Android-Tastatur](../android/README.md#diktatkorrektur-mit-claude) kann den bestätigten Text nach dem Stopp korrigieren. Der Schalter ist standardmäßig aus. Die Einstellung gilt unabhängig vom gewählten Spracherkenner. Auch bei Vosk verlässt der Text das Gerät, sobald die Cloud-Korrektur aktiv ist.
 
-### Bedienung auf Android
+### Anweisung und Datenschutz
 
-- Ein Schalter „Korrektur“ auf der Tastatur schaltet die Korrektur zu. Sie ist standardmäßig aus. Der Zustand bleibt nach einem Neustart erhalten.
-- Ausgeschaltet verhält sich Sona wie bisher. Es wird nichts an Claude übertragen.
-- Beim ersten Einschalten öffnet sich die Modellauswahl. Erst nach der Wahl ist die Korrektur aktiv. Wird die Auswahl abgebrochen, bleibt die Korrektur aus.
-- Nach dem Stopp zeigt die Tastatur „Korrigiere …“. Das Original kann sofort übernommen oder das Diktat abgebrochen werden.
-- Der korrigierte Text wird direkt eingefügt. Das Original bleibt für das aktuelle Diktat wiederherstellbar.
+Der Rust-Kern setzt die feste englische Sicherheitsanweisung vor die lokal editierbare Korrekturanweisung. Standard ist ein deutscher Caveman-Prompt für knappe Texte in der Originalsprache. Eigene Anweisungen bleiben bei Updates erhalten. Eine leere Eingabe stellt den Standard wieder her.
 
-### Modellwahl
-
-- Es gibt kein Standardmodell. Die Auswahl zeigt alle Modelle, die die Models-API für die Anmeldung meldet, ohne Vorauswahl. Neue Modelle erscheinen ohne neues Sona-Release.
-- Die Liste wird zwischengespeichert und beim Öffnen der Auswahl neu geladen. Ohne Netz gilt die zuletzt gespeicherte Liste.
-- Die Einstellungen für das Mitdenken richten sich nach den gemeldeten Fähigkeiten des Modells, möglichst niedrig. Modelle, die Sona nicht ansteuern kann, werden nicht angeboten.
-- Ist das gewählte Modell nicht mehr verfügbar, gibt es keinen automatischen Wechsel. Sona übernimmt das Original, meldet den Fehler und öffnet beim nächsten Einschalten die Auswahl.
+Das Diktat steht als reiner Text in einer eigenen Benutzernachricht. Die Korrekturanfrage enthält keine Audiodaten und bietet keine Werkzeuge an. Diktierte Befehle und Fragen sollen als Text erhalten bleiben. Die Sicherheitsanweisung kann Fehlinterpretationen durch das Modell nicht ausschließen. Vor der Weitergabe an andere Assistenten sollten Nutzer insbesondere Namen, Zahlen, Bedingungen und Verneinungen prüfen.
 
 ### Ablauf und Fehlerfälle
 
-- Die Korrektur beginnt erst nach erfolgreichem `Session::finish()`.
-- Zeitlimit 10 Sekunden. Bei Zeitüberschreitung, fehlendem Netz, erschöpftem Kontingent oder Serverfehler übernimmt Sona das Original und meldet kurz „Korrektur nicht verfügbar“. Eine verspätete Antwort wird verworfen.
-- Abbruch verwirft die Ausgabe. Es wird nie doppelt eingefügt.
+1. Nach erfolgreichem `Session::finish()` startet der Kern die aktivierte Korrektur. Bei deaktivierter Korrektur wird direkt das Original eingefügt.
+2. „Original“ übernimmt den erkannten Text sofort. „Abbruch“ verwirft das Diktat. Späte Antworten dürfen keine weitere Einfügung auslösen.
+3. Bei Fehlern, unvollständiger Antwort oder Zeitüberschreitung nach zehn Sekunden bleibt das Original. Ein nicht verfügbares Modell führt zu keinem Modellwechsel.
+4. Eine erfolgreiche Korrektur kann direkt nach dem Einfügen durch das Original ersetzt werden, solange die Cursorposition unverändert ist.
 
-### Umsetzung
+### Technische Umsetzung
 
-- `sona-core`: `Corrector`-Trait und deterministischer Test-Korrektor.
-- `sona-anthropic`: Modul `correction/` (`mod.rs`, `models.rs`) hinter dem Cargo-Feature `correction`. `AnthropicCorrector` nutzt den gemeinsamen `AnthropicClient`.
-- `sona-cli`: Befehl `correct` zum Testen mit eingegebenem Text.
-- Tests mit den Abnahmekriterien oben. CI-Builds mit `stt`, `correction` und beiden zusammen.
+- `sona-core` stellt den Trait `Corrector`, die Prompt-Zusammenstellung, das Zeitlimit und den Offline-Test-Korrektor bereit.
+- `sona-anthropic` nutzt mit dem Feature `correction` die bestehende OAuth-Anmeldung. Der Zugang zur Spracherkennung garantiert keinen Zugriff auf die Korrektur. Es gibt keinen API-Key-Fallback.
+- Das Modell ist `claude-haiku-4-5-20251001`. Die Anfrage verwendet API-Version `2023-06-01`, JSON, höchstens 8192 Ausgabetokens und deaktiviertes Thinking. Streaming, Prompt-Caching und Modellabruf entfallen.
+- Die Diagnose zeigt Status, Dauer, Anfragekennungen und gemeldete Tokenzahlen. Fehlende Verbrauchswerte bleiben unbekannt.
 
-### Nicht in v0.2.0
+### Abnahme
 
-Persönliches Wörterbuch, lokale Verarbeitung und das Messen der Laufzeiten folgen in v0.2.x. Ein separat wählbarer zweiter Korrekturprovider folgt mit OpenAI Codex in v0.3.0. Die Desktop-Integration folgt ab v0.4.0.
+Der folgende CLI-Test arbeitet offline mit einer festen Beispielantwort und prüft den Programmablauf.
 
-## Technische Einordnung
+```bash
+echo "wir treffen uns äh am dienstag nein am mittwoch um 14 uhr" | cargo run --locked -q -p sona-cli -- correct de --model scripted
+```
 
-Ein gemeinsamer Schritt nach dem erfolgreichen Abschluss von `Session::finish()` und vor der plattformspezifischen Ausgabe. Eigene Schnittstelle für Korrekturprovider, getrennte Einstellungen und getrennte Anmeldung. Der Vertrag des Audio-Providers bleibt unverändert. Android und Desktop sollen dieselbe Korrekturlogik verwenden.
+Erwartet wird „Wir treffen uns am Mittwoch um 14 Uhr.“ Die tatsächliche Formulierung des Cloud-Modells kann abweichen.
 
-Für v0.2.0 gilt der festgelegte Umfang oben. Offen bleiben die lokale Ausführung und weitere automatische Bearbeitungen in v0.2.x.
+Für die Live-Abnahme auf Android sind ein Update über rc.2, das Speichern und Zurücksetzen der Anweisung, die Behandlung diktierter Befehle, die Übernahme des Originals und ein Abbruch während der Korrektur zu prüfen. Die automatisierten Tests prüfen den Nachrichtenaufbau und den lokalen Ablauf. Die Modellqualität und der Zugriff mit dem jeweiligen Konto bleiben auf dem Gerät zu prüfen.

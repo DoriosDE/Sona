@@ -1,4 +1,4 @@
-# Sona 0.1.11 · Android-Diktiertastatur
+# Sona 0.2.0 · Android-Diktiertastatur
 
 Die Tastatur führt den gemeinsamen Rust-Kern auf dem Gerät aus. Der Standard ist deutsche Offline-Erkennung mit Vosk. Alternativ stehen der lokale Mock und der experimentelle Cloud-Provider Anthropic Voice zur Auswahl. Die APK enthält keine persönlichen Anmeldedaten. Das Desktop-Ziel bleibt bestehen.
 
@@ -35,14 +35,15 @@ Nur der letzte Bericht bleibt im Arbeitsspeicher. Er enthält keine Rohdaten, Tr
 
 ## Diktatkorrektur mit Claude
 
-Die Korrektur ist standardmäßig aus und unabhängig von der Spracherkennung. Sie funktioniert mit Vosk, Mock und Anthropic Voice. Ausgeschaltet verhält sich Sona wie bisher und überträgt nichts an Claude.
+Die Korrektur ist standardmäßig aus und unabhängig von der Spracherkennung. Sie nutzt Claude Haiku 4.5. Eine Cloud-Spracherkennung überträgt unabhängig von dieser Einstellung Audio.
 
-1. Bei Claude anmelden, wie unter „Anthropic Voice einrichten“ beschrieben. Bei eingeschalteter Korrektur zeigt die Einrichtung die Anmeldung auch für Vosk.
-2. Auf der Tastatur „Korrektur aus“ antippen oder in der Einrichtung „Korrektur mit Claude“ wählen. Beim ersten Einschalten erscheint die Modellauswahl. Sie zeigt ohne Vorauswahl alle Modelle, die die Models-API für die Anmeldung meldet. Ohne Netz gilt die zuletzt gespeicherte Liste. Wer die Auswahl abbricht, lässt die Korrektur ausgeschaltet. Der Zustand bleibt nach einem Neustart erhalten. „Modell ändern“ in der Einrichtung wechselt das Modell, ohne die Korrektur einzuschalten.
+1. In der Einrichtung „Korrektur mit Claude Haiku 4.5“ oder auf der Tastatur „Korrektur aus“ antippen. Der Zustand bleibt nach dem Neustart erhalten. Bei Bedarf in der Einrichtung bei Claude anmelden.
+2. Unter „Korrekturanweisung bearbeiten“ den deutschen Caveman-Standard anpassen. „Standard wiederherstellen“ und „Speichern“ setzen die Anweisung zurück. Ein leerer Eintrag hat dieselbe Wirkung.
+
 3. Nach „Stopp“ zeigt die Tastatur den erkannten Text und „Korrigiere …“. „Original“ fügt sofort den erkannten Text ein, „Abbruch“ verwirft das Diktat. Danach wird eine spätere Antwort verworfen.
 4. Der korrigierte Text wird direkt eingefügt. Solange der Cursor direkt hinter dem eingefügten Text steht, ersetzt „Original“ ihn durch den erkannten Text. Sona verfolgt dafür nur die Cursorposition und liest keinen Feldinhalt. Nach einer Cursorbewegung, einem Feldwechsel oder dem nächsten Diktat ist das Original nicht mehr wiederherstellbar.
 
-Die Korrektur beginnt erst nach dem erfolgreichen Abschluss der Spracherkennung. Claude erhält nur diesen Text, weder Audio noch Diagnosedaten. Bei fehlendem Netz, abgelehnter Anmeldung, erschöpftem Kontingent, Serverfehler oder nach 10 Sekunden fügt Sona das Original ein und meldet „Korrektur nicht verfügbar“. Ist das gewählte Modell nicht mehr verfügbar, gibt es keinen automatischen Wechsel. Sona fügt das Original ein, schaltet die Korrektur aus und öffnet beim nächsten Einschalten die Modellauswahl. Für das Mitdenken setzt Sona den niedrigsten Effort, den das Modell meldet. Die Zeit der Korrektur erscheint nach dem Einfügen in der Statuszeile.
+Nach Stopp gehen der bestätigte Text und die Anweisungen an Claude. Bei Fehlern oder nach zehn Sekunden wird das Original eingefügt. Ein fehlendes Modell deaktiviert die Korrektur. Unter „Letzte Korrekturdiagnose“ stehen die Laufzeit und, soweit gemeldet, die Tokenzahlen. Siehe [Diktatkorrektur](../docs/DICTATION_CORRECTION.md).
 
 ## Anthropic Voice einrichten
 
@@ -87,13 +88,13 @@ Nach erfolgreichem Einfügen zeigt die Tastatur zwei Zeiten. „Vorschau“ miss
 | Während der Aufnahme Feld oder Tastatur wechseln | Kein nachträgliches Einfügen, Mikrofon wird freigegeben |
 | Keine Freigabe oder Passwortfeld | Start gesperrt |
 | Mehrere Diktate | Zeiten für Vorschau und Abschluss vergleichen |
-| Korrektur erstmals einschalten, Auswahl abbrechen | Korrektur bleibt aus |
-| Mit Korrektur „wir treffen uns äh am dienstag nein am mittwoch um 14 uhr“ diktieren | „Wir treffen uns am Mittwoch um 14 Uhr.“ wird einmal eingefügt |
+| Korrektur einschalten, App neu starten | Korrektur bleibt aktiv, keine Modellauswahl |
+| Mit Korrektur „wir treffen uns äh am dienstag nein am mittwoch um 14 uhr“ diktieren | Mittwoch, 14 Uhr bleibt erhalten. Nur eine Einfügung |
 | Während „Korrigiere …“ „Original“ oder „Abbruch“ wählen | Original sofort eingefügt beziehungsweise nichts eingefügt, keine spätere Einfügung |
 | Nach der Korrektur „Original“ wählen | Korrigierter Text durch das Original ersetzt |
 | Korrektur im Flugmodus mit Vosk | Original eingefügt, Meldung „Korrektur nicht verfügbar“ |
 
-Der Gerätetest für 0.1.11 und die Live-Prüfung bei Anthropic stehen aus. Die JVM-Tests prüfen AES-GCM mit einem Testschlüssel, den JNI-Rückruf, das Ablehnen von Schreibfehlern und die lokale Abmeldung. Der Android Keystore erfordert einen separaten Gerätetest. Die JNI-Prüfung auf Linux ersetzt ihn nicht. Das kleine Sprachmodell kann Erkennungsfehler machen. Der JVM-Test prüft den JNI-Ablauf der Korrektur mit einem deterministischen Test-Korrektor. Der Gerätetest der Korrektur und ihre Live-Prüfung bei Claude stehen aus.
+Die JVM-Tests prüfen AES-GCM mit einem Testschlüssel, den JNI-Rückruf, das Ablehnen von Schreibfehlern und die lokale Abmeldung. Der Android Keystore erfordert einen separaten Gerätetest. Die JNI-Prüfung auf Linux ersetzt ihn nicht. Das kleine Sprachmodell kann Erkennungsfehler machen. Der JVM-Test prüft den JNI-Ablauf der Korrektur mit einem deterministischen Test-Korrektor. Der Gerätetest der Korrektur und ihre Live-Prüfung bei Claude stehen aus.
 
 ## APK aus dem Quellcode bauen
 
@@ -106,7 +107,7 @@ bash android/build.sh
 bash android/smoke.sh
 ```
 
-Der Build lädt die in `artifacts.sha256` festgelegten Komponenten einschließlich Kotlin, D8, Vosk 0.3.75 und `vosk-model-small-de-0.15` herunter. Er prüft ihre Hashes, baut die beiden Rust-Bibliotheken und erzeugt `target/apk/Sona-v0.1.11.apk`. Die Android-Integration verwendet direkt die SDK-Werkzeuge ohne Gradle. Die Testsignatur wird lokal im Cache unter `target/android-cache` erstellt. Sie ist nur für Testinstallationen gedacht. Ein Neubau mit einem anderen Schlüssel erfordert vor der Installation das Entfernen der vorherigen Testversion. Dabei gehen die App-Einstellungen verloren.
+Der Build lädt die in `artifacts.sha256` festgelegten Komponenten einschließlich Kotlin, D8, Vosk 0.3.75 und `vosk-model-small-de-0.15` herunter. Er prüft ihre Hashes, baut die beiden Rust-Bibliotheken und erzeugt `target/apk/Sona-v0.2.0.apk`. Die Android-Integration verwendet direkt die SDK-Werkzeuge ohne Gradle. Die Testsignatur wird lokal im Cache unter `target/android-cache` erstellt. Sie ist nur für Testinstallationen gedacht. Ein Neubau mit einem anderen Schlüssel erfordert vor der Installation das Entfernen der vorherigen Testversion. Dabei gehen die App-Einstellungen verloren.
 
 Der JNI-Test läuft mit der lokalen JVM und dem Mock. Für den optionalen Sprachtest den absoluten Dateipfad zur passenden Host-Bibliothek in `SONA_VOSK_LIBRARY` setzen und `bash android/smoke.sh /pfad/zum/entpackten/modell /pfad/test.pcm` ausführen. Nur synthetische oder nicht vertrauliche Testdaten verwenden, denn dieser Test gibt den erkannten Text im Terminal aus.
 
