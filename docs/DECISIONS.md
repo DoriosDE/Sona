@@ -34,6 +34,22 @@ Pro Anbieter gibt es ein Rust-Crate. Innerhalb von `sona-anthropic` und dem gepl
 - Anbieter-Crates hängen nicht voneinander ab. Jede Live-Vorschau stammt vom gewählten STT-Anbieter. Ein automatischer Wechsel oder die Zuschaltung eines zweiten Anbieters ist ausgeschlossen.
 - Die App bietet zur Laufzeit nur einkompilierte Funktionen an. Die Auswahl von Anbieter und Modell erfolgt für jede Funktion separat, soweit der Dienst eine Modellwahl unterstützt. Die Korrektur lässt sich ausschalten.
 
+### Namenskonvention für Anbieter-Typen
+
+Konkrete Rust-Typen folgen dem Schema **Anbieter + Funktion**. Für OpenAI verwenden wir im Rust-Code das Präfix `OpenAi`. Produkt- und Modellnamen wie Claude, Codex und Haiku gehören in die Konfiguration und die Anzeige. Die gemeinsamen Traits `Provider` und `Corrector` bleiben anbieterneutral.
+
+| Funktion | Anthropic | OpenAI |
+|---|---|---|
+| Gemeinsamer Client | `AnthropicClient` | `OpenAiClient` |
+| Authentifizierung | `AnthropicAuth` | `OpenAiAuth` |
+| OAuth | `AnthropicOAuth` | `OpenAiOAuth` |
+| Spracherkennung | `AnthropicStt` | `OpenAiStt` |
+| Diktatkorrektur | `AnthropicCorrector` | `OpenAiCorrector` |
+| Anbieterfähigkeiten | `AnthropicCapabilities` | `OpenAiCapabilities` |
+| Diagnose | `AnthropicDiagnostics` | `OpenAiDiagnostics` |
+
+Die Tabelle legt die Namen fest, soweit der Anbieter die jeweilige Funktion als eigenen Typ bereitstellt. Ein reiner STT-Anbieter kann beispielsweise allein `VoskStt` anbieten. Die Umbenennung von Rust-Typen lässt gespeicherte Provider-IDs, Einstellungen und Anmeldedaten unverändert.
+
 ### Einheitliche Modulstruktur und Reihenfolge
 
 Für beide Cloud-Crates gilt die [gemeinsame Modulübersicht](ARCHITECTURE.md#zielstruktur-der-anbieter-crates). Unter `src/` bündelt `lib.rs` die öffentlichen Schnittstellen. `auth.rs`, `oauth.rs`, `client.rs`, `capabilities.rs` und `diagnostics.rs` unterstützen die Dienste des Anbieters. `stt/` enthält `mod.rs`, `audio.rs`, `transport.rs` und `events.rs`. `correction/` enthält `mod.rs` und `models.rs`. Integrationstests liegen in `tests/`. Für fehlende Dienste sind keine leeren Module erforderlich.
