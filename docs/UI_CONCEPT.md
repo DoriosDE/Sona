@@ -81,7 +81,7 @@ stateDiagram-v2
 | Verbinden | Ruhiger Puls statt Pegel | „Verbinde …“ | Erscheint erst nach 300 ms, damit Vosk nicht flackert |
 | Aufnahme | Pegelbalken, rote Aufnahmemarke, Laufzeit | – | Vorschau erscheint wortweise, sobald der Provider sie liefert |
 | Verarbeitung | Pegel friert ein, Fortschrittspunkte | „Fertigstellen …“ | Kurz, bis `Session::finish()` zurückkehrt |
-| Korrektur | Funkel-Symbol, Schaltflächen „Original“ und „Abbruch“ | „Korrigiere …“ | Nur mit aktivierter Korrektur, Zeitlimit zehn Sekunden |
+| Korrektur | Funkel-Symbol, Schaltflächen „Original“ und „Abbruch“ | „Korrigiere …“ | Nur mit aktivierter Korrektur, Zeitlimit zehn Sekunden. Bei Fehler oder erschöpftem OpenAI-Kontingent wird das Original eingefügt und der Grund kurz genannt |
 | Eingefügt | Häkchen | „Eingefügt“ | Ersetzt sich nach 1,2 s durch Ausblenden |
 | Fehler | Warnsymbol, Kurztext | z. B. „Kein Mikrofon“ | Details im Hauptfenster unter Diagnose |
 
@@ -133,14 +133,23 @@ Ein schmales Fenster (etwa 880 × 600 px) mit Seitenleiste links und Inhalt rech
 | Bereich | Inhalt | Roadmap |
 |---|---|---|
 | Start | Status, Probierfeld, Datenschutzhinweis zum gewählten Anbieter | v0.4.0 |
-| Anbieter | Auswahl Vosk, Anthropic, Mock. OAuth-Anmeldung und Abmeldung, Zugangsstatus je Funktion. OpenAI nach v0.3.x | v0.4.3 |
-| Korrektur | Schalter, Anbieter, editierbare Anweisung mit „Standard wiederherstellen“ | v0.4.3 |
+| Anbieter | Spracherkennung: Vosk, Anthropic, Mock. Konten: Anthropic und OpenAI mit OAuth-Anmeldung, Abmeldung und Status je Funktion | v0.4.3 |
+| Korrektur | Schalter, Korrekturanbieter (Anthropic oder OpenAI), editierbare Anweisung mit „Standard wiederherstellen“ | v0.4.3 |
 | Mikrofon | Geräteauswahl, Pegeltest, Sprache | v0.4.3 |
 | Kürzel | Hotkey aufnehmen und prüfen, Konflikte anzeigen | v0.4.3 |
 | Allgemein | Autostart, Einfügemethode, Erscheinungsbild, Overlay-Position | v0.4.2 / v0.4.3 |
 | Diagnose | Verbindungsstatus, Laufzeiten, Anfragekennungen. Ohne Zugangsdaten und Diktatinhalte | v0.4.0 |
 
-Der Bereich „Anbieter“ unterscheidet wie die [Architektur](ARCHITECTURE.md#zielstruktur-der-anbieter-crates) zwischen einkompilierten Funktionen und den Berechtigungen des Kontos. Ein Eintrag zeigt „Spracherkennung“ und „Korrektur“ getrennt mit je einem Status (verfügbar, nicht freigeschaltet, nicht angemeldet).
+Der Bereich „Anbieter“ unterscheidet wie die [Architektur](ARCHITECTURE.md#zielstruktur-der-anbieter-crates) zwischen einkompilierten Funktionen und den Berechtigungen des Kontos. Ein Eintrag zeigt „Spracherkennung“ und „Korrektur“ getrennt mit je einem Status (verfügbar, nicht freigeschaltet, nicht angemeldet, nicht möglich).
+
+| Anbieter | Spracherkennung | Korrektur | Anmeldung | Hinweise in der Oberfläche |
+|---|---|---|---|---|
+| Vosk | Lokal, Standard | – | Keine | Modellstatus und Download |
+| Anthropic | Voice, experimentell | Claude Haiku 4.5 | OAuth im Browser | Voice-Zugang ist gesondert autorisiert und kann trotz Anmeldung fehlen |
+| OpenAI | „Nicht möglich“, bis ein autorisierter Zugang bestätigt ist (v0.3.1) | Über das ChatGPT-Abo, ab v0.3.0 | OAuth im Browser mit lokalem Rückruf auf `127.0.0.1` | Modell aus der Liste des Kontos, keine festen Namen. Kontolimit („Kontingent erschöpft“) wird in Overlay und Diagnose genannt |
+| Mock | Fester Testtext | – | Keine | Nur zum Ausprobieren |
+
+Die Wahl von Spracherkennung und Korrekturanbieter ist unabhängig. Vosk mit OpenAI-Korrektur ist ebenso möglich wie Anthropic Voice mit Anthropic-Korrektur. OpenAI erscheint als Spracherkenner ausgegraut mit dem Grund „Mit dem Abo derzeit nicht verfügbar“, damit der Zustand sichtbar bleibt und sich ohne Umbau ändern lässt. Es gibt keinen automatischen Wechsel zu einem anderen oder kostenpflichtigen Anbieter. Bei einem Fehler bleibt das Original.
 
 ## Ersteinrichtung
 
@@ -164,8 +173,9 @@ Sona legt keine Aufnahme- oder Verlaufdatei an. Daran ändert die Desktop-Oberfl
 | Auswahl | Hinweis |
 |---|---|
 | Vosk, Korrektur aus | „Alles bleibt auf diesem Gerät.“ |
-| Vosk, Korrektur an | „Der erkannte Text geht zur Korrektur an Anthropic.“ |
-| Anthropic Voice | „Audio geht live an Anthropic.“ |
+| Vosk, Korrektur an | „Der erkannte Text geht zur Korrektur an Anthropic.“ oder „… an OpenAI.“ je nach Korrekturanbieter |
+| Anthropic Voice, Korrektur aus | „Audio geht live an Anthropic.“ |
+| Anthropic Voice, Korrektur an | Zusätzlich der Satz zur Korrektur, mit dem gewählten Korrekturanbieter |
 
 Ein persistenter Verlauf wäre eine eigene Entscheidung (neuer ADR) und müsste standardmäßig aus sein.
 
@@ -228,7 +238,8 @@ Frontend-Technik ist noch offen. Ein kleines Framework ohne große Laufzeit (Sve
 4. **Vorschau im Overlay oder im Feld.** Das Overlay zeigt die Vorschau. Ein Einfügen in Echtzeit ins Zielfeld ist fehleranfällig (Korrekturen, Fensterwechsel) und bleibt außerhalb des Umfangs. Eingefügt wird erst der bestätigte Text.
 5. **Overlay-Position.** Unten mittig als Standard, später wählbar (unten, oben, am Cursor)?
 6. **Eigene Marke.** Ein eigenes Erscheinungsbild von Sona (Logo, Akzentfarbe) ist noch nicht entworfen.
-7. **Mehrsprachiges Diktat.** Wechsel der Diktiersprache per Overlay-Chip oder nur in den Einstellungen?
+7. **Kontingent bei OpenAI.** Bei Plus teilen sich alle Apps ein Fünf-Stunden-Kontingent. Soll Sona den Verbrauch anzeigen, sofern die Schnittstelle ihn liefert, oder nur den Fehler bei Erschöpfung?
+8. **Mehrsprachiges Diktat.** Wechsel der Diktiersprache per Overlay-Chip oder nur in den Einstellungen?
 
 ## Nächste Schritte
 
