@@ -1,5 +1,5 @@
 //! One credential owner per provider. No discovery of other applications' secrets.
-use super::{AnthropicVoice, LANGS};
+use reqwest::header::HeaderValue;
 use sona_core::{async_trait, Error, Result};
 use std::{
     future::Future,
@@ -10,7 +10,6 @@ use tokio::{
     sync::{mpsc, oneshot, watch},
     time::{timeout, Instant},
 };
-use tokio_tungstenite::tungstenite::{handshake::client::Request, http::HeaderValue};
 
 const MARGIN: Duration = Duration::from_secs(600);
 const PERIOD: Duration = Duration::from_secs(7 * 3600);
@@ -81,7 +80,7 @@ enum Command {
     Denied(Token, oneshot::Sender<()>),
 }
 
-pub(super) struct Credentials {
+pub(super) struct AnthropicAuth {
     background: bool,
     fixed: Option<Token>,
     source: Option<Arc<dyn TokenSource>>,
@@ -89,7 +88,7 @@ pub(super) struct Credentials {
     status: watch::Sender<AuthStatus>,
 }
 
-impl Credentials {
+impl AnthropicAuth {
     fn channel(&self) -> &mpsc::Sender<Command> {
         self.commands.get_or_init(|| {
             let (tx, rx) = mpsc::channel(32);
@@ -102,7 +101,7 @@ impl Credentials {
         })
     }
 
-    async fn acquire(&self, rejected: Option<Token>) -> Result<Token> {
+    pub(crate) async fn acquire(&self, rejected: Option<Token>) -> Result<Token> {
         if let Some(t) = &self.fixed {
             if !t.valid() || *self.status.borrow() == AuthStatus::SignInRequired {
                 self.status.send_replace(AuthStatus::SignInRequired);
@@ -118,7 +117,11 @@ impl Credentials {
         rx.await.map_err(|_| Error::Worker)?
     }
 
-    async fn denied(&self, t: Token) {
+    pub(crate) fn renewable(&self) -> bool {
+        self.source.is_some()
+    }
+
+    pub(crate) async fn denied(&self, t: Token) {
         if self.fixed.is_some() {
             self.status.send_replace(AuthStatus::SignInRequired);
         } else {
@@ -273,10 +276,7 @@ impl Manager {
     }
 }
 
-impl AnthropicVoice {
-    pub fn new(value: &str) -> Result<Self> {
-        Ok(Self::with_token(AccessToken::new(value, None)?))
-    }
+impl AnthropicAuth {
     pub fn with_token(token: AccessToken) -> Self {
         let status = if token.valid() {
             AuthStatus::Ready
@@ -284,66 +284,36 @@ impl AnthropicVoice {
             AuthStatus::SignInRequired
         };
         Self {
-            auth: Credentials {
-                background: false,
-                fixed: Some(Arc::new(token)),
-                source: None,
-                commands: OnceLock::new(),
-                status: watch::channel(status).0,
-            },
+            background: false,
+            fixed: Some(Arc::new(token)),
+            source: None,
+            commands: OnceLock::new(),
+            status: watch::channel(status).0,
         }
     }
     /// Reuse one instance per account on a persistent Tokio runtime.
     pub fn with_source(source: Arc<dyn TokenSource>) -> Self {
         Self {
-            auth: Credentials {
-                background: true,
-                fixed: None,
-                source: Some(source),
-                commands: OnceLock::new(),
-                status: watch::channel(AuthStatus::Idle).0,
-            },
+            background: true,
+            fixed: None,
+            source: Some(source),
+            commands: OnceLock::new(),
+            status: watch::channel(AuthStatus::Idle).0,
         }
     }
     /// For mobile hosts: no scheduled requests while the microphone is idle.
     /// The same expiry, rotation, cooldown and 401 checks apply on acquisition.
     pub fn with_on_demand_source(source: Arc<dyn TokenSource>) -> Self {
         let mut provider = Self::with_source(source);
-        provider.auth.background = false;
+        provider.background = false;
         provider
     }
     pub fn auth_status(&self) -> watch::Receiver<AuthStatus> {
-        self.auth.status.subscribe()
+        self.status.subscribe()
     }
     /// Optional warm-up before opening the microphone, also suitable for app resume.
     pub async fn prepare(&self) -> Result<()> {
-        self.auth.acquire(None).await.map(drop)
-    }
-
-    pub(super) async fn handshake<T, F, Fut>(&self, lang: &str, mut open: F) -> Result<T>
-    where
-        F: FnMut(Request) -> Fut,
-        Fut: Future<Output = Result<T>>,
-    {
-        if !LANGS.contains(&lang) {
-            return Err(Error::Language);
-        }
-        let token = self.auth.acquire(None).await?;
-        match open(Self::request(lang, &token)?).await {
-            Err(Error::Unauthorized) if self.auth.source.is_some() => {
-                let fresh = self.auth.acquire(Some(token)).await?;
-                let retry = open(Self::request(lang, &fresh)?).await;
-                if matches!(retry, Err(Error::Unauthorized)) {
-                    self.auth.denied(fresh).await;
-                }
-                retry
-            }
-            Err(Error::Unauthorized) => {
-                self.auth.denied(token).await;
-                Err(Error::Unauthorized)
-            }
-            result => result,
-        }
+        self.acquire(None).await.map(drop)
     }
 }
 
@@ -353,10 +323,10 @@ mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
     use tokio::time::advance;
 
-    fn rotating(ttl: Option<Duration>) -> (AnthropicVoice, Arc<AtomicUsize>) {
+    fn rotating(ttl: Option<Duration>) -> (AnthropicAuth, Arc<AtomicUsize>) {
         let counter = Arc::new(AtomicUsize::new(0));
         let c = counter.clone();
-        let p = AnthropicVoice::with_source(Arc::new(move || {
+        let p = AnthropicAuth::with_source(Arc::new(move || {
             let i = c.fetch_add(1, Ordering::SeqCst);
             async move {
                 AccessToken::new(
@@ -426,7 +396,7 @@ mod tests {
     async fn network_failure_keeps_valid_token_and_retries_once() {
         let calls = Arc::new(AtomicUsize::new(0));
         let c = calls.clone();
-        let p = AnthropicVoice::with_source(Arc::new(move || {
+        let p = AnthropicAuth::with_source(Arc::new(move || {
             let n = c.fetch_add(1, Ordering::SeqCst);
             async move {
                 if n == 1 {
@@ -466,7 +436,7 @@ mod tests {
 
     #[tokio::test(start_paused = true)]
     async fn timeout_has_cooldown() {
-        let p = AnthropicVoice::with_source(Arc::new(|| async { std::future::pending().await }));
+        let p = AnthropicAuth::with_source(Arc::new(|| async { std::future::pending().await }));
         assert_eq!(p.prepare().await, Err(Error::Timeout));
         let before = Instant::now();
         assert_eq!(p.prepare().await, Err(Error::Timeout));
@@ -477,7 +447,7 @@ mod tests {
     async fn login_required_blocks_silent_retries() {
         let count = Arc::new(AtomicUsize::new(0));
         let c = count.clone();
-        let p = AnthropicVoice::with_source(Arc::new(move || {
+        let p = AnthropicAuth::with_source(Arc::new(move || {
             c.fetch_add(1, Ordering::SeqCst);
             async { Err(Error::Unauthorized) }
         }));
@@ -492,7 +462,7 @@ mod tests {
     async fn on_demand_refresh_waits_for_next_use() {
         let calls = Arc::new(AtomicUsize::new(0));
         let c = calls.clone();
-        let p = AnthropicVoice::with_on_demand_source(Arc::new(move || {
+        let p = AnthropicAuth::with_on_demand_source(Arc::new(move || {
             c.fetch_add(1, Ordering::SeqCst);
             async { AccessToken::new("synthetic", None) }
         }));

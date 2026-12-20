@@ -2,6 +2,8 @@
 //! The caller supplies a bearer, OAuth grant or custom token source.
 #![forbid(unsafe_code)]
 mod auth;
+mod client;
+pub use client::AnthropicClient;
 mod diagnostics;
 pub use diagnostics::Diagnostics;
 use diagnostics::Event;
@@ -36,9 +38,63 @@ const LANGS: [&str; 20] = [
 ];
 
 pub struct AnthropicVoice {
-    auth: auth::Credentials,
+    client: std::sync::Arc<AnthropicClient>,
 }
 impl AnthropicVoice {
+    pub fn with_client(client: std::sync::Arc<AnthropicClient>) -> Self {
+        Self { client }
+    }
+
+    pub fn new(value: &str) -> Result<Self> {
+        Ok(Self::with_client(AnthropicClient::new(value)?.into()))
+    }
+
+    pub fn with_token(token: AccessToken) -> Self {
+        Self::with_client(AnthropicClient::with_token(token).into())
+    }
+
+    pub fn with_source(source: std::sync::Arc<dyn TokenSource>) -> Self {
+        Self::with_client(AnthropicClient::with_source(source).into())
+    }
+
+    pub fn with_on_demand_source(source: std::sync::Arc<dyn TokenSource>) -> Self {
+        Self::with_client(AnthropicClient::with_on_demand_source(source).into())
+    }
+
+    pub fn auth_status(&self) -> tokio::sync::watch::Receiver<AuthStatus> {
+        self.client.auth_status()
+    }
+
+    pub async fn prepare(&self) -> Result<()> {
+        self.client.prepare().await
+    }
+
+    async fn handshake<T, F, Fut>(&self, lang: &str, mut open: F) -> Result<T>
+    where
+        F: FnMut(Request) -> Fut,
+        Fut: std::future::Future<Output = Result<T>>,
+    {
+        if !LANGS.contains(&lang) {
+            return Err(Error::Language);
+        }
+        let token = self.client.auth.acquire(None).await?;
+        match open(Self::request(lang, &token)?).await {
+            Err(Error::Unauthorized) if self.client.auth.renewable() => {
+                let fresh = self.client.auth.acquire(Some(token)).await?;
+                let retry = open(Self::request(lang, &fresh)?).await;
+                if matches!(retry, Err(Error::Unauthorized)) {
+                    self.client.auth.denied(fresh).await;
+                }
+                retry
+            }
+            Err(Error::Unauthorized) => {
+                self.client.auth.denied(token).await;
+                Err(Error::Unauthorized)
+            }
+            result => result,
+        }
+    }
+
     /// Resolve the primary system locale for dictation. Never send region or extensions.
     pub fn dictation_language(tag: &str) -> &'static str {
         let base = tag
