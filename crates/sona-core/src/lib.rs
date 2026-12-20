@@ -2,6 +2,8 @@
 //! Start inside a Tokio runtime. Input: mono signed 16-bit samples at 16 kHz.
 #![forbid(unsafe_code)]
 pub use async_trait::async_trait;
+mod correction;
+pub use correction::{Correction, Corrector, Outcome, ScriptedCorrector, CORRECTION_TIMEOUT};
 use std::{sync::Arc, time::Duration};
 use thiserror::Error;
 use tokio::{
@@ -68,6 +70,8 @@ pub enum Error {
     Cancelled,
     #[error("provider task failed")]
     Worker,
+    #[error("selected model is no longer available")]
+    ModelUnavailable,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
