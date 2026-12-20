@@ -82,7 +82,7 @@ Oberfläche und Bedienung: [UI-Konzept](docs/UI_CONCEPT.md).
 - [ ] Integration der KI-gestützten Diktatkorrektur aus v0.2.0
 - [ ] Wiederverwendung des bestehenden Rust-Kerns
 - [ ] System-Tray
-- [ ] Globaler Tastatur-Hotkey
+- [ ] Globaler Tastatur-Hotkey nach [ADR-007](docs/DECISIONS.md#adr-007--hotkey-wayland-und-zwischenablage-auf-dem-desktop)
 - [ ] Mikrofonaufnahme
 - [ ] Start, Stopp und Abbruch
 - [ ] Vosk- und Anthropic-Provider
@@ -100,7 +100,8 @@ Oberfläche und Bedienung: [UI-Konzept](docs/UI_CONCEPT.md).
 - [ ] Einfügen in das aktive Eingabefeld
 - [ ] Unterstützung von Windows, macOS und Linux
 - [ ] Schutz vor versehentlichem Einfügen nach Fensterwechsel
-- [ ] Konfigurierbare Einfügemethode
+- [ ] Konfigurierbare Einfügemethode, Zwischenablage als Rückfall nach ADR-007
+- [ ] Wayland über die Portale `GlobalShortcuts` und `RemoteDesktop` mit Rückfällen nach ADR-007
 
 ### v0.4.3 – Einstellungen und Providerverwaltung
 
