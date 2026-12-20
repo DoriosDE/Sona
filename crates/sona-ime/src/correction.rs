@@ -6,7 +6,7 @@ use jni::{
     sys::jstring,
     JNIEnv,
 };
-use sona_anthropic::{AnthropicCorrector, AnthropicModel};
+use sona_anthropic::AnthropicCorrector;
 use sona_core::{Correction, Corrector, Error, Outcome, Result};
 use std::sync::Arc;
 
@@ -56,19 +56,16 @@ impl Engine {
 }
 
 #[no_mangle]
-pub extern "system" fn Java_de_sona_ime_Bridge_models(env: JNIEnv, _: JObject) -> jstring {
-    call(env, |engine, _| {
-        let account = engine.account.clone().ok_or(Error::Unauthorized)?;
-        let models = engine.rt.block_on(AnthropicCorrector::models(&account))?;
-        Ok(AnthropicModel::list_to_json(&models))
-    })
+pub extern "system" fn Java_de_sona_ime_Bridge_defaultPrompt(env: JNIEnv, _: JObject) -> jstring {
+    env.new_string(AnthropicCorrector::default_prompt())
+        .map(|s| s.into_raw())
+        .unwrap_or(std::ptr::null_mut())
 }
-
 #[no_mangle]
 pub extern "system" fn Java_de_sona_ime_Bridge_correctStart(
     env: JNIEnv,
     _: JObject,
-    model: JString,
+    prompt: JString,
     text: JString,
     language: JString,
 ) -> jstring {
@@ -76,17 +73,17 @@ pub extern "system" fn Java_de_sona_ime_Bridge_correctStart(
         if engine.correcting.is_none() {
             engine.last_corrector = None;
         }
-        let model: String = env.get_string(&model).map_err(|_| Error::Protocol)?.into();
+        let prompt: String = env.get_string(&prompt).map_err(|_| Error::Protocol)?.into();
         let text: String = env.get_string(&text).map_err(|_| Error::Protocol)?.into();
         let language: String = env
             .get_string(&language)
             .map_err(|_| Error::Language)?
             .into();
-        let model = AnthropicModel::from_json(&model).map_err(|_| Error::ModelUnavailable)?;
         let account = engine.account.clone().ok_or(Error::Unauthorized)?;
-        let corrector = Arc::new(AnthropicCorrector::new(account, model)?);
-        engine.correct_with(corrector.clone(), text, &language)?;
-        engine.last_corrector = Some(corrector);
+        let corrector = Arc::new(AnthropicCorrector::new(account, prompt)?);
+        let report = corrector.diagnostics();
+        engine.correct_with(corrector, text, &language)?;
+        engine.last_corrector = Some(report);
         Ok(String::new())
     })
 }
@@ -94,6 +91,20 @@ pub extern "system" fn Java_de_sona_ime_Bridge_correctStart(
 #[no_mangle]
 pub extern "system" fn Java_de_sona_ime_Bridge_correctPoll(env: JNIEnv, _: JObject) -> jstring {
     call(env, |engine, _| engine.poll_correction())
+}
+
+#[no_mangle]
+pub extern "system" fn Java_de_sona_ime_Bridge_correctParameters(
+    env: JNIEnv,
+    _: JObject,
+) -> jstring {
+    call(env, |engine, _| {
+        Ok(engine
+            .last_corrector
+            .as_ref()
+            .map(|c| c.report())
+            .unwrap_or_default())
+    })
 }
 
 /// Server reason of the last failed correction. No dictation text, no credentials.

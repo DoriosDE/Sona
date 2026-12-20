@@ -19,8 +19,7 @@ sona-cli vosk [lang] [--model MODEL_DIR]
 Use an unpacked model (--model or SONA_VOSK_MODEL). Set SONA_VOSK_LIBRARY to an absolute library path or place the native library beside sona-cli.
 sona-cli (login | status | migrate | logout) --oauth-dir ABSOLUTE_DIR
 sona-cli auth-check (--token-helper ABSOLUTE_PATH | --oauth-dir ABSOLUTE_DIR)
-sona-cli models [--token-helper ABSOLUTE_PATH | --oauth-dir ABSOLUTE_DIR]
-sona-cli correct [lang] --model (ID | scripted) [--token-helper ABSOLUTE_PATH | --oauth-dir ABSOLUTE_DIR]
+sona-cli correct [lang] --model (claude-haiku-4-5-20251001 | scripted) [--token-helper ABSOLUTE_PATH | --oauth-dir ABSOLUTE_DIR]
 Input: raw s16le mono 16 kHz via stdin. EOF finalizes. Ctrl+C cancels.
 correct reads UTF-8 text via stdin and sends only that text to Claude. scripted runs offline.
 demo uses synthetic silence and the mock provider. No network.
@@ -41,10 +40,8 @@ fn main() {
 async fn run() -> Result<()> {
     let mut args = std::env::args().skip(1);
     let mode = args.next().unwrap_or_else(|| "demo".to_owned());
-    match mode.as_str() {
-        "models" => return correct::models(args).await,
-        "correct" => return correct::correct(args).await,
-        _ => {}
+    if mode == "correct" {
+        return correct::correct(args).await;
     }
     let mut args = args.peekable();
     let language = if matches!(mode.as_str(), "mock" | "anthropic" | "vosk")

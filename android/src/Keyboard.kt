@@ -36,7 +36,7 @@ class Keyboard : InputMethodService() {
     private val worker=Account.worker
     private val changed=SharedPreferences.OnSharedPreferenceChangeListener { _,key ->
         if(key=="provider"){discard();idle()}
-        if(key=="correction" && active==null && !choosing)idle()
+        if(key=="correction" && active==null)idle()
     }
     override fun onCreate(){super.onCreate();prefs.registerOnSharedPreferenceChangeListener(changed)}
     private val main=Handler(Looper.getMainLooper())
@@ -44,15 +44,12 @@ class Keyboard : InputMethodService() {
     private var restore: Restore?=null
     private var selStart=-1
     private var selEnd=-1
-    private var choosing=false
     private lateinit var preview: TextView
     private lateinit var record: Button
     private lateinit var cancel: Button
     private lateinit var status: TextView
     private lateinit var toggle: Button
     private lateinit var controls: LinearLayout
-    private lateinit var chooser: ScrollView
-    private lateinit var choices: LinearLayout
 
     override fun onEvaluateFullscreenMode()=false
     override fun onCreateInputView(): View {
@@ -104,9 +101,6 @@ class Keyboard : InputMethodService() {
         row.addView(cancel,LinearLayout.LayoutParams(0,dp(54),1f))
         controls.addView(row,-1,-2)
         panel.addView(controls,-1,-2)
-        choices=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
-        chooser=ScrollView(this).apply{visibility=View.GONE;addView(choices,-1,-2)}
-        panel.addView(chooser,-1,dp(108))
         idle()
         return panel
     }
@@ -148,7 +142,7 @@ class Keyboard : InputMethodService() {
         toggle.background=box(if(on)mint else slate,12)
         toggle.setTextColor(if(on)ink else Color.WHITE)
         toggle.contentDescription=if(on)"Korrektur ausschalten" else "Korrektur einschalten"
-        toggle.isEnabled=active==null && !choosing
+        toggle.isEnabled=active==null
         toggle.alpha=if(toggle.isEnabled)1f else .6f
     }
     private fun discard() {
@@ -156,7 +150,6 @@ class Keyboard : InputMethodService() {
         active=null
         restore=null
         if(::preview.isInitialized){
-            closeChooser()
             preview.text=""
         }
     }
@@ -175,7 +168,7 @@ class Keyboard : InputMethodService() {
     override fun onFinishInputView(finishingInput:Boolean){discard();super.onFinishInputView(finishingInput)}
     override fun onFinishInput(){discard();super.onFinishInput()}
     override fun onWindowHidden(){discard();super.onWindowHidden()}
-    override fun onWindowShown(){super.onWindowShown();if(active==null && !choosing)idle()}
+    override fun onWindowShown(){super.onWindowShown();if(active==null)idle()}
     override fun onDestroy(){discard();prefs.unregisterOnSharedPreferenceChangeListener(changed);super.onDestroy()}
 
     /** Positions only. Sona never reads the field content. */
@@ -186,7 +179,7 @@ class Keyboard : InputMethodService() {
         val r=restore ?: return
         if(newSelStart!=r.end || newSelEnd!=r.end){
             restore=null
-            if(active==null && !choosing)idle("Eingefügt")
+            if(active==null)idle("Eingefügt")
         }
     }
 
@@ -269,53 +262,14 @@ class Keyboard : InputMethodService() {
     }
 
     private fun switchCorrection() {
-        if(active!=null || choosing)return
-        when {
-            Corrections.enabled(this) -> {Corrections.disable(this);idle("Korrektur aus")}
-            Corrections.model(this)!=null -> {Corrections.enable(this);idle("Korrektur an · ${Corrections.model(this)?.name}")}
-            else -> openChooser()
+        if(active!=null)return
+        if(Corrections.enabled(this)){
+            Corrections.disable(this)
+            idle("Korrektur aus")
+        }else{
+            Corrections.enable(this)
+            idle("Korrektur an · Haiku 4.5")
         }
-    }
-
-    /** First switch-on: pick a model. Cancelling keeps the correction off. */
-    private fun openChooser() {
-        choosing=true
-        controls.visibility=View.GONE
-        chooser.visibility=View.VISIBLE
-        status.text="SONA   /   Modell für die Korrektur"
-        renderToggle()
-        fill(Corrections.cached(this),"Modelle werden geladen …")
-        worker.execute {
-            val (models,note)=try {
-                Corrections.refresh(this) to null
-            } catch(e:Exception){
-                Corrections.cached(this) to Corrections.problem(e.message)+" · gespeicherte Liste"
-            } catch(_:LinkageError){
-                Corrections.cached(this) to "Native Bibliothek fehlt"
-            }
-            main.post {if(choosing)fill(models,note ?: if(models.isEmpty())"Keine Modelle verfügbar" else null)}
-        }
-    }
-    private fun fill(models:List<Model>,note:String?) {
-        choices.removeAllViews()
-        choices.addView(label("Nach Stopp geht nur der erkannte Text an Claude.",13,mint),-1,dp(28))
-        note?.let{choices.addView(label(it,13,Color.WHITE),-1,dp(28))}
-        models.forEach { m ->
-            choices.addView(action(m.name,mint,ink){
-                Corrections.choose(this,m)
-                closeChooser()
-                idle("Korrektur an · ${m.name}")
-            },LinearLayout.LayoutParams(-1,dp(44)).apply{topMargin=dp(6)})
-        }
-        choices.addView(action("Abbrechen",slate,Color.WHITE){closeChooser();idle("Korrektur bleibt aus")},
-            LinearLayout.LayoutParams(-1,dp(44)).apply{topMargin=dp(6)})
-    }
-    private fun closeChooser() {
-        if(!choosing)return
-        choosing=false
-        chooser.visibility=View.GONE
-        controls.visibility=View.VISIBLE
-        choices.removeAllViews()
     }
 
     private fun capture(t:Turn) {
@@ -389,12 +343,11 @@ class Keyboard : InputMethodService() {
             if(t.cancelled)return
             finished=true
             val result=Bridge.end(true)
-            val model=if(Corrections.enabled(this)) Corrections.model(this) else null
-            if(model==null || t.cancelled){
+            if(!Corrections.enabled(this) || t.cancelled){
                 main.post {deliver(t,result,null,null)}
                 return
             }
-            correct(t,result,model,language)
+            correct(t,result,language)
         } finally {
             try {if(!finished)Bridge.end(false)}
             finally {
@@ -412,7 +365,7 @@ class Keyboard : InputMethodService() {
     }
 
     /** Worker thread. Runs only after a successful finish; the original stays insertable meanwhile. */
-    private fun correct(t:Turn,result:String,model:Model,language:String) {
+    private fun correct(t:Turn,result:String,language:String) {
         main.post {
             if(active===t){
                 t.text=result
@@ -431,7 +384,7 @@ class Keyboard : InputMethodService() {
         var begun=false
         try {
             Account.restore(this)
-            Bridge.correctStart(model.json,result,language)
+            Bridge.correctStart(Corrections.prompt(this),result,language)
             begun=true
             while(!t.cancelled && !t.original){
                 val r=Bridge.correctPoll()
@@ -444,10 +397,13 @@ class Keyboard : InputMethodService() {
             Bridge.correctCancel()
         }
         val reason=problem?.let{Corrections.reason(it,begun)}
-        if(reason!=null)Corrections.lastProblem=reason
-        if(problem==Corrections.unavailable)Corrections.disable(this,forgetModel=true)
+
+        if(problem==Corrections.unavailable)Corrections.disable(this)
         if(t.cancelled || t.original)return
         val took=elapsedRealtime()-started
+        val params=if(begun)try{Bridge.correctParameters()}catch(_:Exception){""} else ""
+        val summary=params.ifEmpty{"Keine Anfrage gestartet"}
+        Corrections.lastReport="$summary\nGesamtdauer $took ms\n"+(reason ?: "Erfolgreich")
         main.post {deliver(t,result,corrected,problem,if(corrected!=null)took else null,reason)}
     }
 

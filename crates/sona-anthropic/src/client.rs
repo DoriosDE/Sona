@@ -10,7 +10,34 @@ pub struct AnthropicClient {
     correction: Option<watch::Sender<ServiceAccess>>,
 }
 
+#[cfg(feature = "correction")]
+pub(crate) const CORRECTION_API_VERSION: &str = "2023-06-01";
+
 impl AnthropicClient {
+    /// Sona correction HTTP profile. Kept separate from STT.
+    /// The OAuth credential must be authorized for the requested service.
+    #[cfg(feature = "correction")]
+    pub(crate) fn correction_headers(
+        authorization: reqwest::header::HeaderValue,
+    ) -> reqwest::header::HeaderMap {
+        use reqwest::header::{HeaderMap, HeaderValue, AUTHORIZATION};
+
+        let mut headers = HeaderMap::new();
+        headers.insert(AUTHORIZATION, authorization);
+        headers.insert(
+            "anthropic-version",
+            HeaderValue::from_static(CORRECTION_API_VERSION),
+        );
+        headers.insert(
+            "anthropic-beta",
+            HeaderValue::from_static("oauth-2025-04-20"),
+        );
+
+        headers.insert("content-type", HeaderValue::from_static("application/json"));
+        headers.insert("accept", HeaderValue::from_static("application/json"));
+        headers
+    }
+
     fn from_auth(auth: AnthropicAuth) -> Self {
         Self {
             auth,

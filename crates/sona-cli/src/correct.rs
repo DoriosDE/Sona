@@ -41,6 +41,12 @@ fn parse(args: impl Iterator<Item = String>) -> Result<Options> {
     if o.helper.is_some() && o.oauth_dir.is_some() {
         return Err(Error::Protocol);
     }
+    if o.model
+        .as_deref()
+        .is_some_and(|id| id != "scripted" && id != AnthropicCorrector::MODEL_ID)
+    {
+        return Err(Error::ModelUnavailable);
+    }
     Ok(o)
 }
 
@@ -52,25 +58,15 @@ fn client(o: &Options) -> Result<Arc<AnthropicClient>> {
     }))
 }
 
-/// `models` lists what the account offers. Nothing is preselected.
-pub async fn models(args: impl Iterator<Item = String>) -> Result<()> {
-    let o = parse(args)?;
-    if o.language.is_some() || o.model.is_some() {
-        return Err(Error::Protocol);
-    }
-    for m in AnthropicCorrector::models(&*client(&o)?).await? {
-        let effort = m.effort.map(|e| e.as_str()).unwrap_or("-");
-        println!("{}\t{}\teffort={effort}", m.id, m.display_name);
-    }
-    Ok(())
-}
-
 /// `correct` reads UTF-8 text from stdin. `--model scripted` runs offline.
 pub async fn correct(args: impl Iterator<Item = String>) -> Result<()> {
     let o = parse(args)?;
     let language = o.language.as_deref().unwrap_or("de").to_ascii_lowercase();
     let model = o.model.as_deref().ok_or_else(|| {
-        eprintln!("Specify --model ID. List the models with: sona-cli models");
+        eprintln!(
+            "Specify --model {} or --model scripted",
+            AnthropicCorrector::MODEL_ID
+        );
         Error::Protocol
     })?;
     let mut text = String::new();
@@ -86,13 +82,7 @@ pub async fn correct(args: impl Iterator<Item = String>) -> Result<()> {
         }
         Arc::new(ScriptedCorrector::new().reply(EXAMPLE, EXAMPLE_FIXED))
     } else {
-        let client = client(&o)?;
-        let found = AnthropicCorrector::models(&client)
-            .await?
-            .into_iter()
-            .find(|m| m.id == model)
-            .ok_or(Error::ModelUnavailable)?;
-        let anthropic = Arc::new(AnthropicCorrector::new(client, found)?);
+        let anthropic = Arc::new(AnthropicCorrector::new(client(&o)?, String::new())?);
         report = Some(anthropic.clone());
         anthropic
     };
@@ -130,12 +120,20 @@ mod tests {
 
     #[test]
     fn options() {
-        let o = parse(args(&["en", "--model", "m", "--oauth-dir", "/x"])).unwrap();
+        let o = parse(args(&[
+            "en",
+            "--model",
+            AnthropicCorrector::MODEL_ID,
+            "--oauth-dir",
+            "/x",
+        ]))
+        .unwrap();
         assert_eq!(o.language.as_deref(), Some("en"));
-        assert_eq!(o.model.as_deref(), Some("m"));
+        assert_eq!(o.model.as_deref(), Some(AnthropicCorrector::MODEL_ID));
         assert!(o.oauth_dir.is_some());
         for bad in [
             &["--model"][..],
+            &["--model", "unknown"],
             &["--model", "a", "--model", "b"],
             &["--unknown", "x"],
             &["--token-helper", "/a", "--oauth-dir", "/b"],

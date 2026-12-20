@@ -19,10 +19,8 @@ internal class Providers(private val host:Activity):LinearLayout(host) {
     private val voice=LinearLayout(host)
     private val info=host.label("",14,slate)
     private val correction=CheckBox(host)
-    private val chosen=host.label("",14,slate)
-    private val model=host.action("Modell wählen",slate,Color.WHITE){chooseModel(false)}
     private val prefsChanged=android.content.SharedPreferences.OnSharedPreferenceChangeListener { _,key ->
-        if(key=="correction" || key=="correctionModel")post{render()}
+        if(key=="correction")post{render()}
     }
     private val login=host.action("Bei Claude anmelden",ink,Color.WHITE){
         AlertDialog.Builder(host).setTitle("Bei Claude anmelden?")
@@ -89,23 +87,19 @@ internal class Providers(private val host:Activity):LinearLayout(host) {
         }
         addView(description,Params(-1,-2).apply{topMargin=host.dp(10)})
         addView(host.label("Diktatkorrektur",19).apply{typeface=Typeface.DEFAULT_BOLD},Params(-1,-2).apply{topMargin=host.dp(22)})
-        addView(host.label("Nach Stopp bereinigt Claude Rechtschreibung, Zeichensetzung, Füllwörter und eindeutige Selbstkorrekturen. Übertragen wird nur der erkannte Text, kein Audio. Standardmäßig aus, auch auf der Tastatur schaltbar. Bei Fehlern oder nach 10 Sekunden fügt Sona das Original ein. Benötigt die Anmeldung bei Claude.",15,slate),Params(-1,-2).apply{topMargin=host.dp(6)})
-        correction.text="Korrektur mit Claude"
+        addView(host.label("Nach dem Stopp formuliert Claude dein Diktat standardmäßig kurz und prägnant im Caveman-Stil. Für die Korrektur werden der erkannte Text und die Korrekturanweisung an Claude gesendet. Standardmäßig aus, auch auf der Tastatur schaltbar. Bei Fehlern oder nach 10 Sekunden fügt Sona das Original ein. Benötigt die Anmeldung bei Claude.",15,slate),Params(-1,-2).apply{topMargin=host.dp(6)})
+        correction.text="Korrektur mit Claude Haiku 4.5"
         correction.setTextColor(ink)
         correction.setOnCheckedChangeListener{_,on->
             if(on==Corrections.enabled(host))return@setOnCheckedChangeListener
-            when {
-                !on -> Corrections.disable(host)
-                Corrections.model(host)!=null -> Corrections.enable(host)
-                else -> chooseModel(true)
-            }
+            if(on) Corrections.enable(host) else Corrections.disable(host)
         }
         addView(correction,Params(-1,-2).apply{topMargin=host.dp(8)})
-        addView(chosen,Params(-1,-2))
-        addView(model,Params(-1,host.dp(48)).apply{topMargin=host.dp(6)})
-        addView(host.action("Letzte Korrekturmeldung",slate,Color.WHITE){
-            AlertDialog.Builder(host).setTitle("Korrektur · letzter Fehler")
-                .setMessage(Corrections.lastProblem.ifEmpty{"Seit dem Start der App ist keine Korrektur fehlgeschlagen."})
+        addView(host.action("Korrekturanweisung bearbeiten",slate,Color.WHITE){editPrompt()},
+            Params(-1,host.dp(48)).apply{topMargin=host.dp(6)})
+        addView(host.action("Letzte Korrekturdiagnose",slate,Color.WHITE){
+            AlertDialog.Builder(host).setTitle("Letzte Korrektur")
+                .setMessage(Corrections.lastReport.ifEmpty{"Seit dem Start der App wurde noch keine Korrektur abgeschlossen."})
                 .setPositiveButton("Schließen",null).show()
         },Params(-1,host.dp(48)).apply{topMargin=host.dp(6)})
         account.orientation=VERTICAL
@@ -164,8 +158,6 @@ internal class Providers(private val host:Activity):LinearLayout(host) {
         }
         val on=Corrections.enabled(host)
         if(correction.isChecked!=on)correction.isChecked=on
-        chosen.text=Corrections.model(host)?.let{"Modell: ${it.name}"} ?: "Noch kein Modell gewählt"
-        model.text=if(Corrections.model(host)==null)"Modell wählen" else "Modell ändern"
         voice.visibility=if(mode==Mode.CLOUD)View.VISIBLE else View.GONE
         val claude=host.claude
         val shown=account.visibility==View.VISIBLE
@@ -176,39 +168,32 @@ internal class Providers(private val host:Activity):LinearLayout(host) {
     override fun onAttachedToWindow(){super.onAttachedToWindow();host.prefs.registerOnSharedPreferenceChangeListener(prefsChanged)}
     override fun onDetachedFromWindow(){host.prefs.unregisterOnSharedPreferenceChangeListener(prefsChanged);super.onDetachedFromWindow()}
 
-    /** No preselection. Without network the last stored list is offered. */
-    private fun chooseModel(enabling:Boolean){
-        model.isEnabled=false
-        chosen.text="Modelle werden geladen …"
-        Account.worker.execute {
-            val (models,note)=try {
-                Corrections.refresh(host) to null
-            } catch(e:Exception){
-                Corrections.cached(host) to Corrections.problem(e.message)
-            } catch(_:LinkageError){
-                Corrections.cached(host) to "Native Bibliothek fehlt"
-            }
-            host.runOnUiThread {
-                if(host.isDestroyed)return@runOnUiThread
-                model.isEnabled=true
-                fun keepOff(){if(enabling)Corrections.disable(host);render()}
-                if(models.isEmpty()){
-                    AlertDialog.Builder(host).setTitle("Keine Modelle verfügbar")
-                        .setMessage((note ?: "Die Anmeldung meldet keine nutzbaren Modelle.")+" Die Korrektur bleibt aus.")
-                        .setPositiveButton("Schließen",null).setOnDismissListener{keepOff()}.show()
-                    return@runOnUiThread
-                }
-                var picked=false
-                AlertDialog.Builder(host).setTitle(if(note==null)"Modell für die Korrektur" else "Modell · gespeicherte Liste")
-                    .setItems(models.map{it.name}.toTypedArray()){_,which->
-                        picked=true
-                        Corrections.choose(host,models[which],enable=enabling)
-                    }
-                    .setNegativeButton("Abbrechen",null)
-                    .setOnDismissListener{if(!picked)keepOff() else render()}
-                    .show()
-            }
+    private fun editPrompt(){
+        val standard=Bridge.defaultPrompt()
+        val field=EditText(host).apply{
+            inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            imeOptions=EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+            minLines=4
+            maxLines=10
+            gravity=android.view.Gravity.TOP or android.view.Gravity.START
+            setText(Corrections.prompt(host).ifBlank{standard})
+            setSelection(0)
         }
+        val layout=LinearLayout(host).apply{
+            orientation=VERTICAL
+            setPadding(host.dp(20),host.dp(8),host.dp(20),0)
+            addView(host.label("Lokal gespeichert und bei jeder Korrektur an Claude gesendet. Leer lassen für den Caveman-Stil. Eine feste Sicherheitsanweisung wird automatisch vorangestellt.",14,slate))
+            addView(field,Params(-1,-2))
+            addView(host.action("Standard wiederherstellen",slate,Color.WHITE){
+                field.setText(standard)
+                field.setSelection(0)
+            },Params(-1,host.dp(48)))
+        }
+        AlertDialog.Builder(host).setTitle("Korrekturanweisung")
+            .setView(ScrollView(host).apply{addView(layout)})
+            .setNegativeButton("Abbrechen",null)
+            .setPositiveButton("Speichern"){_,_->Corrections.savePrompt(host,field.text.toString())}
+            .show()
     }
 
     private fun task(block:()->String){

@@ -88,8 +88,8 @@ fun main(args: Array<String>) {
         }
         error("correction did not finish")
     }
-    check(runCatching{Bridge.models()}.isFailure)
-    check(runCatching{Bridge.correctStart("{}",raw,"de")}.isFailure)
+    check(Bridge.defaultPrompt().startsWith("Überarbeite den diktierten Text im Caveman-Stil."))
+    check(runCatching{Bridge.correctStart("",raw,"de")}.isFailure)
     check(runCatching{Bridge.correctPoll()}.isFailure)
     probe.correct(raw,0,false)
     check(poll()=="Wir treffen uns am Mittwoch um 14 Uhr.")
@@ -105,6 +105,7 @@ fun main(args: Array<String>) {
     Bridge.start("")
     Bridge.push(frame,320)
     check(Bridge.end(true)=="Hallo von Sona.")
+    check(Bridge.correctParameters().isEmpty())
     check(Bridge.correctReport().isEmpty())
     println("JNI correction poll, model loss, busy, take original and no login, empty report OK")
     if (args.size == 2) {

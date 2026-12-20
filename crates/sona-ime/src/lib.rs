@@ -22,7 +22,7 @@ struct Engine {
     account: Option<Arc<sona_anthropic::AnthropicClient>>,
     cloud: Option<Arc<sona_anthropic::AnthropicStt>>,
     correcting: Option<tokio::task::JoinHandle<sona_core::Outcome>>,
-    last_corrector: Option<Arc<sona_anthropic::AnthropicCorrector>>,
+    last_corrector: Option<sona_anthropic::CorrectionReport>,
     offline: Option<Arc<Vosk>>,
     rt: Runtime,
 }

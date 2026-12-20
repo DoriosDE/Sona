@@ -15,7 +15,7 @@ pub use auth::{AccessToken, AuthStatus, TokenSource};
 pub use capabilities::AnthropicCapabilities;
 pub use client::AnthropicClient;
 #[cfg(feature = "correction")]
-pub use correction::{AnthropicCorrector, AnthropicModel, Effort};
+pub use correction::{AnthropicCorrector, CorrectionReport};
 #[cfg(feature = "stt")]
 pub use diagnostics::AnthropicDiagnostics;
 pub use oauth::{AnthropicOAuth, OAuthSource, RefreshStore, SecureStorage};
