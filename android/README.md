@@ -45,6 +45,19 @@ Die Korrektur ist standardmäßig aus und unabhängig von der Spracherkennung. S
 
 Nach Stopp gehen der bestätigte Text und die Anweisungen an Claude. Bei Fehlern oder nach zehn Sekunden wird das Original eingefügt. Ein fehlendes Modell deaktiviert die Korrektur. Unter „Letzte Korrekturdiagnose“ stehen die Laufzeit und, soweit gemeldet, die Tokenzahlen. Siehe [Diktatkorrektur](../docs/DICTATION_CORRECTION.md).
 
+### Korrektur mit OpenAI über das ChatGPT-Abo (Testbuild für v0.3.0)
+
+**Experimentell.** Statt Claude kann ein OpenAI-Modell korrigieren. Sona nutzt dafür dein ChatGPT-Abo, ohne API-Key und ohne API-Abrechnung. Audio geht nie an OpenAI. Es korrigiert immer nur der gewählte Anbieter, ohne automatischen Wechsel.
+
+1. In der Einrichtung unter „Diktatkorrektur“ „OpenAI · ChatGPT-Abo“ wählen und „Mit ChatGPT anmelden“ antippen.
+2. Die Anmeldeseite öffnet sich im Systembrowser. Nach der Anmeldung leitet der Browser an `http://127.0.0.1:<Port>/auth/callback` zurück. Diese Adresse beantwortet Sona selbst auf dem Gerät. Der Browser meldet „Sona ist angemeldet“. Danach zu Sona zurückwechseln. Sona wartet bis zu fünf Minuten.
+3. Nach der Anmeldung „Modell wählen“ antippen. Die Liste stammt aus deinem Abo.
+4. Dann die Korrektur einschalten. Status, Diagnose und die Rückkehr zum Original funktionieren wie bei Claude.
+
+Dieser Rückweg über 127.0.0.1 ist für Android-Apps nicht offiziell dokumentiert. Mehrere veröffentlichte Android-Apps nutzen ihn. Bei Plus teilt sich Sona das Fünf-Stunden-Kontingent mit allen Apps, die das Abo nutzen. Kontolimits zeigt die Korrekturdiagnose an.
+
+Kontokennung und Refresh-Token liegen getrennt vom Claude-Zugang in `noBackupFilesDir/openai.v1`, verschlüsselt mit einem eigenen AES-GCM-Schlüssel im Android Keystore. Die Installationskennung liegt in den App-Einstellungen und bleibt nach der Abmeldung erhalten. „Von ChatGPT abmelden“ widerruft den Zugang bei OpenAI und löscht Schlüssel, Datei und Modellwahl. Zum Wechsel des ChatGPT-Kontos zuerst abmelden.
+
 ## Anthropic Voice einrichten
 
 1. Im Sona-Fenster unter „Spracherkennung“ auf „Anthropic“ tippen und die Übertragung an den Cloud-Dienst bestätigen. Die Einstellung gilt für die gesamte Tastatur. Der aktive Modus steht über der Vorschau. Die bisherige Mock-Einstellung bleibt beim Update erhalten.

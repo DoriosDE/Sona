@@ -268,7 +268,7 @@ class Keyboard : InputMethodService() {
             idle("Korrektur aus")
         }else{
             Corrections.enable(this)
-            idle("Korrektur an · Haiku 4.5")
+            idle("Korrektur an · "+Corrections.reviser(this).badge)
         }
     }
 
@@ -383,8 +383,7 @@ class Keyboard : InputMethodService() {
         var problem:String?=null
         var begun=false
         try {
-            Account.restore(this)
-            Bridge.correctStart(Corrections.prompt(this),result,language)
+            Corrections.start(this,result,language)
             begun=true
             while(!t.cancelled && !t.original){
                 val r=Bridge.correctPoll()

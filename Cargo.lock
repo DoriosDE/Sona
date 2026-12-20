@@ -1839,6 +1839,7 @@ dependencies = [
  "sona-anthropic",
  "sona-core",
  "sona-mock",
+ "sona-openai",
  "sona-vosk",
  "tokio",
  "zeroize",

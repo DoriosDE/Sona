@@ -16,9 +16,18 @@ internal object Bridge {
     external fun push(pcm: ShortArray, count: Int): String
     external fun end(commit: Boolean): String
     external fun defaultPrompt(): String
-    external fun correctStart(prompt: String, text: String, language: String): String
+    /** provider: "anthropic" or "openai". model: OpenAI slug, empty for Anthropic. */
+    external fun correctStart(provider: String, model: String, prompt: String, text: String, language: String): String
     external fun correctPoll(): String
     external fun correctCancel(): String
     external fun correctParameters(): String
     external fun correctReport(): String
+    external fun openaiHostId(): String
+    external fun openaiLoginStart(hostId: String, previous: String, rotation: Any): String
+    external fun openaiLoginPoll(): String
+    external fun openaiLoginCancel(): String
+    external fun openaiConfigure(account: String, refresh: ByteArray, rotation: Any): String
+    external fun openaiForget(): String
+    external fun openaiModels(): String
+    external fun openaiRevoke(account: String, refresh: ByteArray): String
 }

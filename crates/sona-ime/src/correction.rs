@@ -8,10 +8,32 @@ use jni::{
 };
 use sona_anthropic::AnthropicCorrector;
 use sona_core::{Correction, Corrector, Error, Outcome, Result};
+use sona_openai::OpenAiCorrector;
 use std::sync::Arc;
 
 /// Dictations longer than this are inserted without correction.
 const MAX_TEXT: usize = 20_000;
+
+/// Diagnostics of the provider that handled the last correction.
+pub(crate) enum Report {
+    Anthropic(sona_anthropic::CorrectionReport),
+    OpenAi(sona_openai::CorrectionReport),
+}
+
+impl Report {
+    fn report(&self) -> String {
+        match self {
+            Self::Anthropic(r) => r.report(),
+            Self::OpenAi(r) => r.report(),
+        }
+    }
+    fn last_failure(&self) -> Option<String> {
+        match self {
+            Self::Anthropic(r) => r.last_failure(),
+            Self::OpenAi(r) => r.last_failure(),
+        }
+    }
+}
 
 impl Engine {
     /// Starts only after `Session::finish()` returned the text. At most one correction at a time.
@@ -65,6 +87,8 @@ pub extern "system" fn Java_de_sona_ime_Bridge_defaultPrompt(env: JNIEnv, _: JOb
 pub extern "system" fn Java_de_sona_ime_Bridge_correctStart(
     env: JNIEnv,
     _: JObject,
+    provider: JString,
+    model: JString,
     prompt: JString,
     text: JString,
     language: JString,
@@ -73,15 +97,32 @@ pub extern "system" fn Java_de_sona_ime_Bridge_correctStart(
         if engine.correcting.is_none() {
             engine.last_corrector = None;
         }
+        let provider: String = env
+            .get_string(&provider)
+            .map_err(|_| Error::Protocol)?
+            .into();
+        let model: String = env.get_string(&model).map_err(|_| Error::Protocol)?.into();
         let prompt: String = env.get_string(&prompt).map_err(|_| Error::Protocol)?.into();
         let text: String = env.get_string(&text).map_err(|_| Error::Protocol)?.into();
         let language: String = env
             .get_string(&language)
             .map_err(|_| Error::Language)?
             .into();
-        let account = engine.account.clone().ok_or(Error::Unauthorized)?;
-        let corrector = Arc::new(AnthropicCorrector::new(account, prompt)?);
-        let report = corrector.diagnostics();
+        // Only the selected provider receives the text. No fallback to the other one.
+        let (corrector, report): (Arc<dyn Corrector>, Report) = match provider.as_str() {
+            "anthropic" => {
+                let account = engine.account.clone().ok_or(Error::Unauthorized)?;
+                let c = Arc::new(AnthropicCorrector::new(account, prompt)?);
+                let report = Report::Anthropic(c.diagnostics());
+                (c, report)
+            }
+            "openai" => {
+                let c = Arc::new(OpenAiCorrector::new(engine.openai()?, model, prompt)?);
+                let report = Report::OpenAi(c.diagnostics());
+                (c, report)
+            }
+            _ => return Err(Error::Protocol),
+        };
         engine.correct_with(corrector, text, &language)?;
         engine.last_corrector = Some(report);
         Ok(String::new())

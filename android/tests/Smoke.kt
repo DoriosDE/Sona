@@ -10,6 +10,12 @@ class Probe {
     external fun remote(draft:Boolean): String
     external fun rotate(): String
     external fun correct(text:String,delayMs:Int,fail:Boolean): String
+    var openaiSaved=false
+    fun save(bytes:ByteArray):Boolean {
+        bytes.fill(0)
+        openaiSaved=true
+        return accept
+    }
     fun save(bytes:ByteArray,expiry:Long):Boolean {
         check(expiry==123000L && bytes.contentEquals("synthetic-rotation".toByteArray()))
         bytes.fill(0)
@@ -89,7 +95,9 @@ fun main(args: Array<String>) {
         error("correction did not finish")
     }
     check(Bridge.defaultPrompt().startsWith("Überarbeite den diktierten Text im Caveman-Stil."))
-    check(runCatching{Bridge.correctStart("",raw,"de")}.isFailure)
+    check(runCatching{Bridge.correctStart("anthropic","","",raw,"de")}.isFailure)
+    check(runCatching{Bridge.correctStart("openai","gpt-test","",raw,"de")}.isFailure)
+    check(runCatching{Bridge.correctStart("other","","",raw,"de")}.isFailure)
     check(runCatching{Bridge.correctPoll()}.isFailure)
     probe.correct(raw,0,false)
     check(poll()=="Wir treffen uns am Mittwoch um 14 Uhr.")
@@ -108,6 +116,33 @@ fun main(args: Array<String>) {
     check(Bridge.correctParameters().isEmpty())
     check(Bridge.correctReport().isEmpty())
     println("JNI correction poll, model loss, busy, take original and no login, empty report OK")
+    val pair=Envelope.pair("{\"client_id\":\"oaiapp_1\",\"subject\":\"u\"}","rt-1".toByteArray())
+    val (account,refresh)=Envelope.unpair(Envelope.open(Envelope.seal(pair,key,"de.sona.ime.openai.v1"),key,"de.sona.ime.openai.v1"))
+    check(account.contains("oaiapp_1") && refresh.contentEquals("rt-1".toByteArray()))
+    check(Envelope.unpair(Envelope.pair("","rt-0".toByteArray())).first.isEmpty())
+    check(runCatching{Envelope.open(Envelope.seal(pair,key,"de.sona.ime.openai.v1"),key)}.isFailure)
+    println("OpenAI envelope pair, label binding OK")
+    val host=Bridge.openaiHostId()
+    check(Regex("urn:uuid:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}").matches(host))
+    check(runCatching{Bridge.openaiLoginStart("not-a-host","",probe)}.isFailure)
+    val signIn=Bridge.openaiLoginStart(host,"",probe)
+    check(signIn.startsWith("https://auth.openai.com/api/accounts/authorize?"))
+    check(signIn.contains("client_id=dynamic_agent_client") && signIn.contains("agent_name_hint=Sona"))
+    check(signIn.contains("redirect_uri=http%3A%2F%2F127.0.0.1%3A") && signIn.contains("chatgpt.tokens.use.direct"))
+    check(!signIn.contains("code_verifier"))
+    check(Bridge.openaiLoginPoll().isEmpty())
+    val returning=Bridge.openaiLoginStart(host,"{\"client_id\":\"oaiapp_1\",\"subject\":\"u\"}",probe)
+    check(returning.contains("client_id=oaiapp_1") && !returning.contains("agent_name_hint"))
+    Bridge.openaiLoginCancel()
+    check(runCatching{Bridge.openaiLoginPoll()}.isFailure)
+    check(runCatching{Bridge.openaiConfigure("{}","rt".toByteArray(),probe)}.isFailure)
+    check(runCatching{Bridge.openaiModels()}.isFailure)
+    Bridge.openaiConfigure("{\"client_id\":\"oaiapp_1\",\"subject\":\"u\"}","rt-1".toByteArray(),probe)
+    check(runCatching{Bridge.correctStart("openai","bad slug","",raw,"de")}.isFailure)
+    Bridge.openaiForget()
+    check(runCatching{Bridge.openaiModels()}.isFailure)
+    check(!probe.openaiSaved)
+    println("JNI OpenAI sign-in URL, returning account, cancel, configure and forget OK")
     if (args.size == 2) {
         Bridge.start(args[0])
         val audio = ByteBuffer.wrap(File(args[1]).readBytes()).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
