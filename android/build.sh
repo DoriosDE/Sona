@@ -39,7 +39,8 @@ key="$cache/test.p12"
 if [[ ! -f $key ]]; then
   keytool -genkeypair -keystore "$key" -storepass android -alias sona-test -keyalg RSA -keysize 3072 -validity 3650 -dname "CN=Sona Local Test"
 fi
-apk="$out/Sona-v0.1.11.apk"
+version=$(sed -n 's/.*android:versionName="\([^"]*\)".*/\1/p' android/AndroidManifest.xml)
+apk="$out/Sona-v$version.apk"
 "$bt/apksigner" sign --ks "$key" --ks-pass pass:android --out "$apk" "$out/aligned.apk"
 "$bt/apksigner" verify --verbose "$apk"
 "$bt/zipalign" -c -P 16 4 "$apk"
