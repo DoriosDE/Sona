@@ -19,6 +19,19 @@ jobs:
           fi
       - name: Test standalone speech recognition
         run: cargo +1.89.0 test --locked -p sona-anthropic --no-default-features --features stt
+      - name: Test standalone correction without WebSocket dependencies
+        run: |
+          cargo +1.89.0 clippy --locked -p sona-anthropic --no-default-features --features correction --all-targets -- -D warnings
+          cargo +1.89.0 test --locked -p sona-anthropic --no-default-features --features correction
+          deps=$(cargo +1.89.0 tree --locked -p sona-anthropic --no-default-features --features correction -e normal)
+          if grep -Fq tokio-tungstenite <<< "$deps"; then
+            echo "Unexpected WebSocket dependency in correction-only build"
+            exit 1
+          fi
+      - name: Test speech recognition and correction together
+        run: |
+          cargo +1.89.0 clippy --locked -p sona-anthropic --no-default-features --features stt,correction --all-targets -- -D warnings
+          cargo +1.89.0 test --locked -p sona-anthropic --no-default-features --features stt,correction
   desktop:
     strategy:
       fail-fast: false
@@ -32,6 +45,11 @@ jobs:
       - run: cargo +1.89.0 clippy --locked --workspace --all-targets -- -D warnings
       - run: cargo +1.89.0 test --locked --workspace
       - run: cargo +1.89.0 run --locked -p sona-cli -- demo
+      - name: Correct the reference dictation offline
+        shell: bash
+        run: |
+          out=$(echo "wir treffen uns äh am dienstag nein am mittwoch um 14 uhr" | cargo +1.89.0 run --locked -q -p sona-cli -- correct de --model scripted)
+          test "$out" = "Wir treffen uns am Mittwoch um 14 Uhr."
       - name: Test Linux credential storage with an isolated keyring
         if: runner.os == 'Linux'
         run: |
