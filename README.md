@@ -4,7 +4,7 @@ Der Workspace enthält den plattformunabhängigen Diktierkern, drei Provider und
 
 ## Projektstand
 
-Der Android-Prototyp wurde mit Live-Vorschau und Textübernahme erprobt. Für v0.1.11 stehen der Sprachwechsel auf einem Gerät und der Live-Test mit Anthropic noch aus. Als Nächstes folgt die [KI-gestützte Diktatkorrektur](docs/DICTATION_CORRECTION.md) für Android in v0.2.0. Die Desktop-Anwendung mit Rust und Tauri 2 beginnt mit v0.3.0.
+Der Android-Prototyp wurde mit Live-Vorschau und Textübernahme erprobt. Für v0.1.11 stehen der Sprachwechsel auf einem Gerät und der Live-Test mit Anthropic noch aus. Als Nächstes folgt die [KI-gestützte Diktatkorrektur](docs/DICTATION_CORRECTION.md) für Android in v0.2.0. Die Desktop-Anwendung mit Rust und Tauri 2 beginnt mit v0.4.0.
 
 [Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md) · [Architektur](docs/ARCHITECTURE.md) · [Entscheidungen](docs/DECISIONS.md) · [Android-PoC](docs/ANDROID_POC.md)
 

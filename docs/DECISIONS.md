@@ -2,7 +2,7 @@
 
 ## ADR-001 – Desktop mit Rust und Tauri 2
 
-Beschlossen für v0.3.0. Die Desktop-Anwendung soll denselben Rust-Kern wie die Android-Tastatur verwenden.
+Beschlossen für v0.4.0. Die Desktop-Anwendung soll denselben Rust-Kern wie die Android-Tastatur verwenden.
 
 ## ADR-002 – Sprache für Android
 
@@ -18,7 +18,7 @@ Die [Roadmap](../ROADMAP.md) sieht die Integration in v0.2.0 und die Optimierung
 
 ## ADR-005 – Getrennte Providerwahl
 
-Für die geplante Korrektur wird nur der bestätigte Endtext übergeben. Claude soll die vorhandene OAuth-Sitzung verwenden. Es gibt keinen API-Key-Fallback. OpenAI Codex ist als zweiter KI-Provider für v0.2.1 vorgesehen.
+Für die geplante Korrektur wird nur der bestätigte Endtext übergeben. Claude soll die vorhandene OAuth-Sitzung verwenden. Es gibt keinen API-Key-Fallback. OpenAI Codex ist als zweiter KI-Provider für v0.3.0 vorgesehen.
 
 ## ADR-006 – Anbieterbasierte Crate-Architektur mit Cargo-Features
 
@@ -56,7 +56,7 @@ Für beide Cloud-Crates gilt die [gemeinsame Modulübersicht](ARCHITECTURE.md#zi
 
 In v0.1.12 dient `sona-anthropic` als Referenz. Dabei prüfen wir, welche Schnittstellen für Fähigkeiten, Fehler, Diagnosen, Audioformate und Tokenverwaltung anbieterübergreifend in `sona-core` gehören. Die konkreten OAuth-Abläufe bleiben beim Anbieter. Das bisherige Diktierverhalten muss erhalten bleiben.
 
-Danach folgt das Korrekturmodul für Claude (v0.2.0). Vor dem Desktop-Grundgerüst folgen `sona-openai` mit Abo-Anmeldung und Codex-Korrektur (v0.2.1), die zugangsabhängige Realtime-Spracherkennung von OpenAI (v0.2.2) und der Vergleich beider Anbieter (v0.2.3). Die Berechtigung für Textkorrektur wird unabhängig vom Audiozugang geprüft.
+Danach folgen das Korrekturmodul für Claude (v0.2.0) und seine Optimierung unter Android (v0.2.x). Vor dem Desktop-Grundgerüst (v0.4.0) folgen `sona-openai` mit Abo-Anmeldung und Codex-Korrektur (v0.3.0), die zugangsabhängige Realtime-Spracherkennung von OpenAI (v0.3.1) und der Vergleich beider Anbieter (v0.3.2). Die Berechtigung für Textkorrektur wird unabhängig vom Audiozugang geprüft.
 
 ### Begründung und Folgen
 

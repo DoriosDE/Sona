@@ -48,9 +48,13 @@ Eingefügt:
 
 > Wir treffen uns am Mittwoch um 14 Uhr.
 
-### v0.2.1 – OpenAI Codex als zweiter KI-Korrekturprovider
+### v0.2.x – Weiterentwicklung und Optimierung
 
-Die OpenAI-Teile waren zuvor in v0.1.x geplant. Sie folgen nach der Claude-Korrektur und vor dem Desktop-Grundgerüst, weil der Abo-Zugang derzeit nur Text erlaubt.
+Die Versionsreihe v0.2.x bleibt für die Weiterentwicklung und Optimierung der KI-gestützten Diktatkorrektur unter Android reserviert.
+
+### v0.3.0 – OpenAI Codex als zweiter KI-Korrekturprovider
+
+Die OpenAI-Teile waren zuvor in v0.1.x und v0.2.x geplant. Sie folgen nach der Claude-Korrektur und ihrer Optimierung unter Android und vor dem Desktop-Grundgerüst, weil der Abo-Zugang derzeit nur Text erlaubt.
 
 - [ ] `sona-openai` nach derselben Struktur wie `sona-anthropic` aufbauen. OAuth mit PKCE, geschützte Speicherung, Token-Erneuerung und Abmeldung vorsehen.
 - [ ] [Registrierung und Anmeldung](https://developers.openai.com/siwc/token-sharing-open-source/sign-in) gemäß Doku: Erstregistrierung mit `dynamic_agent_client` und `agent_name_hint=Sona`, ausgegebene `client_id` je Konto speichern, dauerhafte `ext_agent_host_id` je Installation, Rückruf über `http://127.0.0.1:<port>/auth/callback`, ID-Token gegen die JWKS prüfen, Refresh-Token bei Abmeldung widerrufen.
@@ -59,9 +63,9 @@ Die OpenAI-Teile waren zuvor in v0.1.x geplant. Sie folgen nach der Claude-Korre
 - [ ] Nur den bestätigten Text an den gewählten Korrekturprovider übergeben, unabhängig von der Spracherkennung
 - [ ] Kombinationen mit Vosk und Anthropic STT sowie Abbruch und Rückkehr zum Original testen
 
-### v0.2.2 – OpenAI Realtime STT über das Abo
+### v0.3.1 – OpenAI Realtime STT über das Abo
 
-Setzt die OpenAI-Anmeldung aus v0.2.1 voraus.
+Setzt die OpenAI-Anmeldung aus v0.3.0 voraus.
 
 - [x] [ASA](https://github.com/FezVrasta/ai-subscription-assist/blob/b5f456c065de0a5d53463fa7a06080cada9a0da8/custom_components/ai_subscription_assist/stt.py#L54-L56) prüfen. Die STT-Integration ist dort auf Claude beschränkt.
 - [ ] Einen für Sona autorisierten Abo-Zugang für reine Live-Transkription ohne generierte Antworten bestätigen. Bis dahin bleibt die Funktion offen.
@@ -70,17 +74,13 @@ Setzt die OpenAI-Anmeldung aus v0.2.1 voraus.
 **Zugangsstatus am 20.12.2026**
 Der [offizielle Abo-Zugang für Apps](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations) unterstützt derzeit weder Audioeingaben noch die Transkriptions-API. Die [Diktierfunktion von Codex](https://github.com/openai/codex/blob/main/codex-rs/backend-client/src/client.rs) verarbeitet einzelne Audioclips. Daraus ergibt sich keine Freigabe für Sona. Bis zur Bestätigung bleibt die OpenAI-Spracherkennung offen. Es gibt keinen automatischen Wechsel auf eine kostenpflichtige API. Die Textkorrektur kann unabhängig davon weiterentwickelt werden.
 
-### v0.2.3 – Anbieter vergleichen und optimieren
+### v0.3.2 – Anbieter vergleichen und optimieren
 
 - [ ] Anthropic und bei verfügbarem Zugang OpenAI mit denselben deutschen Testdiktaten einzeln prüfen. Zeit bis zur ersten Vorschau, Zeit ab Stopp bis zum Endtext und Erkennungsqualität vergleichen.
 - [ ] Abbruch, Feldwechsel, Netzwerkfehler und Kontolimits prüfen. Kein automatischer Anbieterwechsel.
 - [ ] Je nach Funktionsumfang STT allein, Korrektur allein und beide zusammen in der CI testen. Abhängigkeiten und APK-Größe vergleichen. Diese Prüfungen bei Einführung der Korrekturmodule fortführen.
 
-### v0.2.x – Weiterentwicklung und Optimierung
-
-Die weiteren Versionen der Reihe v0.2.x bleiben für die Weiterentwicklung und Optimierung der KI-gestützten Diktatkorrektur unter Android reserviert.
-
-### v0.3.0 – Desktop-Grundgerüst
+### v0.4.0 – Desktop-Grundgerüst
 
 - [ ] Plattformübergreifende Desktop-Anwendung
 - [ ] Integration der KI-gestützten Diktatkorrektur aus v0.2.0
@@ -91,7 +91,7 @@ Die weiteren Versionen der Reihe v0.2.x bleiben für die Weiterentwicklung und O
 - [ ] Start, Stopp und Abbruch
 - [ ] Vosk- und Anthropic-Provider
 
-### v0.3.1 – Diktier-Overlay
+### v0.4.1 – Diktier-Overlay
 
 - [ ] Schwebendes, kompaktes Vorschaufenster
 - [ ] Wortweise Live-Transkription
@@ -99,14 +99,14 @@ Die weiteren Versionen der Reihe v0.2.x bleiben für die Weiterentwicklung und O
 - [ ] Aufnahme- und Verbindungsstatus
 - [ ] Kein Fokusverlust der aktiven Anwendung
 
-### v0.3.2 – Systemweite Texteingabe
+### v0.4.2 – Systemweite Texteingabe
 
 - [ ] Einfügen in das aktive Eingabefeld
 - [ ] Unterstützung von Windows, macOS und Linux
 - [ ] Schutz vor versehentlichem Einfügen nach Fensterwechsel
 - [ ] Konfigurierbare Einfügemethode
 
-### v0.3.3 – Einstellungen und Providerverwaltung
+### v0.4.3 – Einstellungen und Providerverwaltung
 
 - [ ] Grafische Providerauswahl
 - [ ] OAuth-Anmeldung und sichere Tokenverwaltung
@@ -115,7 +115,7 @@ Die weiteren Versionen der Reihe v0.2.x bleiben für die Weiterentwicklung und O
 - [ ] Konfigurierbare Hotkeys
 - [ ] Autostart
 
-### v0.4.0 – Distribution
+### v0.5.0 – Distribution
 
 - [ ] Installationspakete
 - [ ] Automatische Updates
