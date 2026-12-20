@@ -3,6 +3,22 @@ on: [push, pull_request]
 permissions:
   contents: read
 jobs:
+  anthropic:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install 1.89.0 --profile minimal --component clippy
+      - name: Check account-only build without workspace feature unification
+        run: |
+          cargo +1.89.0 clippy --locked -p sona-anthropic --no-default-features --all-targets -- -D warnings
+          cargo +1.89.0 test --locked -p sona-anthropic --no-default-features
+          deps=$(cargo +1.89.0 tree --locked -p sona-anthropic --no-default-features -e normal)
+          if grep -Fq tokio-tungstenite <<< "$deps"; then
+            echo "Unexpected WebSocket dependency in account-only build"
+            exit 1
+          fi
+      - name: Test standalone speech recognition
+        run: cargo +1.89.0 test --locked -p sona-anthropic --no-default-features --features stt
   desktop:
     strategy:
       fail-fast: false
