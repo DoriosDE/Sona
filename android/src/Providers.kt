@@ -34,7 +34,9 @@ internal class Providers(private val host:Activity):LinearLayout(host) {
     private val openaiCancel=host.action("Anmeldung abbrechen",slate,Color.WHITE){
         openaiPolling=false
         SignInService.stop(host)
-        openaiTask {OpenAi.cancelLogin();OpenAi.status(host)}
+        openaiCancel.visibility=View.GONE
+        openaiLogin.visibility=View.VISIBLE
+        openaiTask {OpenAi.cancelLogin();"Anmeldung abgebrochen. "+OpenAi.status(host)}
     }
     private val openaiLogout=host.action("Von ChatGPT abmelden",0xffe6ece9.toInt(),ink){
         AlertDialog.Builder(host).setTitle("Von ChatGPT abmelden?")
@@ -360,6 +362,11 @@ internal class Providers(private val host:Activity):LinearLayout(host) {
                 openaiModel.visibility=if(signedIn)View.VISIBLE else View.GONE
                 openaiLogout.visibility=if(signedIn)View.VISIBLE else View.GONE
                 openaiLogin.text=if(signedIn)"Erneut mit ChatGPT anmelden" else "Mit ChatGPT anmelden"
+                // Without a running sign-in, offer sign-in again instead of cancel.
+                if(!openaiPolling){
+                    openaiCancel.visibility=View.GONE
+                    openaiLogin.visibility=View.VISIBLE
+                }
                 openaiInfo.text=result
             }
         }
