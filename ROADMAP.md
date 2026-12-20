@@ -7,11 +7,11 @@
 - [x] Android-PoC erfolgreich erprobt
 - [x] Diagnosemodus und genaue Streaming-Parameter anhand des Quellcodes verifizieren
 
-Zuletzt getaggt wurde v0.1.11. Siehe [Android-PoC](docs/ANDROID_POC.md).
+Siehe [Android-PoC](docs/ANDROID_POC.md).
 
 ### v0.1.12 – Anthropic als Referenz für ADR-006
 
-Die [Architekturentscheidung](docs/DECISIONS.md#adr-006--anbieterbasierte-crate-architektur-mit-cargo-features) ist beschlossen. Vor Beginn der Implementierung erfolgt eine gesonderte Rücksprache und Freigabe.
+Die [Architekturentscheidung](docs/DECISIONS.md#adr-006--anbieterbasierte-crate-architektur-mit-cargo-features) ist umgesetzt.
 
 - [x] `sona-anthropic` gemäß der [Modulübersicht](docs/ARCHITECTURE.md#zielstruktur-der-anbieter-crates) aufteilen. Die bestehende Spracherkennung aus `lib.rs` nach `stt/` verschieben.
 - [x] Die [Namenskonvention aus ADR-006](docs/DECISIONS.md#namenskonvention-für-anbieter-typen) anwenden. `AnthropicVoice` in `AnthropicStt` umbenennen und Exporte, CLI, IME, Tests und Beispiele anpassen. Bestehende Provider-IDs und gespeicherte Einstellungen beibehalten.
@@ -25,15 +25,14 @@ Festgelegtes Desktop-Gerüst: Rust mit Tauri 2.
 
 ### v0.2.0 – KI-gestützte Diktatkorrektur
 
-Lokal umgesetzt. [Bedienung, technische Grenzen und Abnahme](docs/DICTATION_CORRECTION.md).
+Abgeschlossen. [Bedienung, technische Grenzen und Abnahme](docs/DICTATION_CORRECTION.md).
 
 - [x] Gemeinsamer Rust-Kern mit `Corrector`, Zeitlimit und deterministischem Test-Korrektor.
 - [x] Anthropic-Korrektur als unabhängiges Cargo-Feature mit bestehender Anmeldung und festem Haiku 4.5.
 - [x] Editierbarer Caveman-Standard, feste Sicherheitsanweisung und Diktat als reiner Text.
 - [x] Android-Schalter, Original übernehmen oder wiederherstellen, Abbruch und Diagnose.
 - [x] CLI und automatisierte Tests mit getrennten und kombinierten Features.
-
-Die Live-Abnahme der finalen APK auf einem Gerät steht aus.
+- [x] Gerätetest mit der APK 0.2.0.
 
 ### v0.2.x – Weiterentwicklung und Optimierung
 
