@@ -99,10 +99,12 @@ impl AnthropicStt {
                 .map(|(socket, _)| socket)
                 .map_err(map_error)
         });
-        let socket = timeout(Duration::from_secs(12), opening).await.map_err(|_| {
-            self.client.record_stt(ServiceAccess::Unavailable);
-            Error::Timeout
-        })??;
+        let socket = timeout(Duration::from_secs(12), opening)
+            .await
+            .map_err(|_| {
+                self.client.record_stt(ServiceAccess::Unavailable);
+                Error::Timeout
+            })??;
         exchange(socket, io, trace).await
     }
 }
