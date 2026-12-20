@@ -314,3 +314,13 @@ fn system_locale_selects_only_supported_language_in_request() {
         assert_eq!(AnthropicVoice::dictation_language(code), code);
     }
 }
+
+#[tokio::test]
+async fn invalid_language_never_starts_login_or_opens_a_socket() {
+    let source = Arc::new(Source(AtomicUsize::new(0)));
+    let p = AnthropicVoice::with_source(source.clone());
+    assert_eq!(p.id(), "anthropic-voice");
+    let result = p.handshake("zz", |_| async { Ok(()) }).await;
+    assert_eq!(result, Err(Error::Language));
+    assert_eq!(source.0.load(Ordering::SeqCst), 0);
+}
