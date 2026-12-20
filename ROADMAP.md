@@ -13,10 +13,10 @@ Zuletzt getaggt wurde v0.1.11. Siehe [Android-PoC](docs/ANDROID_POC.md).
 
 Die [Architekturentscheidung](docs/DECISIONS.md#adr-006--anbieterbasierte-crate-architektur-mit-cargo-features) ist beschlossen. Vor Beginn der Implementierung erfolgt eine gesonderte Rücksprache und Freigabe.
 
-- [ ] `sona-anthropic` gemäß der [Modulübersicht](docs/ARCHITECTURE.md#zielstruktur-der-anbieter-crates) aufteilen. Die bestehende Spracherkennung aus `lib.rs` nach `stt/` verschieben.
-- [ ] Die [Namenskonvention aus ADR-006](docs/DECISIONS.md#namenskonvention-für-anbieter-typen) anwenden. `AnthropicVoice` in `AnthropicStt` umbenennen und Exporte, CLI, IME, Tests und Beispiele anpassen. Bestehende Provider-IDs und gespeicherte Einstellungen beibehalten.
-- [ ] Die gemeinsame Anmeldung in `AnthropicClient` bündeln und den WebSocket-Handshake nach `stt/transport.rs` verschieben. Ab v0.2.0 soll `AnthropicCorrector` denselben Client unabhängig von `AnthropicStt` nutzen.
-- [ ] Gemeinsame Schnittstellen in `sona-core` prüfen und die Cargo-Features `stt` und `correction` für die jeweils verfügbaren Module einführen.
+- [x] `sona-anthropic` gemäß der [Modulübersicht](docs/ARCHITECTURE.md#zielstruktur-der-anbieter-crates) aufteilen. Die bestehende Spracherkennung aus `lib.rs` nach `stt/` verschieben.
+- [x] Die [Namenskonvention aus ADR-006](docs/DECISIONS.md#namenskonvention-für-anbieter-typen) anwenden. `AnthropicVoice` in `AnthropicStt` umbenennen und Exporte, CLI, IME, Tests und Beispiele anpassen. Bestehende Provider-IDs und gespeicherte Einstellungen beibehalten.
+- [x] Die gemeinsame Anmeldung in `AnthropicClient` bündeln und den WebSocket-Handshake nach `stt/transport.rs` verschieben. Ab v0.2.0 soll `AnthropicCorrector` denselben Client unabhängig von `AnthropicStt` nutzen.
+- [x] Gemeinsame Schnittstellen in `sona-core` prüfen und das Cargo-Feature `stt` einführen. Das Feature `correction` folgt mit dem Korrekturmodul in v0.2.0.
 - [ ] Mit v0.1.11 vergleichen. Anmeldung, Token-Erneuerung, native Vorschau, Stopp, Abbruch, Feldwechsel und Diagnosen müssen erhalten bleiben.
 
 ### v0.1.13 – OpenAI-Crate und Abo-Anmeldung
@@ -47,6 +47,7 @@ Festgelegtes Desktop-Gerüst: Rust mit Tauri 2.
 
 Die KI-gestützte Diktatkorrektur wird vor der Desktop-Entwicklung umgesetzt und bereits in v0.2.0 in die Android-App integriert. Sie soll anschließend auch in der Desktop-Anwendung verfügbar sein. Die Korrekturlogik soll plattformübergreifend wiederverwendbar sein; eine gemeinsame Implementierung im Rust-Kern ist der vorgesehene Ansatz. Als Bedienungsreferenz dient Open Whisper.
 
+- [ ] Den `Corrector`-Trait in `sona-core` und das Modul `correction/` in `sona-anthropic` hinter dem Cargo-Feature `correction` einführen. `AnthropicCorrector` nutzt den gemeinsamen `AnthropicClient`.
 - [ ] Claude mit bestehender Sona-OAuth-Anmeldung und einstellbarem Modell, standardmäßig Haiku 4.5
 - [ ] Integration und Erprobung in der Android-App
 - [ ] Plattformübergreifend wiederverwendbare Korrekturlogik
@@ -71,7 +72,7 @@ Eingefügt:
 
 - [ ] [Anmeldung und Modellauswahl über das Abo](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference) ohne separaten API-Key und ohne automatischen Wechsel zur API-Abrechnung
 - [ ] Nur den bestätigten Text an den gewählten Korrekturprovider übergeben, unabhängig von der Spracherkennung
-- [ ] Kombinationen mit Vosk und Anthropic Voice sowie Abbruch und Rückkehr zum Original testen
+- [ ] Kombinationen mit Vosk und Anthropic STT sowie Abbruch und Rückkehr zum Original testen
 
 ### v0.2.x – Weiterentwicklung und Optimierung
 
