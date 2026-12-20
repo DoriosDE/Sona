@@ -1,0 +1,220 @@
+//! A single serial JNI worker owns the engine. No native handles escape to Kotlin.
+mod cloud;
+use jni::{
+    objects::{JObject, JShortArray, JString},
+    sys::{jint, jstring},
+    JNIEnv,
+};
+use sona_core::{Error, Phase, Provider, Result, Session, Updates, FRAME_SAMPLES};
+use sona_vosk::{ModelSpec, Vosk};
+use std::{
+    cell::RefCell,
+    panic::{catch_unwind, AssertUnwindSafe},
+    sync::Arc,
+};
+use tokio::runtime::{Builder, Runtime};
+
+struct Engine {
+    active: Option<(Session, Updates)>,
+    trace: Option<Arc<sona_anthropic::Diagnostics>>,
+    login: Option<(sona_anthropic::OAuthLogin, std::time::Instant)>,
+    cloud: Option<Arc<sona_anthropic::AnthropicVoice>>,
+    offline: Option<Arc<Vosk>>,
+    rt: Runtime,
+}
+impl Engine {
+    fn new() -> Result<Self> {
+        let rt = Builder::new_multi_thread()
+            .worker_threads(1)
+            .enable_all()
+            .build()
+            .map_err(|_| Error::Worker)?;
+        Ok(Self {
+            active: None,
+            offline: None,
+            trace: None,
+            login: None,
+            cloud: None,
+            rt,
+        })
+    }
+    fn start(&mut self, path: &str) -> Result<String> {
+        if self.active.is_some() {
+            return Err(Error::Busy);
+        }
+        let provider: Arc<dyn Provider> = if path.is_empty() {
+            Arc::new(sona_mock::Mock::default())
+        } else {
+            self.model(path)?
+        };
+        self.begin(provider, "de")
+    }
+    fn model(&mut self, path: &str) -> Result<Arc<Vosk>> {
+        if self
+            .offline
+            .as_ref()
+            .is_none_or(|v| v.model().directory() != std::path::Path::new(path))
+        {
+            let spec = ModelSpec::new(path, "de").map_err(|_| Error::Protocol)?;
+            self.offline = Some(Arc::new(Vosk::load(spec).map_err(|_| Error::Service)?));
+        }
+        self.offline.clone().ok_or(Error::Worker)
+    }
+    fn begin(&mut self, provider: Arc<dyn Provider>, language: &str) -> Result<String> {
+        if self.active.is_some() {
+            return Err(Error::Busy);
+        }
+        let _guard = self.rt.enter();
+        let session = Session::start(provider, language)?;
+        let updates = session.updates();
+        self.active = Some((session, updates));
+        Ok(String::new())
+    }
+    fn ready(&self) -> Result<String> {
+        let (_, updates) = self.active.as_ref().ok_or(Error::Closed)?;
+        match updates.latest().phase {
+            Phase::Connecting => Ok(String::new()),
+            Phase::Listening => Ok("ready".into()),
+            Phase::Failed(e) => Err(e),
+            _ => Err(Error::Closed),
+        }
+    }
+    fn push(&mut self, frame: &[i16]) -> Result<String> {
+        let (session, updates) = self.active.as_ref().ok_or(Error::Closed)?;
+        session.try_push(frame)?;
+        let s = updates.latest();
+        if let Phase::Failed(e) = s.phase {
+            return Err(e);
+        }
+        Ok([s.committed, s.pending].join(" ").trim().to_owned())
+    }
+    fn end(&mut self, commit: bool) -> Result<String> {
+        let Some((session, _)) = self.active.take() else {
+            return Err(Error::Closed);
+        };
+        if commit {
+            self.rt.block_on(session.finish())
+        } else {
+            self.rt.block_on(session.cancel());
+            Ok(String::new())
+        }
+    }
+}
+thread_local! {static ENGINE:RefCell<Option<Engine>>=const{RefCell::new(None)};}
+fn call(
+    mut env: JNIEnv<'_>,
+    work: impl FnOnce(&mut Engine, &mut JNIEnv<'_>) -> Result<String>,
+) -> jstring {
+    let output = catch_unwind(AssertUnwindSafe(|| {
+        ENGINE.with_borrow_mut(|slot| {
+            if slot.is_none() {
+                *slot = Some(Engine::new()?);
+            }
+            work(slot.as_mut().ok_or(Error::Worker)?, &mut env)
+        })
+    }))
+    .unwrap_or(Err(Error::Worker));
+    match output {
+        Ok(value) => env
+            .new_string(value)
+            .map(|s| s.into_raw())
+            .unwrap_or(std::ptr::null_mut()),
+        Err(e) => {
+            let _ = env.throw_new("java/lang/IllegalStateException", e.to_string());
+            std::ptr::null_mut()
+        }
+    }
+}
+#[no_mangle]
+pub extern "system" fn Java_de_sona_ime_Bridge_start(
+    env: JNIEnv,
+    _: JObject,
+    path: JString,
+) -> jstring {
+    call(env, |engine, env| {
+        let path: String = env.get_string(&path).map_err(|_| Error::Protocol)?.into();
+        engine.start(&path)
+    })
+}
+#[no_mangle]
+pub extern "system" fn Java_de_sona_ime_Bridge_push(
+    env: JNIEnv,
+    _: JObject,
+    data: JShortArray,
+    len: jint,
+) -> jstring {
+    call(env, |engine, env| {
+        if !(1..=FRAME_SAMPLES as jint).contains(&len) {
+            return Err(Error::InvalidFrame);
+        }
+        let mut frame = [0; FRAME_SAMPLES];
+        let slice = &mut frame[..len as usize];
+        env.get_short_array_region(&data, 0, slice)
+            .map_err(|_| Error::InvalidFrame)?;
+        engine.push(slice)
+    })
+}
+#[no_mangle]
+pub extern "system" fn Java_de_sona_ime_Bridge_end(
+    env: JNIEnv,
+    _: JObject,
+    commit: jni::sys::jboolean,
+) -> jstring {
+    call(env, |engine, _| engine.end(commit != 0))
+}
+
+// Host-only provider, with or without a remote draft.
+#[cfg(all(debug_assertions, not(target_os = "android")))]
+#[no_mangle]
+pub extern "system" fn Java_de_sona_ime_Probe_remote(
+    env: JNIEnv,
+    _: JObject,
+    draft: jni::sys::jboolean,
+) -> jstring {
+    struct Remote(bool);
+    #[sona_core::async_trait]
+    impl Provider for Remote {
+        fn id(&self) -> &'static str {
+            "final-only"
+        }
+        async fn run(&self, io: &mut sona_core::Stream) -> Result<()> {
+            io.ready();
+            while io.recv().await.is_some() {
+                if self.0 {
+                    io.partial("Server-Entwurf");
+                }
+            }
+            io.partial("Server-Endtext");
+            io.commit();
+            Ok(())
+        }
+    }
+    call(env, |engine, _| {
+        engine.begin(Arc::new(Remote(draft != 0)), "de")
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn one_commit_per_session() {
+        let mut e = Engine::new().unwrap();
+        e.start("").unwrap();
+        assert_eq!(e.start(""), Err(Error::Busy));
+        e.push(&[0; 320]).unwrap();
+        assert_eq!(e.end(true).unwrap(), "Hallo von Sona.");
+        assert_eq!(e.end(true), Err(Error::Closed));
+        assert_eq!(e.push(&[1]), Err(Error::Closed));
+    }
+    #[test]
+    fn cancellation_allows_restart_and_clears_audio() {
+        let mut e = Engine::new().unwrap();
+        e.start("").unwrap();
+        e.push(&[0]).unwrap();
+        assert_eq!(e.end(false).unwrap(), "");
+        e.start("").unwrap();
+        assert_eq!(e.push(&[0; 321]), Err(Error::InvalidFrame));
+        assert_eq!(e.end(true), Err(Error::EmptyAudio));
+    }
+}

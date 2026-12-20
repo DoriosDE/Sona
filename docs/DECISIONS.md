@@ -1,10 +1,17 @@
 # Architekturentscheidungen
 
-## ADR-001: Desktop mit Rust und Tauri 2
-Status: beschlossen.
+## ADR-001 – Desktop mit Rust und Tauri 2
 
-## ADR-002: Sprache für Android
-Aktueller dokumentierter Ansatz: Android-Systemsprache für den Sprachparameter nutzen. Automatische Erkennung bei fehlendem Parameter ist nicht verifiziert.
+Beschlossen für v0.3.0. Die Desktop-Anwendung soll denselben Rust-Kern wie die Android-Tastatur verwenden.
 
-## ADR-003: Native Live-Vorschau
-Anthropic-Live-Vorschau ohne Vosk als Zwischenstufe ist das dokumentierte Entwicklungsziel. Die konkrete Provider-Implementierung muss am Quellcode geprüft werden.
+## ADR-002 – Sprache für Android
+
+Seit v0.1.11 verwenden Tastatur und Verbindungstest die primäre Android-Systemsprache. Unbekannte Sprachcodes führen zu `en`. Eine automatische Erkennung durch den Server wird damit nicht vorausgesetzt.
+
+## ADR-003 – Native Live-Vorschau
+
+Seit v0.1.10 verwendet der Anthropic-Modus Servertexte ohne lokale Vosk-Zwischenstufe. [Diagnose und offene Prüfungen](ANDROID_POC.md).
+
+## ADR-004 – Diktatkorrektur zuerst auf Android
+
+Die [Roadmap](../ROADMAP.md) sieht die Integration in v0.2.0 und die Optimierung unter Android in v0.2.x vor. Die gemeinsame Rust-Implementierung ist der vorgesehene Ansatz. Die [Abnahmekriterien](DICTATION_CORRECTION.md) sind ein Entwurf.

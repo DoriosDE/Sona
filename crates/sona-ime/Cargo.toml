@@ -1,0 +1,18 @@
+[package]
+name = "sona-ime"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib","rlib"]
+
+[dependencies]
+sona-core.workspace = true
+sona-anthropic.workspace = true
+zeroize = "1"
+sona-mock.workspace = true
+sona-vosk.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread"] }
+jni = "0.21"

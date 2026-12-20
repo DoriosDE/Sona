@@ -1,0 +1,97 @@
+# Sona 0.1.11 · Android-Diktiertastatur
+
+Die Tastatur führt den gemeinsamen Rust-Kern auf dem Gerät aus. Der Standard ist deutsche Offline-Erkennung mit Vosk. Alternativ stehen der lokale Mock und der experimentelle Cloud-Provider Anthropic Voice zur Auswahl. Die APK enthält keine persönlichen Anmeldedaten. Das Desktop-Ziel bleibt bestehen.
+
+## Auf dem Gerät starten
+
+1. Die testsignierte APK auf einem Gerät ab Android 9 mit ARM64 oder x86-64 installieren. Beim ersten Vosk-Diktat entpackt Sona das deutsche Modell in den privaten App-Speicher. Dafür zusätzlich rund 100 MB frei halten.
+2. Sona öffnen, die Mikrofonberechtigung erteilen, unter „Tastatur aktivieren“ die Eingabemethode „Sona Diktat“ zulassen und unter „Sona auswählen“ zur Tastatur wechseln. Android zeigt bei der Aktivierung eine Systemwarnung für Eingabemethoden an. Für den ersten Versuch ein leeres Testfeld ohne sensible Inhalte verwenden.
+3. In das Testfeld tippen, „Start“ drücken und auf „Jetzt sprechen …“ warten. Einen kurzen Satz auf Deutsch sagen. Beim ersten Laden kann es einige Sekunden dauern, bis das Mikrofon startet.
+4. Die Vorschau erscheint nur auf der Tastatur. „Stopp“ fügt den bestätigten Text ein. „Abbruch“ verwirft die Aufnahme. „Wechsel“ führt zur vorherigen Tastatur oder zur Systemauswahl.
+5. Für einen reproduzierbaren Test in der Einrichtungsansicht den Mock aktivieren und das Eingabefeld neu öffnen. Der Mock benötigt ebenfalls die Mikrofonfreigabe. Sein Ergebnis ist immer „Hallo von Sona.“.
+
+Die Tastatur ist für normale Textfelder bestimmt. Als Passwort markierte Felder und andere Eingabetypen sperren die Aufnahme. Sie fragt keinen vorhandenen Feldinhalt ab. Android stellt der Tastatur den Zugang zum aktuellen Eingabefeld bereit. Beim Feldwechsel wird der alte Aufnahmeauftrag ungültig. Der Audiostream und das Diktat werden von Sona nicht in Dateien geschrieben. Die Ziel-App verarbeitet den eingefügten Text nach ihren eigenen Regeln. Die APK fordert RECORD_AUDIO und INTERNET an. Ohne Auswahl von Anthropic verarbeiten Vosk und Mock Audio ausschließlich lokal.
+
+## Diktiersprache für Anthropic
+
+Bei jedem Diktat und bei „Voice ohne Mikrofon prüfen“ liest Sona die erste Android-Systemsprache. Ab Android 13 verwendet die App dafür LocaleManager, auf älteren Geräten die Systemressourcen. Der Rust-Provider sendet nur den unterstützten Sprachcode, beispielsweise `language=de` für de-AT oder `language=fr` für fr-CA. Regionen und Sprachvarianten entfallen. Für eine leere oder nicht unterstützte Systemsprache gilt Englisch. Es findet keine automatische Erkennung aus dem Audio statt.
+
+Die Tastatur zeigt den Code während der Aufnahme. Er erscheint auch im Prüfergebnis und im optionalen Diagnosebericht. Änderungen gelten ab der nächsten Aufnahme. Das deutsche Vosk-Modell bleibt unverändert.
+
+## Vorschau mit Anthropic
+
+Die Android-Tastatur verwendet im Anthropic-Modus ausschließlich den WebSocket-Stream. Der Rust-Provider fordert mit `use_conversation_engine=true` und `stt_provider=deepgram-nova3` die Streaming-Konfiguration an. Die Verbindung geht an Anthropic. Es gibt keine zusätzliche Verbindung von Sona zu Deepgram. Der Dienst ist experimentell und kann die Parameter ignorieren oder ablehnen. Vosk steht separat für die Offline-Erkennung bereit.
+
+`TranscriptInterim` und `TranscriptText` ersetzen den laufenden Entwurf. `TranscriptEndpoint` bestätigt den Abschnitt. Der Text wird nach „Stopp“ einmal eingefügt. Liefert der Server erst dann Text, bleibt die Vorschau während des Sprechens leer.
+
+### Diagnosemodus
+
+1. Unter „Anthropic“ die Option „Diagnosemodus für Anthropic“ aktivieren. Sie ist anfangs ausgeschaltet.
+2. In einem normalen Textfeld mindestens fünf Sekunden diktieren, eine Pause machen, weitersprechen und „Stopp“ drücken.
+3. In der Sona-App „Letzte Diagnose anzeigen“ öffnen. „Aufnahme“ und „Ab Aufnahmeende“ trennen die Phasen beim Schließen des Audioeingangs in Rust. Die Werte zeigen Anzahl sowie ersten und letzten Empfang pro Nachrichtentyp in Millisekunden ab Streambereitschaft. Die erste Vorschau misst separat die Aktualisierung des Textfelds ab Mikrofonstart.
+4. Bei Textmeldungen nur nach Aufnahmeende kam keine frühe Textantwort an. Bei frühen Textmeldungen ohne sichtbare Vorschau können leere Inhalte oder die Anzeige in Android eine Rolle spielen. Unbekannte Typen werden zusammengefasst.
+
+Nur der letzte Bericht bleibt im Arbeitsspeicher. Er enthält keine Rohdaten, Transkripte oder Zugangsdaten. Die Einstellung selbst bleibt gespeichert. Ausschalten, Abmelden oder Prozessende entfernt den Bericht.
+
+## Anthropic Voice einrichten
+
+1. Im Sona-Fenster unter „Spracherkennung“ auf „Anthropic“ tippen und die Übertragung an den Cloud-Dienst bestätigen. Die Einstellung gilt für die gesamte Tastatur. Der aktive Modus steht über der Vorschau. Die bisherige Mock-Einstellung bleibt beim Update erhalten.
+2. „Bei Claude anmelden“ wählen, den Hinweis prüfen und bei entsprechender Genehmigung den Browser öffnen. Auf claude.ai anmelden und den angezeigten Code vollständig kopieren. Über die App-Übersicht zu Sona zurückkehren, „Autorisierungscode eingeben“ wählen und mit „Übernehmen“ bestätigen. Alternativ gibt es „Token manuell einrichten“. Das Eingabefeld ist verdeckt, Android-Autofill und das Speichern des Feldinhalts sind deaktiviert. Bei Bedarf zum Eingeben über „Wechsel“ eine vertrauenswürdige Tastatur wählen. Keine Geheimnisse im Chat, in Fehlerberichten oder in Screenshots teilen.
+3. „Voice ohne Mikrofon prüfen“ öffnet eine echte TLS-Verbindung. Der Provider überträgt Authentifizierung, Protokollparameter und eine kurze synthetische Stille. Diese Prüfung öffnet kein Mikrofon und bestätigt nur den Verbindungsaufbau. Sie kann eine Token-Erneuerung auslösen.
+4. Zum Diktieren „Start“ drücken. Erst nach „Jetzt sprechen …“ sprechen. Sona überträgt das Mikrofon-Audio mit 16 kHz über WebSocket an Anthropic. Bereits gesendete Audiodaten lassen sich durch „Abbruch“ nicht zurückholen.
+5. „Lokal abmelden“ entfernt die Anmeldung und den zugehörigen Schlüssel und wählt Vosk. Die Abmeldung widerruft keine bereits ausgestellten Berechtigungen beim Anbieter. Ein einfacher Wechsel zu Vosk behält den Zugang für eine spätere Auswahl.
+
+### Voraussetzungen und Speicherung
+
+Der private Sprachdienst ist experimentell. [Anthropics Regeln](https://code.claude.com/docs/en/legal-and-compliance) schließen das Anbieten eines Claude.ai-Logins in Drittanbieter-Apps aus. Die experimentelle Anmeldung verwendet die öffentliche Claude-Code-Client-ID aus Sona 0.1.3. Auch wenn der Browser Claude Code nennt, erhält Sona die Tokens. Nur einen ausdrücklich für diese Anwendung und den Voice-Dienst autorisierten Zugang verwenden. Weder ein gewöhnlicher API-Key noch ein Claude-Abo allein genügen. Keine Zugangsdaten anderer Apps oder parallel rotierende Refresh-Tokens übernehmen.
+
+| Auswahl | Eingabe | Speicherung |
+|---|---|---|
+| Browser | Code oder Code#state | Der Refresh-Token wird wie bei der manuellen OAuth-Eingabe verschlüsselt. |
+| Temporär | Voice-Access-Token ohne Bearer-Präfix | Nur im Arbeitsspeicher, bis zur Abmeldung, Ersetzung oder zum Prozessende. Bei Ablauf erneut einrichten. |
+| OAuth | Für Sona freigegebene Client-ID und eigener Refresh-Token | AES-256-GCM in einer privaten Datei außerhalb der Backups. Den Schlüssel erzeugt Android Keystore. Der Access-Token bleibt im Arbeitsspeicher. |
+
+Der Rust-Kern tauscht den Code mit PKCE direkt bei Anthropic ein. Der Verifier verbleibt im Arbeitsspeicher. Ein mitgelieferter state muss zur Anmeldung passen. Nach zehn Minuten, Prozessende, Anbieterwechsel oder einem Einlöseversuch einen neuen Login starten. Abbruch und abgelehnte Codes lassen den bisherigen Zugang bestehen. Eine erfolgreiche Anmeldung garantiert keinen Zugriff auf Voice.
+
+Für den temporären Modus eine bestehende OAuth-Anmeldung vorher lokal entfernen. Bei der manuellen Token-Eingabe ersetzt das Übernehmen die bisherige lokale Anmeldung, auch wenn der Dienst die neue Anmeldung später ablehnt. Die Statuszeit ist die letzte bekannte Ablaufzeit des Access-Tokens. Es gibt keinen Klartext-Ersatzspeicher. Die App fordert keine biometrische Bestätigung an.
+
+Rust erneuert den Zugang bei Bedarf beim Verbindungsaufbau und berücksichtigt den Ablauf sowie einen begrenzten Wiederholungsversuch bei HTTP 401. Während die Tastatur ruht, erfolgt keine geplante Erneuerung. Die App schreibt rotierte Tokens über JNI atomar und prüft das Ergebnis durch Entschlüsselung. Eine Generationsnummer sperrt verspätete Schreibzugriffe nach Abmeldung oder Kontowechsel. Bei Ablehnung oder Verbindungsproblemen wechselt Sona nicht selbsttätig den Anbieter.
+
+## Was Rust übernimmt
+
+`AudioRecord` liefert PCM16, mono, 16 kHz und bis zu 320 Samples pro Block. Eine serielle Arbeitsschleife in Kotlin ruft die JNI-Methoden in `Bridge.kt` auf. Die native Engine hält die Tokio-Runtime und das Modell für die Dauer des Arbeits-Threads. Das gemeinsame Rust-Paket `sona-vosk` nutzt den bestehenden Vertrag von `sona-core`. Rust bildet Teilergebnisse, bestätigt Abschnitte und beendet oder verwirft die Sitzung. Eine überfüllte Warteschlange bricht das Diktat ab. Android prüft zum Schluss den aktiven Auftrag und die Identität der Eingabeverbindung, bevor es den Text einmalig mit `commitText` einfügt.
+
+Nach erfolgreichem Einfügen zeigt die Tastatur zwei Zeiten. „Vorschau“ misst vom Aufnahmestart bis zum ersten empfangenen Zwischenstand. „Stopp bis Text“ misst bis zur Rückkehr von `commitText`. Die erste Modellinitialisierung und das Zeichnen des Textes in der Ziel-App sind nicht enthalten. Bei sehr kurzen Aufnahmen kann der erste Zwischenstand fehlen.
+
+## Abnahme auf echter Hardware
+
+| Versuch | Erwartung |
+|---|---|
+| Mock und CLI-Demo | Beide liefern genau einmal „Hallo von Sona.“ |
+| Anthropic ohne Zugang | Fehlermeldung vor der Aufnahme |
+| Cloud-Prüfung mit freigegebenem Zugang | Verbindung ohne Mikrofon, danach echtes Testdiktat |
+| OAuth nach Prozessneustart | Anmeldung weiterhin lesbar, lokale Abmeldung entfernt sie |
+| Vosk im Flugmodus | Vorschau und Endtext ohne Anmeldung. Erkennungsfehler notieren. |
+| Abbruch, dann Neustart | Kein alter Text im neuen Diktat |
+| Während der Aufnahme Feld oder Tastatur wechseln | Kein nachträgliches Einfügen, Mikrofon wird freigegeben |
+| Keine Freigabe oder Passwortfeld | Start gesperrt |
+| Mehrere Diktate | Zeiten für Vorschau und Abschluss vergleichen |
+
+Der Gerätetest für 0.1.11 und die Live-Prüfung bei Anthropic stehen aus. Die JVM-Tests prüfen AES-GCM mit einem Testschlüssel, den JNI-Rückruf, das Ablehnen von Schreibfehlern und die lokale Abmeldung. Der Android Keystore erfordert einen separaten Gerätetest. Die JNI-Prüfung auf Linux ersetzt ihn nicht. Das kleine Sprachmodell kann Erkennungsfehler machen. Automatische Diktatkorrektur ist noch nicht enthalten.
+
+## APK aus dem Quellcode bauen
+
+Unter Linux x86-64 werden Rust 1.89, ein JDK 21, das Android SDK mit Plattform 35 und Build Tools 35.0.0, NDK r27d, Bash, curl, sha256sum, zip und unzip benötigt. Im Workspace-Stamm ausführen. ANDROID_HOME muss auf das SDK verweisen.
+
+```sh
+rustup target add aarch64-linux-android x86_64-linux-android
+export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.3.13750724"
+bash android/build.sh
+bash android/smoke.sh
+```
+
+Der Build lädt die in `artifacts.sha256` festgelegten Komponenten einschließlich Kotlin, D8, Vosk 0.3.75 und `vosk-model-small-de-0.15` herunter. Er prüft ihre Hashes, baut die beiden Rust-Bibliotheken und erzeugt `target/apk/Sona-v0.1.11.apk`. Die Android-Integration verwendet direkt die SDK-Werkzeuge ohne Gradle. Die Testsignatur wird lokal im Cache unter `target/android-cache` erstellt. Sie ist nur für Testinstallationen gedacht. Ein Neubau mit einem anderen Schlüssel erfordert vor der Installation das Entfernen der vorherigen Testversion. Dabei gehen die App-Einstellungen verloren.
+
+Der JNI-Test läuft mit der lokalen JVM und dem Mock. Für den optionalen Sprachtest den absoluten Dateipfad zur passenden Host-Bibliothek in `SONA_VOSK_LIBRARY` setzen und `bash android/smoke.sh /pfad/zum/entpackten/modell /pfad/test.pcm` ausführen. Nur synthetische oder nicht vertrauliche Testdaten verwenden, denn dieser Test gibt den erkannten Text im Terminal aus.
+
+Lizenzhinweise stehen in NOTICE.txt und LICENSE.txt. Das Modell enthält zusätzlich die ursprünglichen Dateien README und COPYING.

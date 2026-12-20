@@ -14,3 +14,11 @@ dist/
 local.properties
 *.jks
 *.keystore
+
+# Aufnahmen, lokale Anmeldung und macOS
+*.pcm
+*.wav
+oauth.json
+oauth.lock
+oauth.*.tmp
+.DS_Store

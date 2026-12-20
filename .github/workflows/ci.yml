@@ -1,0 +1,61 @@
+name: Sona
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install 1.89.0 --profile minimal --component rustfmt,clippy
+      - run: cargo +1.89.0 fmt --all -- --check
+      - run: cargo +1.89.0 clippy --locked --workspace --all-targets -- -D warnings
+      - run: cargo +1.89.0 test --locked --workspace
+      - run: cargo +1.89.0 run --locked -p sona-cli -- demo
+      - name: Test Linux credential storage with an isolated keyring
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gnome-keyring dbus-daemon
+          export HOME="$(mktemp -d)"
+          export XDG_RUNTIME_DIR="$HOME/run" XDG_DATA_HOME="$HOME/data" XDG_CONFIG_HOME="$HOME/config"
+          mkdir -m700 "$XDG_RUNTIME_DIR" "$XDG_DATA_HOME" "$XDG_CONFIG_HOME"
+          dbus-run-session -- bash -eu <<'TEST'
+          printf '%s' 'ephemeral-test' | gnome-keyring-daemon --unlock --components=secrets
+          gnome-keyring-daemon --start --components=secrets
+          umask 077
+          dir="$HOME/profile"
+          mkdir "$dir"
+          echo '{"client_id":"test","refresh_token":"fake-only"}' > "$dir/oauth.json"
+          target/debug/sona-cli migrate --oauth-dir "$dir"
+          test ! -e "$dir/oauth.json"
+          target/debug/sona-cli status --oauth-dir "$dir" | grep -q 'Refresh token stored'
+          target/debug/sona-cli logout --oauth-dir "$dir"
+          target/debug/sona-cli status --oauth-dir "$dir" | grep -q 'No stored login'
+          TEST
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install 1.89.0 --profile minimal --target aarch64-linux-android,x86_64-linux-android
+      - name: Check Android arm64 with the runner's NDK
+        run: |
+          tools="$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          export CC_aarch64_linux_android="$tools/aarch64-linux-android26-clang"
+          export AR_aarch64_linux_android="$tools/llvm-ar"
+          cargo +1.89.0 check --locked --target aarch64-linux-android --workspace
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Build and verify Android keyboard
+        run: |
+          sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.3.13750724"
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.3.13750724"
+          export RUSTUP_TOOLCHAIN=1.89.0
+          bash android/build.sh
+          bash android/smoke.sh

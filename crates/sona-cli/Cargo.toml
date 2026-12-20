@@ -1,0 +1,28 @@
+[package]
+name = "sona-cli"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+tokio = { workspace = true, features = ["signal","io-util","process"] }
+sona-core.workspace = true
+sona-mock.workspace = true
+sona-vosk.workspace = true
+serde_json.workspace = true
+rpassword = "7"
+sona-anthropic.workspace = true
+zeroize = "1"
+serde = { version = "1", features = ["derive"] }
+ring = "0.17"
+time = { version = "0.3", features = ["formatting"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+keyring = { version = "3.6.3", features = ["sync-secret-service","crypto-rust","vendored"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+keyring = { version = "3.6.3", features = ["apple-native"] }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+keyring = { version = "3.6.3", features = ["windows-native"] }
