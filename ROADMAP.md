@@ -29,14 +29,14 @@ Die KI-gestützte Diktatkorrektur wird vor der Desktop-Entwicklung umgesetzt und
 
 Festgelegter Umfang siehe [Diktatkorrektur](docs/DICTATION_CORRECTION.md#festgelegter-umfang-für-v020).
 
-- [ ] Den `Corrector`-Trait und einen deterministischen Test-Korrektor in `sona-core` einführen.
-- [ ] Das Modul `correction/` in `sona-anthropic` hinter dem Cargo-Feature `correction` einführen. `AnthropicCorrector` nutzt den gemeinsamen `AnthropicClient` und die bestehende Sona-OAuth-Anmeldung.
+- [x] Den `Corrector`-Trait und einen deterministischen Test-Korrektor in `sona-core` einführen.
+- [x] Das Modul `correction/` in `sona-anthropic` hinter dem Cargo-Feature `correction` einführen. `AnthropicCorrector` nutzt den gemeinsamen `AnthropicClient` und die bestehende Sona-OAuth-Anmeldung.
 - [ ] Verfügbare Modelle zur Laufzeit über die Models-API abfragen und zwischenspeichern. Kein Standardmodell: Das Modell wird beim ersten Einschalten gewählt.
 - [ ] Rechtschreibung, Zeichensetzung, Großschreibung, Füllwörter und eindeutige mündliche Selbstkorrekturen bereinigen. Diktierte Anweisungen bleiben Text.
 - [ ] Korrektur erst nach erfolgreichem `Session::finish()`. Zeitlimit 10 Sekunden, danach oder bei Fehler das Original. Abbruch verwirft die Ausgabe. Keine doppelte Einfügung.
 - [ ] Android: Schalter „Korrektur“ auf der Tastatur, standardmäßig aus, Zustand gespeichert. Korrigierten Text direkt einfügen, Original für das aktuelle Diktat wiederherstellbar. Während der Korrektur Original sofort übernehmen oder abbrechen.
-- [ ] CLI-Befehl `correct` zum Testen der Korrektur mit eingegebenem Text.
-- [ ] Testfälle aus der Diktatkorrektur. CI-Builds mit `stt`, `correction` und beiden zusammen.
+- [x] CLI-Befehl `correct` zum Testen der Korrektur mit eingegebenem Text.
+- [x] Testfälle aus der Diktatkorrektur. CI-Builds mit `stt`, `correction` und beiden zusammen.
 - [ ] Integration und Erprobung in der Android-App
 
 **Beispiel**
