@@ -33,6 +33,7 @@ internal class Providers(private val host:Activity):LinearLayout(host) {
     private val openaiModel=host.action("Modell wählen",ink,Color.WHITE){chooseModel()}
     private val openaiCancel=host.action("Anmeldung abbrechen",slate,Color.WHITE){
         openaiPolling=false
+        SignInService.stop(host)
         openaiTask {OpenAi.cancelLogin();OpenAi.status(host)}
     }
     private val openaiLogout=host.action("Von ChatGPT abmelden",0xffe6ece9.toInt(),ink){
@@ -266,12 +267,15 @@ internal class Providers(private val host:Activity):LinearLayout(host) {
             host.runOnUiThread {
                 if(host.isDestroyed || host.isFinishing){Account.worker.execute{OpenAi.cancelLogin()};return@runOnUiThread}
                 try {
+                    // Keeps Sona reachable on 127.0.0.1 while the browser is in front.
+                    SignInService.start(host)
                     browse(uri)
                     openaiPolling=true
                     openaiCancel.visibility=View.VISIBLE
                     openaiLogin.visibility=View.GONE
                     pollOpenAi()
                 } catch(_:RuntimeException){
+                    SignInService.stop(host)
                     openaiTask {OpenAi.cancelLogin();"Browser konnte nicht geöffnet werden."}
                 }
             }
@@ -285,10 +289,15 @@ internal class Providers(private val host:Activity):LinearLayout(host) {
         Account.worker.execute {
             val done=try{if(OpenAi.pollLogin(host))OpenAi.status(host) else null}catch(e:Exception){openaiMessage(e)}
             host.runOnUiThread {
-                if(host.isDestroyed){Account.worker.execute{OpenAi.cancelLogin()};return@runOnUiThread}
+                if(host.isDestroyed){
+                    SignInService.stop(host.applicationContext)
+                    Account.worker.execute{OpenAi.cancelLogin()}
+                    return@runOnUiThread
+                }
                 if(!openaiPolling)return@runOnUiThread
                 if(done==null){openai.postDelayed({pollOpenAi()},500);return@runOnUiThread}
                 openaiPolling=false
+                SignInService.stop(host)
                 openaiCancel.visibility=View.GONE
                 openaiLogin.visibility=View.VISIBLE
                 openaiInfo.text=done

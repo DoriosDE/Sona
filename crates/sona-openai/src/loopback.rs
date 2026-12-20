@@ -11,6 +11,7 @@ use tokio::{
 pub(crate) const CALLBACK_PATH: &str = "/auth/callback";
 const MAX_HEAD: usize = 8 * 1024;
 const READ_TIMEOUT: Duration = Duration::from_secs(5);
+const MAX_CONNECTIONS: usize = 32;
 
 const DONE: &str = "Sona ist angemeldet. Du kannst dieses Fenster schließen.";
 const STOPPED: &str =
@@ -36,27 +37,51 @@ impl Loopback {
     }
 
     /// Waits for the callback that carries `state`. Any other request is answered and ignored,
-    /// so a stray or forged request cannot end the sign-in.
+    /// so a stray or forged request cannot end the sign-in. Connections are served
+    /// concurrently: browsers often open idle speculative connections first, and one of
+    /// those must not hold up the real redirect.
     pub(crate) async fn wait(&self, state: &str) -> Result<HashMap<String, String>> {
+        let (found, mut result) = tokio::sync::mpsc::channel(1);
+        let mut tasks = tokio::task::JoinSet::new();
         loop {
-            let (mut socket, _) = self.listener.accept().await.map_err(|_| Error::Transport)?;
-            let Ok(Some(head)) = timeout(READ_TIMEOUT, read_head(&mut socket)).await else {
-                continue;
-            };
-            match parse(&head, self.port) {
-                Some(query) if query.get("state").map(String::as_str) == Some(state) => {
-                    let page = if query.contains_key("error") {
-                        STOPPED
-                    } else {
-                        DONE
-                    };
-                    respond(&mut socket, 200, page).await;
-                    return Ok(query);
+            tokio::select! {
+                accepted = self.listener.accept() => {
+                    let (socket, _) = accepted.map_err(|_| Error::Transport)?;
+                    if tasks.len() >= MAX_CONNECTIONS {
+                        continue;
+                    }
+                    let (found, state, port) = (found.clone(), state.to_owned(), self.port);
+                    tasks.spawn(serve(socket, port, state, found));
                 }
-                Some(_) => respond(&mut socket, 400, STOPPED).await,
-                None => respond(&mut socket, 404, "").await,
+                Some(query) = result.recv() => return Ok(query),
+                Some(_) = tasks.join_next(), if !tasks.is_empty() => {}
             }
         }
+    }
+}
+
+/// Answers one connection. Sends the query on if it is the awaited callback.
+async fn serve(
+    mut socket: TcpStream,
+    port: u16,
+    state: String,
+    found: tokio::sync::mpsc::Sender<HashMap<String, String>>,
+) {
+    let Ok(Some(head)) = timeout(READ_TIMEOUT, read_head(&mut socket)).await else {
+        return;
+    };
+    match parse(&head, port) {
+        Some(query) if query.get("state") == Some(&state) => {
+            let page = if query.contains_key("error") {
+                STOPPED
+            } else {
+                DONE
+            };
+            respond(&mut socket, 200, page).await;
+            let _ = found.try_send(query);
+        }
+        Some(_) => respond(&mut socket, 400, STOPPED).await,
+        None => respond(&mut socket, 404, "").await,
     }
 }
 
@@ -172,5 +197,26 @@ mod tests {
         assert_eq!(query["client_id"], "oaiapp_1");
         let page = browser.await.unwrap();
         assert!(page.starts_with("HTTP/1.1 200") && page.contains("angemeldet"));
+    }
+
+    #[tokio::test]
+    async fn an_idle_preconnect_does_not_delay_the_redirect() {
+        let lb = Loopback::bind().await.unwrap();
+        let port = lb.port;
+        let browser = tokio::spawn(async move {
+            let _idle = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+            let host = format!("127.0.0.1:{port}");
+            let page = get(port, "/auth/callback?code=c&state=s2", &host).await;
+            drop(_idle);
+            page
+        });
+        let started = std::time::Instant::now();
+        let query = tokio::time::timeout(Duration::from_secs(2), lb.wait("s2"))
+            .await
+            .expect("an idle connection must not block the callback")
+            .unwrap();
+        assert_eq!(query["code"], "c");
+        assert!(started.elapsed() < READ_TIMEOUT);
+        assert!(browser.await.unwrap().starts_with("HTTP/1.1 200"));
     }
 }

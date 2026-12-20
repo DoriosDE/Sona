@@ -50,7 +50,7 @@ Nach Stopp gehen der bestätigte Text und die Anweisungen an Claude. Bei Fehlern
 **Experimentell.** Statt Claude kann ein OpenAI-Modell korrigieren. Sona nutzt dafür dein ChatGPT-Abo, ohne API-Key und ohne API-Abrechnung. Audio geht nie an OpenAI. Es korrigiert immer nur der gewählte Anbieter, ohne automatischen Wechsel.
 
 1. In der Einrichtung unter „Diktatkorrektur“ „OpenAI · ChatGPT-Abo“ wählen und „Mit ChatGPT anmelden“ antippen.
-2. Die Anmeldeseite öffnet sich im Systembrowser. Nach der Anmeldung leitet der Browser an `http://127.0.0.1:<Port>/auth/callback` zurück. Diese Adresse beantwortet Sona selbst auf dem Gerät. Der Browser meldet „Sona ist angemeldet“. Danach zu Sona zurückwechseln. Sona wartet bis zu fünf Minuten.
+2. Die Anmeldeseite öffnet sich im Systembrowser. Nach der Anmeldung leitet der Browser an `http://127.0.0.1:<Port>/auth/callback` zurück. Diese Adresse beantwortet Sona selbst auf dem Gerät. Damit Android Sona im Hintergrund nicht einfriert, läuft während der Anmeldung ein kurzer Vordergrunddienst mit der Benachrichtigung „Sona wartet auf ChatGPT“. Android beendet ihn nach etwa drei Minuten. Der Browser meldet „Sona ist angemeldet“. Danach zu Sona zurückwechseln.
 3. Nach der Anmeldung „Modell wählen“ antippen. Die Liste stammt aus deinem Abo.
 4. Dann die Korrektur einschalten. Status, Diagnose und die Rückkehr zum Original funktionieren wie bei Claude.
 
