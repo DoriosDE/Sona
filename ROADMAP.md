@@ -40,7 +40,7 @@ Die Versionsreihe v0.2.x bleibt für die Weiterentwicklung und Optimierung der K
 
 - [ ] ~~Gemessene Laufzeiten auswerten und das Zeitlimit bei Bedarf anpassen~~ (übersprungen, das Zeitlimit bleibt bei 10 s)
 - [ ] ~~Persönliches Wörterbuch~~ (vorerst übersprungen)
-- [ ] Optionale lokale Verarbeitung
+- [ ] ~~Optionale lokale Verarbeitung~~ (vorerst übersprungen)
 
 ### v0.3.0 – OpenAI Codex als zweiter KI-Korrekturprovider
 
