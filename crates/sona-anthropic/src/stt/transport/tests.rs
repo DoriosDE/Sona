@@ -1,10 +1,11 @@
 use super::*;
-use sona_core::Session;
+use crate::TokenSource;
+use sona_core::{async_trait, Provider, Session};
 use std::sync::{Arc, Mutex};
 use tokio::io::DuplexStream;
 use tokio_tungstenite::{accept_async, client_async};
 
-struct Loopback(Mutex<Option<DuplexStream>>, Arc<Diagnostics>);
+struct Loopback(Mutex<Option<DuplexStream>>, Arc<AnthropicDiagnostics>);
 #[async_trait]
 impl Provider for Loopback {
     fn id(&self) -> &'static str {
@@ -27,7 +28,7 @@ async fn read(ws: &mut Peer) -> Message {
 async fn setup() -> (Session, Peer) {
     setup_trace(Arc::default()).await
 }
-async fn setup_trace(trace: Arc<Diagnostics>) -> (Session, Peer) {
+async fn setup_trace(trace: Arc<AnthropicDiagnostics>) -> (Session, Peer) {
     let (a, b) = tokio::io::duplex(128 * 1024);
     let s = Session::start(Arc::new(Loopback(Mutex::new(Some(a)), trace)), "de-DE").unwrap();
     let mut ws = accept_async(b).await.unwrap();
@@ -124,13 +125,13 @@ async fn disconnect_is_not_success() {
 }
 #[test]
 fn validate_and_redact() {
-    assert!(AnthropicVoice::new("x\ny").is_err());
+    assert!(AnthropicStt::new("x\ny").is_err());
     let t = AccessToken::new("fake-test-secret", None).unwrap();
     assert!(matches!(
-        AnthropicVoice::request("zz", &t),
+        AnthropicStt::request("zz", &t),
         Err(Error::Language)
     ));
-    let req = AnthropicVoice::request("de", &t).unwrap();
+    let req = AnthropicStt::request("de", &t).unwrap();
     let query = req.uri().query().unwrap();
     assert!(query.contains("use_conversation_engine=true"));
     assert!(query.contains("stt_provider=deepgram-nova3"));
@@ -163,7 +164,7 @@ impl TokenSource for Source {
 #[tokio::test(start_paused = true)]
 async fn expiring_token_refresh_is_shared() {
     let source = Arc::new(Source::default());
-    let p = AnthropicVoice::with_source(source.clone());
+    let p = AnthropicStt::with_source(source.clone());
     let open = |_: Request| async { Ok(()) };
     p.handshake("de", open).await.unwrap();
     tokio::time::advance(Duration::from_secs(601)).await;
@@ -175,7 +176,7 @@ async fn expiring_token_refresh_is_shared() {
 #[tokio::test]
 async fn unauthorized_retries_only_once() {
     let source = Arc::new(Source::default());
-    let p = AnthropicVoice::with_source(source.clone());
+    let p = AnthropicStt::with_source(source.clone());
     let res: Result<()> = p
         .handshake("de", |_| async { Err(Error::Unauthorized) })
         .await;
@@ -185,7 +186,7 @@ async fn unauthorized_retries_only_once() {
 #[tokio::test]
 async fn retry_uses_fresh_value_and_403_does_not_retry() {
     let source = Arc::new(Source::default());
-    let p = AnthropicVoice::with_source(source.clone());
+    let p = AnthropicStt::with_source(source.clone());
     let attempt = |r: Request| async move {
         match r.headers()[header::AUTHORIZATION].to_str().unwrap() {
             "Bearer test-0" => Err(Error::Unauthorized),
@@ -202,7 +203,7 @@ async fn retry_uses_fresh_value_and_403_does_not_retry() {
 }
 #[tokio::test]
 async fn expired_static_token_never_connects() {
-    let p = AnthropicVoice::with_token(
+    let p = AnthropicStt::with_token(
         AccessToken::new("expired", Some(SystemTime::UNIX_EPOCH)).unwrap(),
     );
     assert_eq!(
@@ -222,7 +223,7 @@ async fn simultaneous_401s_share_one_new_token() {
         }
     }
     let source = Arc::new(Stable(AtomicUsize::new(0)));
-    let p = AnthropicVoice::with_source(source.clone());
+    let p = AnthropicStt::with_source(source.clone());
     let barrier = tokio::sync::Barrier::new(2);
     let attempt = |r: Request| {
         let barrier = &barrier;
@@ -243,7 +244,7 @@ async fn simultaneous_401s_share_one_new_token() {
 
 #[tokio::test]
 async fn static_401_never_replays() {
-    let p = AnthropicVoice::new("test-only").unwrap();
+    let p = AnthropicStt::new("test-only").unwrap();
     let mut calls = 0;
     let r: Result<()> = p
         .handshake("de", |_| {
@@ -257,7 +258,7 @@ async fn static_401_never_replays() {
 
 #[tokio::test(start_paused = true)]
 async fn diagnostics_separate_drafts_and_final_without_content() {
-    let trace = Arc::new(Diagnostics::default());
+    let trace = Arc::new(AnthropicDiagnostics::default());
     let (session, mut ws) = setup_trace(trace.clone()).await;
     let mut ui = session.updates();
     ws.send(Message::text(r#"{"type":"secret-label","data":"private"}"#))
@@ -303,22 +304,22 @@ fn system_locale_selects_only_supported_language_in_request() {
         ("zz-ZZ", "en"),
         ("de&extra=x", "en"),
     ] {
-        let lang = AnthropicVoice::dictation_language(tag);
-        let req = AnthropicVoice::request(lang, &token).unwrap();
+        let lang = AnthropicStt::dictation_language(tag);
+        let req = AnthropicStt::request(lang, &token).unwrap();
         assert_eq!(
             req.uri().query().unwrap().split('&').next().unwrap(),
             format!("language={expected}")
         );
     }
     for code in LANGS {
-        assert_eq!(AnthropicVoice::dictation_language(code), code);
+        assert_eq!(AnthropicStt::dictation_language(code), code);
     }
 }
 
 #[tokio::test]
 async fn invalid_language_never_starts_login_or_opens_a_socket() {
     let source = Arc::new(Source(AtomicUsize::new(0)));
-    let p = AnthropicVoice::with_source(source.clone());
+    let p = AnthropicStt::with_source(source.clone());
     assert_eq!(p.id(), "anthropic-voice");
     let result = p.handshake("zz", |_| async { Ok(()) }).await;
     assert_eq!(result, Err(Error::Language));

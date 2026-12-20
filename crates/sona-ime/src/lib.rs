@@ -16,9 +16,9 @@ use tokio::runtime::{Builder, Runtime};
 
 struct Engine {
     active: Option<(Session, Updates)>,
-    trace: Option<Arc<sona_anthropic::Diagnostics>>,
-    login: Option<(sona_anthropic::OAuthLogin, std::time::Instant)>,
-    cloud: Option<Arc<sona_anthropic::AnthropicVoice>>,
+    trace: Option<Arc<sona_anthropic::AnthropicDiagnostics>>,
+    login: Option<(sona_anthropic::AnthropicOAuth, std::time::Instant)>,
+    cloud: Option<Arc<sona_anthropic::AnthropicStt>>,
     offline: Option<Arc<Vosk>>,
     rt: Runtime,
 }

@@ -193,18 +193,18 @@ use ring::{
 const CALLBACK: &str = "https://console.anthropic.com/oauth/code/callback";
 
 /// A single browser login. Never serialize or log the verifier.
-pub struct OAuthLogin {
+pub struct AnthropicOAuth {
     verifier: String,
     state: String,
 }
 
-impl Drop for OAuthLogin {
+impl Drop for AnthropicOAuth {
     fn drop(&mut self) {
         self.verifier.zeroize();
     }
 }
 
-impl OAuthLogin {
+impl AnthropicOAuth {
     pub const CLIENT_ID: &'static str = "9d1c250a-e61b-44d9-88ed-5944d1962f5e";
 
     pub fn start() -> Result<Self> {
@@ -440,8 +440,8 @@ mod tests {
 
     #[test]
     fn login_url_keeps_verifier_private() {
-        let mut login = OAuthLogin::start().unwrap();
-        assert_ne!(login.state, OAuthLogin::start().unwrap().state);
+        let mut login = AnthropicOAuth::start().unwrap();
+        assert_ne!(login.state, AnthropicOAuth::start().unwrap().state);
         // RFC 7636 appendix B
         login.verifier = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk".into();
         let url = reqwest::Url::parse(&login.authorization_url()).unwrap();
@@ -457,7 +457,7 @@ mod tests {
         assert_eq!(fields["code_challenge_method"], "S256");
         assert_eq!(fields["state"], login.state);
         assert_eq!(fields["redirect_uri"], CALLBACK);
-        assert_eq!(fields["client_id"], OAuthLogin::CLIENT_ID);
+        assert_eq!(fields["client_id"], AnthropicOAuth::CLIENT_ID);
         assert_eq!(fields["scope"], "user:profile user:inference");
     }
 
@@ -471,7 +471,7 @@ mod tests {
             )],
         )
         .await;
-        let src = OAuthLogin::start()
+        let src = AnthropicOAuth::start()
             .unwrap()
             .source_at("short", Saved::default(), &mock_src.endpoint)
             .await
@@ -483,7 +483,7 @@ mod tests {
     #[tokio::test]
     async fn manual_login_with_and_without_state() {
         for with_state in [true, false] {
-            let login = OAuthLogin::start().unwrap();
+            let login = AnthropicOAuth::start().unwrap();
             let code = if with_state {
                 format!("short#{}", login.state)
             } else {
@@ -507,7 +507,7 @@ mod tests {
             let req = task.await.unwrap();
             assert_eq!(
                 req[0],
-                json!({"grant_type":"authorization_code","code":"short","state":login.state,"client_id":OAuthLogin::CLIENT_ID,"redirect_uri":CALLBACK,"code_verifier":login.verifier})
+                json!({"grant_type":"authorization_code","code":"short","state":login.state,"client_id":AnthropicOAuth::CLIENT_ID,"redirect_uri":CALLBACK,"code_verifier":login.verifier})
             );
         }
     }
@@ -515,7 +515,7 @@ mod tests {
     #[tokio::test]
     async fn bad_input_rejected_before_exchange() {
         for input in ["", "code#wrong", "code#", "a b", "https://invalid/"] {
-            let login = OAuthLogin::start().unwrap();
+            let login = AnthropicOAuth::start().unwrap();
             assert!(matches!(
                 login
                     .exchange_code(input, &Saved::default(), "invalid")
@@ -534,7 +534,7 @@ mod tests {
         ] {
             let saved = Saved::default();
             let (src, task) = mock(Saved::default(), vec![response]).await;
-            assert!(OAuthLogin::start()
+            assert!(AnthropicOAuth::start()
                 .unwrap()
                 .exchange_code("short", &saved, &src.endpoint)
                 .await
@@ -586,7 +586,7 @@ mod tests {
             ],
         )
         .await;
-        let login = OAuthLogin::start().unwrap();
+        let login = AnthropicOAuth::start().unwrap();
         login
             .exchange_code("manual", &store, &src.endpoint)
             .await
@@ -595,7 +595,7 @@ mod tests {
         assert_eq!(persisted, b"first");
         let endpoint = src.endpoint;
         src = OAuthSource::new(
-            OAuthLogin::CLIENT_ID.into(),
+            AnthropicOAuth::CLIENT_ID.into(),
             String::from_utf8(persisted).unwrap(),
             store.clone(),
         )

@@ -1,7 +1,5 @@
 //! Single-session counters. No payload, server-provided label or URL is retained.
-use super::{AnthropicVoice, Provider, Result, Stream};
-use sona_core::async_trait;
-use std::sync::{Arc, Mutex};
+use std::sync::Mutex;
 use tokio::time::Instant;
 
 #[derive(Clone, Copy)]
@@ -34,8 +32,8 @@ struct Stats {
     events: [[Count; 6]; 2],
 }
 #[derive(Default)]
-pub struct Diagnostics(Mutex<Stats>);
-impl Diagnostics {
+pub struct AnthropicDiagnostics(Mutex<Stats>);
+impl AnthropicDiagnostics {
     pub(super) fn ready(&self) {
         if let Ok(mut s) = self.0.lock() {
             s.ready = Some(Instant::now());
@@ -84,21 +82,5 @@ impl Diagnostics {
             }
         }
         lines.join("\n")
-    }
-}
-
-struct Observed(Arc<AnthropicVoice>, Arc<Diagnostics>);
-#[async_trait]
-impl Provider for Observed {
-    fn id(&self) -> &'static str {
-        self.0.id()
-    }
-    async fn run(&self, io: &mut Stream) -> Result<()> {
-        self.0.stream(io, Some(&self.1)).await
-    }
-}
-impl AnthropicVoice {
-    pub fn observed(self: Arc<Self>, trace: Arc<Diagnostics>) -> Arc<dyn Provider> {
-        Arc::new(Observed(self, trace))
     }
 }

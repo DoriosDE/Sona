@@ -1,6 +1,6 @@
 //! One profile lock across login, exchange, migration and logout.
 use serde::{Deserialize, Serialize};
-use sona_anthropic::{AnthropicVoice, OAuthLogin, OAuthSource, RefreshStore, SecureStorage};
+use sona_anthropic::{AnthropicOAuth, AnthropicStt, OAuthSource, RefreshStore, SecureStorage};
 use sona_core::{Error, Result};
 use std::{
     fs::{self, File, OpenOptions},
@@ -222,7 +222,7 @@ impl RefreshStore for Store {
     }
 }
 
-pub fn voice(dir: PathBuf) -> Result<AnthropicVoice> {
+pub fn voice(dir: PathBuf) -> Result<AnthropicStt> {
     let profile = Profile::open(dir, false)?;
     if profile.legacy()?.is_some() {
         return Err(Error::LegacyGrant);
@@ -232,7 +232,7 @@ pub fn voice(dir: PathBuf) -> Result<AnthropicVoice> {
         profile,
         client_id: record.client_id.clone(),
     };
-    Ok(AnthropicVoice::with_source(Arc::new(OAuthSource::new(
+    Ok(AnthropicStt::with_source(Arc::new(OAuthSource::new(
         record.client_id.clone(),
         std::mem::take(&mut record.refresh_token),
         store,
@@ -267,9 +267,9 @@ pub async fn manage(mode: &str, dir: PathBuf) -> Result<()> {
     }
     let store = Store {
         profile,
-        client_id: OAuthLogin::CLIENT_ID.into(),
+        client_id: AnthropicOAuth::CLIENT_ID.into(),
     };
-    let login = OAuthLogin::start()?;
+    let login = AnthropicOAuth::start()?;
     eprintln!(
         "Sona uses the Claude Code client ID. Only continue with authorization from Anthropic.
 Sona stores the refresh token in the system credential store.
