@@ -232,6 +232,6 @@ Frontend-Technik ist noch offen. Ein kleines Framework ohne große Laufzeit (Sve
 
 ## Nächste Schritte
 
-1. Klickbaren Prototyp von Overlay und Hauptfenster als HTML bauen, um Look and Feel mit dem Konzept abzugleichen.
+1. Den [klickbaren Prototyp](ui-prototype/index.html) (Overlay und Hauptfenster, simuliert) im Browser durchspielen und Look and Feel mit dem Konzept abgleichen. Die Ersteinrichtung ist darin noch nicht enthalten.
 2. Offene Fragen 1 bis 3 entscheiden und als ADR-007 festhalten.
 3. Tauri-Gerüst mit nicht fokussierendem Overlay auf Windows, macOS und Linux testen. Das ist das größte technische Risiko der Oberfläche.
