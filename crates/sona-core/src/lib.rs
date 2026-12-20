@@ -3,7 +3,10 @@
 #![forbid(unsafe_code)]
 pub use async_trait::async_trait;
 mod correction;
-pub use correction::{Correction, Corrector, Outcome, ScriptedCorrector, CORRECTION_TIMEOUT};
+pub use correction::{
+    correction_system_prompt, Correction, Corrector, Outcome, ScriptedCorrector,
+    CORRECTION_TIMEOUT, DEFAULT_CORRECTION_PROMPT,
+};
 use std::{sync::Arc, time::Duration};
 use thiserror::Error;
 use tokio::{
