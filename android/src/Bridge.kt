@@ -15,6 +15,6 @@ internal object Bridge {
     external fun forget(): String
     external fun push(pcm: ShortArray, count: Int): String
     external fun correct(raw:String, dictionary:String, mode:String, model:String,
-                         key:ByteArray, cancel:java.util.concurrent.atomic.AtomicBoolean):String
+                         cancel:java.util.concurrent.atomic.AtomicBoolean):String
     external fun end(commit: Boolean): String
 }

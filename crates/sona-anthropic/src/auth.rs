@@ -320,6 +320,15 @@ impl AnthropicVoice {
         self.auth.acquire(None).await.map(drop)
     }
 
+    /// Only renewable Sona logins can be used for text. A temporary Voice
+    /// bearer must never be repurposed as an inference credential.
+    pub(super) async fn correction_token(&self) -> Result<Token> {
+        if self.auth.source.is_none() {
+            return Err(Error::Unauthorized);
+        }
+        self.auth.acquire(None).await
+    }
+
     pub(super) async fn handshake<T, F, Fut>(&self, lang: &str, mut open: F) -> Result<T>
     where
         F: FnMut(Request) -> Fut,

@@ -1831,22 +1831,12 @@ dependencies = [
 ]
 
 [[package]]
-name = "sona-correction"
-version = "0.2.0"
-dependencies = [
- "reqwest",
- "serde_json",
- "sona-core",
-]
-
-[[package]]
 name = "sona-ime"
 version = "0.2.0"
 dependencies = [
  "jni",
  "sona-anthropic",
  "sona-core",
- "sona-correction",
  "sona-mock",
  "sona-vosk",
  "tokio",

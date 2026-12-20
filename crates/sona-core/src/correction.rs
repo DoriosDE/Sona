@@ -98,10 +98,7 @@ mod tests {
     async fn bypass_timeout_and_local() {
         let raw = "  ähm wir nutzen sona, nicht sonate um 14 Uhr  ";
         assert_eq!(suggest(raw, "Sona", None).await.unwrap(), raw);
-        assert_eq!(
-            suggest(raw, "Sona", Some(&Slow)).await,
-            Err(Error::Timeout)
-        );
+        assert_eq!(suggest(raw, "Sona", Some(&Slow)).await, Err(Error::Timeout));
         assert_eq!(
             suggest(raw, "Sona", Some(&Local)).await.unwrap(),
             "Wir nutzen Sona, nicht sonate um 14 Uhr."

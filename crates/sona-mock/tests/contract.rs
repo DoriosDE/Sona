@@ -79,7 +79,10 @@ async fn correction_uses_only_the_confirmed_transcript() {
     #[async_trait]
     impl Corrector for Fake {
         async fn correct(&self, input: &str) -> Result<String> {
-            assert_eq!(input, "wir treffen uns äh am dienstag nein am mittwoch um 14 uhr");
+            assert_eq!(
+                input,
+                "wir treffen uns äh am dienstag nein am mittwoch um 14 uhr"
+            );
             Ok("Wir treffen uns am Mittwoch um 14 Uhr.".into())
         }
     }
@@ -87,7 +90,9 @@ async fn correction_uses_only_the_confirmed_transcript() {
     let session = Session::start(Arc::new(Mock(raw.into())), "de").unwrap();
     session.push(&[1; 320]).await.unwrap();
     let original = session.finish().await.unwrap();
-    let edited = suggest(&original, "PrivaterName", Some(&Fake)).await.unwrap();
+    let edited = suggest(&original, "PrivaterName", Some(&Fake))
+        .await
+        .unwrap();
     assert_eq!(edited, "Wir treffen uns am Mittwoch um 14 Uhr.");
     assert_eq!(original, raw);
 }

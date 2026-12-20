@@ -2,6 +2,8 @@
 //! The caller supplies a bearer, OAuth grant or custom token source.
 #![forbid(unsafe_code)]
 mod auth;
+mod correction;
+pub use correction::Claude;
 mod diagnostics;
 pub use diagnostics::Diagnostics;
 use diagnostics::Event;
