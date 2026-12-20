@@ -19,12 +19,9 @@ Die [Architekturentscheidung](docs/DECISIONS.md#adr-006--anbieterbasierte-crate-
 - [x] Gemeinsame Schnittstellen in `sona-core` prüfen und das Cargo-Feature `stt` einführen. Das Feature `correction` folgt mit dem Korrekturmodul in v0.2.0.
 - [x] Mit v0.1.11 vergleichen. Anmeldung, Token-Erneuerung, native Vorschau, Stopp, Abbruch, Feldwechsel und Diagnosen müssen erhalten bleiben.
 
-### v0.1.13 – OpenAI-Crate und Abo-Anmeldung
+### v0.1.13 – OpenAI Realtime STT über das Abo
 
-- [ ] `sona-openai` nach derselben Struktur aufbauen. OAuth mit PKCE, geschützte Speicherung, Token-Erneuerung und Abmeldung vorsehen.
-- [ ] Berechtigungen für Audio und Text getrennt prüfen. Kein separater API-Key, keine zusätzliche API-Abrechnung und kein automatischer Wechsel auf einen kostenpflichtigen Zugang.
-
-### v0.1.14 – OpenAI Realtime STT über das Abo
+Setzt die OpenAI-Anmeldung aus v0.2.1 voraus. Wird der Zugang vorher freigegeben, wird die Anmeldung vorgezogen.
 
 - [x] [ASA](https://github.com/FezVrasta/ai-subscription-assist/blob/b5f456c065de0a5d53463fa7a06080cada9a0da8/custom_components/ai_subscription_assist/stt.py#L54-L56) prüfen. Die STT-Integration ist dort auf Claude beschränkt.
 - [ ] Einen für Sona autorisierten Abo-Zugang für reine Live-Transkription ohne generierte Antworten bestätigen. Bis dahin bleibt die Funktion offen.
@@ -33,7 +30,7 @@ Die [Architekturentscheidung](docs/DECISIONS.md#adr-006--anbieterbasierte-crate-
 **Zugangsstatus am 20.12.2026**
 Der [offizielle Abo-Zugang für Apps](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations) unterstützt derzeit weder Audioeingaben noch die Transkriptions-API. Die [Diktierfunktion von Codex](https://github.com/openai/codex/blob/main/codex-rs/backend-client/src/client.rs) verarbeitet einzelne Audioclips. Daraus ergibt sich keine Freigabe für Sona. Bis zur Bestätigung bleibt die OpenAI-Spracherkennung offen. Es gibt keinen automatischen Wechsel auf eine kostenpflichtige API. Die Textkorrektur kann unabhängig davon weiterentwickelt werden.
 
-### v0.1.15 – Anbieter vergleichen und optimieren
+### v0.1.14 – Anbieter vergleichen und optimieren
 
 - [ ] Anthropic und bei verfügbarem Zugang OpenAI mit denselben deutschen Testdiktaten einzeln prüfen. Zeit bis zur ersten Vorschau, Zeit ab Stopp bis zum Endtext und Erkennungsqualität vergleichen.
 - [ ] Abbruch, Feldwechsel, Netzwerkfehler und Kontolimits prüfen. Kein automatischer Anbieterwechsel.
@@ -70,7 +67,12 @@ Eingefügt:
 
 ### v0.2.1 – OpenAI Codex als zweiter KI-Korrekturprovider
 
-- [ ] [Anmeldung und Modellauswahl über das Abo](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference) ohne separaten API-Key und ohne automatischen Wechsel zur API-Abrechnung
+Die OpenAI-Anmeldung war zuvor als v0.1.13 geplant. Sie wurde hierher verschoben, weil der Abo-Zugang derzeit nur Text erlaubt und sie erst mit der Codex-Korrektur genutzt wird.
+
+- [ ] `sona-openai` nach derselben Struktur wie `sona-anthropic` aufbauen. OAuth mit PKCE, geschützte Speicherung, Token-Erneuerung und Abmeldung vorsehen.
+- [ ] [Registrierung und Anmeldung](https://developers.openai.com/siwc/token-sharing-open-source/sign-in) gemäß Doku: Erstregistrierung mit `dynamic_agent_client` und `agent_name_hint=Sona`, ausgegebene `client_id` je Konto speichern, dauerhafte `ext_agent_host_id` je Installation, Rückruf über `http://127.0.0.1:<port>/auth/callback`, ID-Token gegen die JWKS prüfen, Refresh-Token bei Abmeldung widerrufen.
+- [ ] Berechtigungen für Audio und Text getrennt prüfen. Text nur bei erteiltem Scope `chatgpt.tokens.use.direct`. Kein separater API-Key, keine zusätzliche API-Abrechnung und kein automatischer Wechsel auf einen kostenpflichtigen Zugang.
+- [ ] [Modellauswahl über das Abo](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference) ohne separaten API-Key und ohne automatischen Wechsel zur API-Abrechnung
 - [ ] Nur den bestätigten Text an den gewählten Korrekturprovider übergeben, unabhängig von der Spracherkennung
 - [ ] Kombinationen mit Vosk und Anthropic STT sowie Abbruch und Rückkehr zum Original testen
 
