@@ -58,6 +58,18 @@ fn private_options() -> OpenOptions {
     options
 }
 
+fn create_profile_dir(dir: &Path) -> std::io::Result<()> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        fs::DirBuilder::new().mode(0o700).create(dir)
+    }
+    #[cfg(not(unix))]
+    {
+        fs::create_dir(dir)
+    }
+}
+
 fn check(path: &Path, directory: bool) -> Result<()> {
     let meta = path.symlink_metadata().map_err(|_| Error::Unauthorized)?;
     if !(if directory {
@@ -97,13 +109,7 @@ impl Profile {
             return Err(Error::Protocol);
         }
         if create && !dir.try_exists().map_err(|_| Error::Storage)? {
-            let mut builder = fs::DirBuilder::new();
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::DirBuilderExt;
-                builder.mode(0o700);
-            }
-            builder.create(&dir).map_err(|_| Error::Storage)?;
+            create_profile_dir(&dir).map_err(|_| Error::Storage)?;
         }
         let lock = lock_dir(&dir)?;
         let vault = crate::vault::open(&dir)?;
@@ -303,13 +309,7 @@ mod tests {
 
     fn fixture(name: &str, vault: impl SecureStorage) -> Profile {
         let dir = std::env::temp_dir().join(format!("sona-{name}-{}", std::process::id()));
-        let mut builder = fs::DirBuilder::new();
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::DirBuilderExt;
-            builder.mode(0o700);
-        }
-        builder.create(&dir).unwrap();
+        create_profile_dir(&dir).unwrap();
         let lock = lock_dir(&dir).unwrap();
         Profile {
             dir,

@@ -54,7 +54,7 @@ jobs:
           java-version: '21'
       - name: Build and verify Android keyboard
         run: |
-          sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.3.13750724"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0" "ndk;27.3.13750724"
           export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.3.13750724"
           export RUSTUP_TOOLCHAIN=1.89.0
           bash android/build.sh
