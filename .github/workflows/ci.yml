@@ -32,6 +32,24 @@ jobs:
         run: |
           cargo +1.89.0 clippy --locked -p sona-anthropic --no-default-features --features stt,correction --all-targets -- -D warnings
           cargo +1.89.0 test --locked -p sona-anthropic --no-default-features --features stt,correction
+  openai:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install 1.89.0 --profile minimal --component clippy
+      - name: Check sign-in-only build
+        run: |
+          cargo +1.89.0 clippy --locked -p sona-openai --no-default-features --all-targets -- -D warnings
+          cargo +1.89.0 test --locked -p sona-openai --no-default-features
+      - name: Test correction independently of other providers
+        run: |
+          cargo +1.89.0 clippy --locked -p sona-openai --no-default-features --features correction --all-targets -- -D warnings
+          cargo +1.89.0 test --locked -p sona-openai --no-default-features --features correction
+          deps=$(cargo +1.89.0 tree --locked -p sona-openai --no-default-features --features correction -e normal)
+          if grep -Eq 'sona-anthropic|tokio-tungstenite' <<< "$deps"; then
+            echo "Unexpected provider or WebSocket dependency in the OpenAI build"
+            exit 1
+          fi
   desktop:
     strategy:
       fail-fast: false

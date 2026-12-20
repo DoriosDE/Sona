@@ -1853,6 +1853,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "sona-openai"
+version = "0.2.0"
+dependencies = [
+ "async-trait",
+ "base64 0.22.1",
+ "reqwest",
+ "ring",
+ "serde_json",
+ "sona-core",
+ "tokio",
+ "zeroize",
+]
+
+[[package]]
 name = "sona-vosk"
 version = "0.2.0"
 dependencies = [

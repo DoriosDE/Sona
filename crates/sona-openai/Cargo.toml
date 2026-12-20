@@ -1,0 +1,23 @@
+[package]
+name = "sona-openai"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[features]
+default = []
+correction = []
+
+[dependencies]
+tokio = { workspace = true, features = ["net", "io-util"] }
+sona-core.workspace = true
+async-trait.workspace = true
+serde_json.workspace = true
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
+ring = "0.17"
+zeroize = "1"
+base64 = "0.22"
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["test-util", "io-util", "net"] }
