@@ -56,7 +56,7 @@ Für beide Cloud-Crates gilt die [gemeinsame Modulübersicht](ARCHITECTURE.md#zi
 
 In v0.1.12 dient `sona-anthropic` als Referenz. Dabei prüfen wir, welche Schnittstellen für Fähigkeiten, Fehler, Diagnosen, Audioformate und Tokenverwaltung anbieterübergreifend in `sona-core` gehören. Die konkreten OAuth-Abläufe bleiben beim Anbieter. Das bisherige Diktierverhalten muss erhalten bleiben.
 
-Erst danach folgen die zugangsabhängige Realtime-Spracherkennung von OpenAI (v0.1.13) und der Vergleich beider Anbieter (v0.1.14). Die Korrekturmodule folgen für Claude in v0.2.0 und für Codex in v0.2.1. `sona-openai` mit Abo-Anmeldung entsteht mit v0.2.1, weil der Abo-Zugang derzeit nur Text erlaubt. Die Berechtigung für Textkorrektur wird unabhängig vom Audiozugang geprüft.
+Danach folgt das Korrekturmodul für Claude (v0.2.0). Vor dem Desktop-Grundgerüst folgen `sona-openai` mit Abo-Anmeldung und Codex-Korrektur (v0.2.1), die zugangsabhängige Realtime-Spracherkennung von OpenAI (v0.2.2) und der Vergleich beider Anbieter (v0.2.3). Die Berechtigung für Textkorrektur wird unabhängig vom Audiozugang geprüft.
 
 ### Begründung und Folgen
 
