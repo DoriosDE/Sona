@@ -38,7 +38,7 @@ Abgeschlossen. [Bedienung, technische Grenzen und Abnahme](docs/DICTATION_CORREC
 
 Die Versionsreihe v0.2.x bleibt für die Weiterentwicklung und Optimierung der KI-gestützten Diktatkorrektur unter Android reserviert.
 
-- [ ] Gemessene Laufzeiten auswerten und das Zeitlimit bei Bedarf anpassen
+- [ ] ~~Gemessene Laufzeiten auswerten und das Zeitlimit bei Bedarf anpassen~~ (übersprungen, das Zeitlimit bleibt bei 10 s)
 - [ ] Persönliches Wörterbuch
 - [ ] Optionale lokale Verarbeitung
 
