@@ -32,11 +32,7 @@ internal class Providers(private val host:Activity):LinearLayout(host) {
     }
     private val openaiModel=host.action("Modell wählen",ink,Color.WHITE){chooseModel()}
     private val openaiCancel=host.action("Anmeldung abbrechen",slate,Color.WHITE){
-        openaiPolling=false
-        SignInService.stop(host)
-        openaiCancel.visibility=View.GONE
-        openaiLogin.visibility=View.VISIBLE
-        openaiTask {OpenAi.cancelLogin();"Anmeldung abgebrochen. "+OpenAi.status(host)}
+        cancelOpenAi()
     }
     private val openaiLogout=host.action("Von ChatGPT abmelden",0xffe6ece9.toInt(),ink){
         AlertDialog.Builder(host).setTitle("Von ChatGPT abmelden?")
@@ -350,6 +346,18 @@ internal class Providers(private val host:Activity):LinearLayout(host) {
         else->"Anmeldung oder Schlüsselspeicher prüfen."
     }
 
+    private fun showSignIn(){
+        openaiCancel.visibility=View.GONE
+        openaiLogin.visibility=View.VISIBLE
+    }
+
+    private fun cancelOpenAi(){
+        openaiPolling=false
+        SignInService.stop(host)
+        showSignIn()
+        openaiTask {OpenAi.cancelLogin();"Anmeldung abgebrochen. "+OpenAi.status(host)}
+    }
+
     private fun openaiTask(block:()->String){
         listOf(openaiLogin,openaiModel,openaiLogout).forEach{it.isEnabled=false}
         openaiInfo.text="Bitte warten …"
@@ -363,10 +371,7 @@ internal class Providers(private val host:Activity):LinearLayout(host) {
                 openaiLogout.visibility=if(signedIn)View.VISIBLE else View.GONE
                 openaiLogin.text=if(signedIn)"Erneut mit ChatGPT anmelden" else "Mit ChatGPT anmelden"
                 // Without a running sign-in, offer sign-in again instead of cancel.
-                if(!openaiPolling){
-                    openaiCancel.visibility=View.GONE
-                    openaiLogin.visibility=View.VISIBLE
-                }
+                if(!openaiPolling)showSignIn()
                 openaiInfo.text=result
             }
         }
