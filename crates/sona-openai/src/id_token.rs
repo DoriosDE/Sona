@@ -3,7 +3,7 @@
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use ring::signature::{RsaPublicKeyComponents, RSA_PKCS1_2048_8192_SHA256};
 use serde_json::Value;
-use sona_core::{Error, Result};
+use sona_core::Error;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 pub(crate) const ISSUER: &str = "https://auth.openai.com";
@@ -15,17 +15,23 @@ pub(crate) struct Identity {
     pub subject: String,
 }
 
-fn part(segment: &str) -> Result<Vec<u8>> {
-    URL_SAFE_NO_PAD.decode(segment).map_err(|_| Error::Protocol)
+/// The failed check, for diagnostics. Never contains token content.
+pub(crate) type Checked<T> = std::result::Result<T, (Error, &'static str)>;
+
+fn part(segment: &str, what: &'static str) -> Checked<Vec<u8>> {
+    URL_SAFE_NO_PAD
+        .decode(segment)
+        .map_err(|_| (Error::Protocol, what))
 }
 
-fn json(segment: &str) -> Result<Value> {
-    serde_json::from_slice(&part(segment)?).map_err(|_| Error::Protocol)
+fn json(segment: &str, what: &'static str) -> Checked<Value> {
+    serde_json::from_slice(&part(segment, what)?).map_err(|_| (Error::Protocol, what))
 }
 
-pub(crate) fn verify(token: &str, jwks: &Value, client_id: &str, nonce: &str) -> Result<Identity> {
+pub(crate) fn verify(token: &str, jwks: &Value, client_id: &str, nonce: &str) -> Checked<Identity> {
+    let refused = |what| (Error::Unauthorized, what);
     if token.len() > MAX_TOKEN {
-        return Err(Error::Protocol);
+        return Err((Error::Protocol, "id_token length"));
     }
     let mut segments = token.split('.');
     let (Some(head), Some(body), Some(sig), None) = (
@@ -34,11 +40,11 @@ pub(crate) fn verify(token: &str, jwks: &Value, client_id: &str, nonce: &str) ->
         segments.next(),
         segments.next(),
     ) else {
-        return Err(Error::Protocol);
+        return Err((Error::Protocol, "id_token format"));
     };
-    let header = json(head)?;
+    let header = json(head, "id_token header")?;
     if header["alg"] != "RS256" {
-        return Err(Error::Unauthorized);
+        return Err(refused("id_token alg"));
     }
     let kid = header["kid"].as_str();
     let key = jwks["keys"]
@@ -47,35 +53,49 @@ pub(crate) fn verify(token: &str, jwks: &Value, client_id: &str, nonce: &str) ->
         .flatten()
         .filter(|k| k["kty"] == "RSA" && k["use"].as_str().is_none_or(|u| u == "sig"))
         .find(|k| kid.is_none() || k["kid"].as_str() == kid)
-        .ok_or(Error::Unauthorized)?;
-    let n = part(key["n"].as_str().ok_or(Error::Protocol)?)?;
-    let e = part(key["e"].as_str().ok_or(Error::Protocol)?)?;
+        .ok_or(refused("jwks kid"))?;
+    let n = part(
+        key["n"].as_str().ok_or((Error::Protocol, "jwks n"))?,
+        "jwks n",
+    )?;
+    let e = part(
+        key["e"].as_str().ok_or((Error::Protocol, "jwks e"))?,
+        "jwks e",
+    )?;
     RsaPublicKeyComponents { n: &n, e: &e }
         .verify(
             &RSA_PKCS1_2048_8192_SHA256,
             format!("{head}.{body}").as_bytes(),
-            &part(sig)?,
+            &part(sig, "id_token signature")?,
         )
-        .map_err(|_| Error::Unauthorized)?;
+        .map_err(|_| refused("id_token signature"))?;
 
-    let claims = json(body)?;
+    let claims = json(body, "id_token claims")?;
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map_err(|_| Error::Protocol)?
+        .map_err(|_| (Error::Protocol, "clock"))?
         .as_secs();
     let audience = match &claims["aud"] {
         Value::String(a) => a == client_id,
         Value::Array(list) => list.iter().any(|a| a == client_id),
         _ => false,
     };
-    let fresh = claims["exp"].as_u64().is_some_and(|exp| exp + LEEWAY > now);
-    if claims["iss"] != ISSUER || !audience || !fresh || claims["nonce"] != nonce {
-        return Err(Error::Unauthorized);
+    if claims["iss"] != ISSUER {
+        return Err(refused("id_token iss"));
+    }
+    if !audience {
+        return Err(refused("id_token aud"));
+    }
+    if !claims["exp"].as_u64().is_some_and(|exp| exp + LEEWAY > now) {
+        return Err(refused("id_token exp"));
+    }
+    if claims["nonce"] != nonce {
+        return Err(refused("id_token nonce"));
     }
     let subject = claims["sub"]
         .as_str()
         .filter(|s| !s.is_empty() && s.len() <= 256)
-        .ok_or(Error::Unauthorized)?;
+        .ok_or(refused("id_token sub"))?;
     Ok(Identity {
         subject: subject.to_owned(),
     })
@@ -134,11 +154,11 @@ mod tests {
         );
         assert_eq!(
             verify(&good, &jwks, "oaiapp_2", "n1"),
-            Err(Error::Unauthorized)
+            Err((Error::Unauthorized, "id_token aud"))
         );
         assert_eq!(
             verify(&good, &jwks, "oaiapp_1", "n2"),
-            Err(Error::Unauthorized)
+            Err((Error::Unauthorized, "id_token nonce"))
         );
 
         let mut parts: Vec<String> = good.split('.').map(str::to_owned).collect();
@@ -146,23 +166,26 @@ mod tests {
         parts[1] = URL_SAFE_NO_PAD.encode(forged.to_string());
         assert_eq!(
             verify(&parts.join("."), &jwks, "oaiapp_1", "n1"),
-            Err(Error::Unauthorized)
+            Err((Error::Unauthorized, "id_token signature"))
         );
 
         forged["iss"] = "https://evil.example".into();
         assert_eq!(
             verify(&sign(&forged), &jwks, "oaiapp_1", "n1"),
-            Err(Error::Unauthorized)
+            Err((Error::Unauthorized, "id_token iss"))
         );
         let mut expired = claims("oaiapp_1", "n1", "user-1");
         expired["exp"] = 1.into();
         assert_eq!(
             verify(&sign(&expired), &jwks, "oaiapp_1", "n1"),
-            Err(Error::Unauthorized)
+            Err((Error::Unauthorized, "id_token exp"))
         );
         let mut listed = claims("x", "n1", "user-1");
         listed["aud"] = serde_json::json!(["x", "oaiapp_1"]);
         assert!(verify(&sign(&listed), &jwks, "oaiapp_1", "n1").is_ok());
-        assert_eq!(verify("a.b", &jwks, "oaiapp_1", "n1"), Err(Error::Protocol));
+        assert_eq!(
+            verify("a.b", &jwks, "oaiapp_1", "n1"),
+            Err((Error::Protocol, "id_token format"))
+        );
     }
 }

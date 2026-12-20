@@ -115,6 +115,8 @@ pub extern "system" fn Java_de_sona_ime_Bridge_openaiLoginStart(
         let store = rotation(env, target)?;
         let oauth = engine.rt.block_on(OpenAiOAuth::start(&host_id, previous))?;
         let url = oauth.authorization_url();
+        engine.openai_failure = None;
+        engine.openai_report = Some(oauth.diagnostics());
         engine.openai_login = Some(engine.rt.spawn(async move {
             tokio::time::timeout(SIGN_IN_TIMEOUT, oauth.finish(store))
                 .await
@@ -183,12 +185,18 @@ pub extern "system" fn Java_de_sona_ime_Bridge_openaiForget(env: JNIEnv, _: JObj
 pub extern "system" fn Java_de_sona_ime_Bridge_openaiModels(env: JNIEnv, _: JObject) -> jstring {
     call(env, |engine, _| {
         let client = engine.openai()?;
-        let models = engine
+        engine.openai_failure = None;
+        let listed = engine
             .rt
             .block_on(async {
-                tokio::time::timeout(MODELS_TIMEOUT, OpenAiCorrector::models(&client)).await
+                tokio::time::timeout(MODELS_TIMEOUT, OpenAiCorrector::models_detailed(&client))
+                    .await
             })
-            .map_err(|_| Error::Timeout)??;
+            .map_err(|_| Error::Timeout)?;
+        let models = listed.map_err(|(error, detail)| {
+            engine.openai_failure = Some(detail);
+            error
+        })?;
         Ok(models
             .iter()
             .map(|m| format!("{}\t{}", m.slug, m.display_name.replace(['\t', '\n'], " ")))
@@ -214,5 +222,17 @@ pub extern "system" fn Java_de_sona_ime_Bridge_openaiRevoke(
         let token = std::str::from_utf8(&token).map_err(|_| Error::Storage)?;
         engine.rt.block_on(revoke(&account, token))?;
         Ok(String::new())
+    })
+}
+
+/// Why the last sign-in or model list failed: step, HTTP status and error code only.
+#[no_mangle]
+pub extern "system" fn Java_de_sona_ime_Bridge_openaiReport(env: JNIEnv, _: JObject) -> jstring {
+    call(env, |engine, _| {
+        Ok(engine
+            .openai_failure
+            .clone()
+            .or_else(|| engine.openai_report.as_ref().and_then(|r| r.last_failure()))
+            .unwrap_or_default())
     })
 }

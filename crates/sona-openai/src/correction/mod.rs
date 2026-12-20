@@ -109,7 +109,21 @@ impl OpenAiCorrector {
 
     /// Models the signed-in plan offers. Refresh the list when the account changes.
     pub async fn models(client: &OpenAiClient) -> Result<Vec<OpenAiModel>> {
-        models_at(client, RESOURCE).await
+        Self::models_detailed(client).await.map_err(|(e, _)| e)
+    }
+
+    /// Like `models`, with the reason of a failure: HTTP status and error code only.
+    pub async fn models_detailed(
+        client: &OpenAiClient,
+    ) -> std::result::Result<Vec<OpenAiModel>, (Error, String)> {
+        let info = Note::default();
+        models_at(client, RESOURCE, &info).await.map_err(|e| {
+            let detail = info.lock().ok().and_then(|i| i.error.clone());
+            (
+                e.clone(),
+                format!("models · {}", detail.unwrap_or_else(|| e.to_string())),
+            )
+        })
     }
 
     /// `model` is a slug from `models()` or a stored selection. There is no default.
@@ -156,9 +170,8 @@ impl OpenAiCorrector {
     }
 }
 
-async fn models_at(client: &OpenAiClient, base: &str) -> Result<Vec<OpenAiModel>> {
+async fn models_at(client: &OpenAiClient, base: &str, info: &Note) -> Result<Vec<OpenAiModel>> {
     let http = http_client()?;
-    let info = Note::default();
     let url = format!("{base}/models");
     let response = open(
         client,
@@ -167,7 +180,7 @@ async fn models_at(client: &OpenAiClient, base: &str) -> Result<Vec<OpenAiModel>
         &url,
         None,
         "application/json",
-        &info,
+        info,
     )
     .await;
     // Recorded for listing as well, so the settings show a refused plan right away.

@@ -121,6 +121,7 @@ internal class Providers(private val host:Activity):LinearLayout(host) {
             },Params(0,-1,1f).apply{if(index>0)leftMargin=host.dp(5)})
         }
         openai.orientation=VERTICAL
+        openaiInfo.setTextIsSelectable(true)
         openai.addView(openaiInfo,Params(-1,-2).apply{topMargin=host.dp(10)})
         listOf(openaiLogin,openaiCancel,openaiModel).forEach {
             openai.addView(it,Params(-1,host.dp(50)).apply{topMargin=host.dp(8)})
@@ -287,7 +288,8 @@ internal class Providers(private val host:Activity):LinearLayout(host) {
     private fun pollOpenAi(){
         if(!openaiPolling)return
         Account.worker.execute {
-            val done=try{if(OpenAi.pollLogin(host))OpenAi.status(host) else null}catch(e:Exception){openaiMessage(e)}
+            val done=try{if(OpenAi.pollLogin(host))OpenAi.status(host) else null}
+                catch(e:Exception){"Anmeldung fehlgeschlagen. "+openaiMessage(e)+openaiDetail()}
             host.runOnUiThread {
                 if(host.isDestroyed){
                     SignInService.stop(host.applicationContext)
@@ -310,7 +312,8 @@ internal class Providers(private val host:Activity):LinearLayout(host) {
         openaiInfo.text="Modelle werden geladen …"
         Account.worker.execute {
             val models=try{OpenAi.models(host)}catch(e:Exception){
-                host.runOnUiThread{if(!host.isDestroyed)openaiInfo.text=openaiMessage(e)}
+                val text="Angemeldet, aber die Modellliste konnte nicht geladen werden. "+openaiMessage(e)+openaiDetail()
+                host.runOnUiThread{if(!host.isDestroyed)openaiInfo.text=text}
                 return@execute
             }catch(_:LinkageError){emptyList()}
             host.runOnUiThread {
@@ -326,6 +329,12 @@ internal class Providers(private val host:Activity):LinearLayout(host) {
                     .show()
             }
         }
+    }
+
+    /** Worker thread. Step, HTTP status and error code of the last failure, if any. */
+    private fun openaiDetail():String {
+        val detail=try{Bridge.openaiReport()}catch(_:Exception){""}catch(_:LinkageError){""}
+        return if(detail.isEmpty()) "" else "\nDetails: $detail"
     }
 
     private fun openaiMessage(e:Exception)=when(e.message){

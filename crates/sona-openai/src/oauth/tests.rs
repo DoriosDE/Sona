@@ -54,6 +54,15 @@ fn grant(client: &str, nonce: &str, sub: &str, scope: &str) -> Value {
         "scope": scope, "id_token": testkey::sign(&testkey::claims(client, nonce, sub))})
 }
 
+thread_local! {
+    static LAST: std::cell::RefCell<Option<SignInReport>> = const { std::cell::RefCell::new(None) };
+}
+
+fn last_failure() -> String {
+    LAST.with(|l| l.borrow().as_ref().and_then(SignInReport::last_failure))
+        .unwrap_or_default()
+}
+
 const FULL: &str = "openid profile email offline_access resource.invoke chatgpt.tokens.use.direct";
 
 #[tokio::test]
@@ -148,6 +157,7 @@ async fn signed_in_flow(
     let (mock, task) = serve(replies(&q["nonce"])).await;
     oauth.issuer = mock;
     let store = Saved::default();
+    LAST.with(|l| *l.borrow_mut() = Some(oauth.diagnostics()));
     let browser = tokio::spawn({
         let (uri, params) = (
             q["redirect_uri"].clone(),
@@ -176,6 +186,7 @@ async fn missing_plan_scope_is_refused_without_saving_anything() {
     })
     .await;
     assert_eq!(result.err(), Some(Error::Rejected(403)));
+    assert_eq!(last_failure(), "token · plan scope missing");
     assert!(store.all().is_empty());
 }
 
@@ -220,6 +231,7 @@ async fn returning_sign_in_reuses_the_client_and_must_be_the_same_account() {
 async fn denied_or_forged_callbacks_do_not_sign_in() {
     let (result, _, seen, _) = signed_in_flow(None, "error=access_denied", |_| vec![]).await;
     assert_eq!(result.err(), Some(Error::Unauthorized));
+    assert_eq!(last_failure(), "callback · error=access_denied");
     assert!(seen.is_empty());
 
     let (result, _, _, _) =
@@ -235,7 +247,18 @@ async fn denied_or_forged_callbacks_do_not_sign_in() {
     })
     .await;
     assert_eq!(result.err(), Some(Error::Unauthorized));
+    assert_eq!(last_failure(), "id_token nonce");
     assert!(store.all().is_empty());
+
+    let (result, _, _, _) = signed_in_flow(None, "code=c&client_id=oaiapp_1", |_| {
+        vec![reply(
+            400,
+            json!({"error":"invalid_grant","error_description":"code was echoed"}),
+        )]
+    })
+    .await;
+    assert_eq!(result.err(), Some(Error::Unauthorized));
+    assert_eq!(last_failure(), "token · HTTP 400 · invalid_grant");
 }
 
 #[tokio::test]

@@ -10,7 +10,10 @@ use ring::{
 };
 use serde_json::{json, Value};
 use sona_core::{async_trait, Error, Result};
-use std::time::{Duration, SystemTime};
+use std::{
+    sync::{Arc, Mutex as StdMutex},
+    time::{Duration, SystemTime},
+};
 use tokio::sync::Mutex;
 use zeroize::Zeroizing;
 
@@ -202,6 +205,41 @@ pub struct OpenAiOAuth {
     host_id: String,
     previous: Option<OpenAiAccount>,
     issuer: String,
+    report: SignInReport,
+}
+
+/// Why the last sign-in failed: step, HTTP status and OAuth error code.
+/// Never tokens, codes or server prose.
+#[derive(Clone, Default)]
+pub struct SignInReport(Arc<StdMutex<Option<String>>>);
+
+impl SignInReport {
+    pub fn last_failure(&self) -> Option<String> {
+        self.0.lock().ok()?.clone()
+    }
+    fn set(&self, detail: String) {
+        if let Ok(mut slot) = self.0.lock() {
+            *slot = Some(detail);
+        }
+    }
+}
+
+type Step<T> = std::result::Result<T, (Error, String)>;
+
+fn step<T>(result: Result<T>, what: &str) -> Step<T> {
+    result.map_err(|e| (e.clone(), format!("{what} · {e}")))
+}
+
+/// Only a short code, never prose that could echo request data.
+fn code_of(body: &Value) -> String {
+    error_code(body)
+        .filter(|c| {
+            c.len() <= 64
+                && c.bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'.')
+        })
+        .unwrap_or("–")
+        .to_owned()
 }
 
 impl OpenAiOAuth {
@@ -227,7 +265,13 @@ impl OpenAiOAuth {
             host_id: host_id.to_owned(),
             previous,
             issuer: issuer.to_owned(),
+            report: SignInReport::default(),
         })
+    }
+
+    /// Stays readable after `finish` consumed the sign-in.
+    pub fn diagnostics(&self) -> SignInReport {
+        self.report.clone()
     }
 
     pub fn authorization_url(&self) -> String {
@@ -262,68 +306,97 @@ impl OpenAiOAuth {
     /// Waits for the browser, redeems the code and checks the ID token and the plan scope.
     /// The refresh token is saved before this returns.
     pub async fn finish(self, store: impl RefreshStore) -> Result<(OpenAiAccount, OpenAiSource)> {
-        let query = self.loopback.wait(&self.state).await?;
-        if query.contains_key("error") {
-            return Err(Error::Unauthorized);
+        let report = self.report.clone();
+        self.complete(store).await.map_err(|(error, detail)| {
+            report.set(detail);
+            error
+        })
+    }
+
+    async fn complete(self, store: impl RefreshStore) -> Step<(OpenAiAccount, OpenAiSource)> {
+        let query = step(self.loopback.wait(&self.state).await, "callback")?;
+        if let Some(error) = query.get("error") {
+            let error = code_of(&json!({ "error": error }));
+            return Err((Error::Unauthorized, format!("callback · error={error}")));
         }
         let code = query
             .get("code")
             .filter(|c| valid_secret(c))
-            .ok_or(Error::Protocol)?;
+            .ok_or((Error::Protocol, "callback · code missing".into()))?;
         let previous = self.previous.as_ref().map(|a| a.client_id.as_str());
         let client_id = match (query.get("client_id").map(String::as_str), previous) {
-            (Some(issued), Some(saved)) if issued != saved => return Err(Error::Conflict),
+            (Some(issued), Some(saved)) if issued != saved => {
+                return Err((Error::Conflict, "callback · other client_id".into()))
+            }
             (Some(issued), _) => issued,
             (None, Some(saved)) => saved,
-            (None, None) => return Err(Error::Protocol),
+            (None, None) => return Err((Error::Protocol, "callback · client_id missing".into())),
         };
         if !valid_client(client_id) {
-            return Err(Error::Protocol);
+            return Err((Error::Protocol, "callback · client_id invalid".into()));
         }
 
-        let http = http_client()?;
+        let http = step(http_client(), "client")?;
         let redirect = self.loopback.redirect_uri();
         let started = SystemTime::now();
-        let (status, reply) = send(http.post(format!("{}{TOKEN}", self.issuer)).form(&[
-            ("grant_type", "authorization_code"),
-            ("client_id", client_id),
-            ("code", code),
-            ("code_verifier", self.verifier.as_str()),
-            ("redirect_uri", &redirect),
-            ("resource", RESOURCE),
-        ]))
-        .await?;
+        let (status, reply) = step(
+            send(http.post(format!("{}{TOKEN}", self.issuer)).form(&[
+                ("grant_type", "authorization_code"),
+                ("client_id", client_id),
+                ("code", code),
+                ("code_verifier", self.verifier.as_str()),
+                ("redirect_uri", &redirect),
+                ("resource", RESOURCE),
+            ]))
+            .await,
+            "token",
+        )?;
         if status != 200 {
-            return Err(token_error(status, &reply));
+            return Err((
+                token_error(status, &reply),
+                format!("token · HTTP {status} · {}", code_of(&reply)),
+            ));
         }
         let granted = reply["scope"].as_str().unwrap_or_default();
         if !granted.split_whitespace().any(|s| s == PLAN_SCOPE) {
             // Plan usage was not granted. Never fall back to another billing path.
-            return Err(Error::Rejected(403));
+            return Err((Error::Rejected(403), "token · plan scope missing".into()));
         }
-        let id_token = reply["id_token"].as_str().ok_or(Error::Protocol)?;
-        let (jwks_status, jwks) = send(http.get(format!("{}{JWKS}", self.issuer))).await?;
+        let id_token = reply["id_token"]
+            .as_str()
+            .ok_or((Error::Protocol, "token · id_token missing".into()))?;
+        let (jwks_status, jwks) = step(
+            send(http.get(format!("{}{JWKS}", self.issuer))).await,
+            "jwks",
+        )?;
         if jwks_status != 200 {
-            return Err(Error::Rejected(jwks_status));
+            return Err((
+                Error::Rejected(jwks_status),
+                format!("jwks · HTTP {jwks_status}"),
+            ));
         }
-        let identity = id_token::verify(id_token, &jwks, client_id, &self.nonce)?;
+        let identity = id_token::verify(id_token, &jwks, client_id, &self.nonce)
+            .map_err(|(e, what)| (e, what.to_owned()))?;
         if let Some(account) = &self.previous {
             if account.subject != identity.subject {
-                return Err(Error::Conflict);
+                return Err((Error::Conflict, "id_token · other account".into()));
             }
         }
-        let access = access_token(&reply, started)?;
+        let access = step(access_token(&reply, started), "token · access_token")?;
         let refresh = reply["refresh_token"]
             .as_str()
             .filter(|s| valid_secret(s))
-            .ok_or(Error::Protocol)?;
-        store.save(refresh).map_err(|_| Error::Storage)?;
+            .ok_or((Error::Protocol, "token · refresh_token missing".into()))?;
+        step(store.save(refresh).map_err(|_| Error::Storage), "store")?;
 
         let account = OpenAiAccount {
             client_id: client_id.to_owned(),
             subject: identity.subject,
         };
-        let mut source = OpenAiSource::at(&self.issuer, &account, refresh.to_owned(), store)?;
+        let mut source = step(
+            OpenAiSource::at(&self.issuer, &account, refresh.to_owned(), store),
+            "source",
+        )?;
         source.grant.get_mut().initial = Some(access);
         Ok((account, source))
     }

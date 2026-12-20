@@ -26,6 +26,8 @@ struct Engine {
     last_corrector: Option<correction::Report>,
     openai: Option<Arc<sona_openai::OpenAiClient>>,
     openai_login: Option<openai::Login>,
+    openai_report: Option<sona_openai::SignInReport>,
+    openai_failure: Option<String>,
     offline: Option<Arc<Vosk>>,
     rt: Runtime,
 }
@@ -47,6 +49,8 @@ impl Engine {
             last_corrector: None,
             openai: None,
             openai_login: None,
+            openai_report: None,
+            openai_failure: None,
             rt,
         })
     }

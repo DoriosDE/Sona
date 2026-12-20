@@ -30,4 +30,5 @@ internal object Bridge {
     external fun openaiForget(): String
     external fun openaiModels(): String
     external fun openaiRevoke(account: String, refresh: ByteArray): String
+    external fun openaiReport(): String
 }

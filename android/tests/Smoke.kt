@@ -135,6 +135,7 @@ fun main(args: Array<String>) {
     check(returning.contains("client_id=oaiapp_1") && !returning.contains("agent_name_hint"))
     Bridge.openaiLoginCancel()
     check(runCatching{Bridge.openaiLoginPoll()}.isFailure)
+    check(Bridge.openaiReport().isEmpty())
     check(runCatching{Bridge.openaiConfigure("{}","rt".toByteArray(),probe)}.isFailure)
     check(runCatching{Bridge.openaiModels()}.isFailure)
     Bridge.openaiConfigure("{\"client_id\":\"oaiapp_1\",\"subject\":\"u\"}","rt-1".toByteArray(),probe)

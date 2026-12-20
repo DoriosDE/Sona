@@ -230,7 +230,7 @@ async fn models_lists_only_visible_entries_in_server_order() {
             {"slug":"gpt-b","display_name":"Again","visibility":"list"}]}),
     )])
     .await;
-    let models = models_at(&fixed(), &base).await.unwrap();
+    let models = models_at(&fixed(), &base, &Note::default()).await.unwrap();
     assert_eq!(
         models,
         [
@@ -278,4 +278,25 @@ fn parser_handles_split_chunks_and_crlf() {
     }
     let done = format!("data: {}\n\n", completed());
     assert_eq!(s.feed(done.as_bytes(), &info), Some(Ok("Hallo".into())));
+}
+
+#[tokio::test]
+async fn a_refused_model_list_names_status_and_code() {
+    let (base, _task) = serve(vec![reply(
+        401,
+        json!({"error":{"type":"rejected_by_access_enforcement","message":"prose"}}),
+    )])
+    .await;
+    let info = Note::default();
+    let client = fixed();
+    assert_eq!(
+        models_at(&client, &base, &info).await,
+        Err(Error::Unauthorized)
+    );
+    let detail = info.lock().unwrap().error.clone().unwrap();
+    assert_eq!(detail, "HTTP 401 · rejected_by_access_enforcement");
+    assert_eq!(
+        client.capabilities().correction,
+        Some(ServiceAccess::Unauthorized)
+    );
 }
