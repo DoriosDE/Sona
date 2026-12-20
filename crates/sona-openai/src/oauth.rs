@@ -230,6 +230,23 @@ fn step<T>(result: Result<T>, what: &str) -> Step<T> {
     result.map_err(|e| (e.clone(), format!("{what} · {e}")))
 }
 
+/// OAuth `error_description` of the token endpoint, shortened to plain ASCII.
+/// The exchange carries no dictation, so this text cannot echo it.
+fn description(body: &Value) -> String {
+    let text: String = body["error_description"]
+        .as_str()
+        .unwrap_or_default()
+        .chars()
+        .filter(|c| c.is_ascii_graphic() || *c == ' ')
+        .take(160)
+        .collect();
+    if text.is_empty() {
+        String::new()
+    } else {
+        format!(" · {text}")
+    }
+}
+
 /// Only a short code, never prose that could echo request data.
 fn code_of(body: &Value) -> String {
     error_code(body)
@@ -339,6 +356,7 @@ impl OpenAiOAuth {
         let http = step(http_client(), "client")?;
         let redirect = self.loopback.redirect_uri();
         let started = SystemTime::now();
+        let received = std::time::Instant::now();
         let (status, reply) = step(
             send(http.post(format!("{}{TOKEN}", self.issuer)).form(&[
                 ("grant_type", "authorization_code"),
@@ -354,7 +372,12 @@ impl OpenAiOAuth {
         if status != 200 {
             return Err((
                 token_error(status, &reply),
-                format!("token · HTTP {status} · {}", code_of(&reply)),
+                format!(
+                    "token · HTTP {status} · {}{} · {} ms",
+                    code_of(&reply),
+                    description(&reply),
+                    received.elapsed().as_millis()
+                ),
             ));
         }
         let granted = reply["scope"].as_str().unwrap_or_default();

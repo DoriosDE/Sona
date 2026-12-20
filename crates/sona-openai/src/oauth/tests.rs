@@ -258,7 +258,12 @@ async fn denied_or_forged_callbacks_do_not_sign_in() {
     })
     .await;
     assert_eq!(result.err(), Some(Error::Unauthorized));
-    assert_eq!(last_failure(), "token · HTTP 400 · invalid_grant");
+    let failure = last_failure();
+    assert!(
+        failure.starts_with("token · HTTP 400 · invalid_grant · code was echoed · ")
+            && failure.ends_with(" ms"),
+        "{failure}"
+    );
 }
 
 #[tokio::test]
