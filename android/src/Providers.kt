@@ -13,6 +13,8 @@ import android.view.inputmethod.EditorInfo
 import android.widget.*
 
 internal class Providers(private val host:Activity):LinearLayout(host) {
+    var onLogout:()->Unit={}
+    private val needsAccount get()=host.mode==Mode.CLOUD || host.editMode==EditMode.CLAUDE
     private val choices=LinearLayout(host)
     private val description=host.label("",15,slate)
     private val account=LinearLayout(host)
@@ -25,7 +27,7 @@ internal class Providers(private val host:Activity):LinearLayout(host) {
                     val uri=Uri.parse(Bridge.loginStart())
                     check(uri.scheme=="https" && uri.authority=="claude.ai")
                     host.runOnUiThread {
-                        if(!host.isDestroyed && !host.isFinishing && host.mode==Mode.CLOUD){
+                        if(!host.isDestroyed && !host.isFinishing && needsAccount){
                             try {host.startActivity(Intent(Intent.ACTION_VIEW,uri).addCategory(Intent.CATEGORY_BROWSABLE))}
                             catch(_:RuntimeException){task {Bridge.loginCancel();"Browser konnte nicht geöffnet werden."}}
                         }
@@ -55,9 +57,14 @@ internal class Providers(private val host:Activity):LinearLayout(host) {
     }
     private val clear=host.action("Lokal abmelden",0xffe6ece9.toInt(),ink){
         AlertDialog.Builder(host).setTitle("Lokal abmelden?")
-            .setMessage("Sona löscht den Zugang auf diesem Gerät und wechselt zu Vosk. Beim Anbieter wird nichts widerrufen.")
+            .setMessage("Sona löscht den Zugang auf diesem Gerät und schaltet Claude für Spracherkennung und Korrektur aus. Beim Anbieter wird nichts widerrufen.")
             .setNegativeButton("Zurück",null).setPositiveButton("Abmelden"){_,_->
-                host.prefs.edit().putString("provider",Mode.VOSK.name).apply()
+                val settings=host.prefs.edit()
+                if(host.mode==Mode.CLOUD)settings.putString("provider",Mode.VOSK.name)
+                if(host.editMode==EditMode.CLAUDE)settings.putString("correction","OFF")
+                settings.apply()
+                onLogout()
+                account.visibility=View.GONE
                 task { Account.logout(host); "Lokal abgemeldet" }
             }.show()
     }
@@ -111,12 +118,12 @@ internal class Providers(private val host:Activity):LinearLayout(host) {
     }
 
     private fun select(option:Mode){
-        if(option!=Mode.CLOUD && host.mode==Mode.CLOUD)Account.worker.execute{Bridge.loginCancel()}
+
         host.prefs.edit().putString("provider",option.name).apply()
         render()
     }
 
-    private fun render(){
+    fun render(){
         val mode=host.mode
         Mode.entries.forEachIndexed { index,option ->
             val selected=option==mode
@@ -131,8 +138,11 @@ internal class Providers(private val host:Activity):LinearLayout(host) {
             Mode.MOCK -> "Lokaler Mikrofontest mit dem festen Ergebnis „Hallo von Sona.“"
             Mode.CLOUD -> "Cloud · Deine Aufnahme geht an Anthropic. Diktiersprache gemäß Android-Systemsprache, bei fehlender Unterstützung Englisch. Die Vorschau kommt direkt vom Server (Deepgram Nova 3 angefordert). Nur für freigegebene Voice-Zugänge. Ein API-Key oder Abo allein genügt nicht."
         }
-        account.visibility=if(mode==Mode.CLOUD)View.VISIBLE else View.GONE
-        if(mode==Mode.CLOUD)task { Account.status(host) }
+        account.visibility=if(needsAccount)View.VISIBLE else View.GONE
+        verify.visibility=if(mode==Mode.CLOUD)View.VISIBLE else View.GONE
+        edit.visibility=if(mode==Mode.CLOUD)View.VISIBLE else View.GONE
+        if(needsAccount)task { Account.status(host) }
+        else Account.worker.execute{Bridge.loginCancel()}
     }
 
     private fun task(block:()->String){
@@ -164,8 +174,7 @@ internal class Providers(private val host:Activity):LinearLayout(host) {
                     verify.isEnabled=true
                     edit.isEnabled=true
                     clear.isEnabled=true
-                    if(host.mode!=Mode.CLOUD){
-                        render()
+                    if(!needsAccount){
                         Toast.makeText(host,result,Toast.LENGTH_LONG).show()
                     }
                 }

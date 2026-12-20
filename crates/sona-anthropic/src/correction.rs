@@ -71,7 +71,10 @@ impl Corrector for Claude<'_> {
             .redirect(reqwest::redirect::Policy::none())
             .build()
             .map_err(|_| Error::Transport)?;
-        let mut response = client.execute(request).await.map_err(|_| Error::Transport)?;
+        let mut response = client
+            .execute(request)
+            .await
+            .map_err(|_| Error::Transport)?;
         if !response.status().is_success() {
             return Err(Error::Rejected(response.status().as_u16()));
         }

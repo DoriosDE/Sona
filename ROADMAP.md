@@ -38,7 +38,11 @@ Eingefügt:
 
 ### v0.2.x – Weiterentwicklung und Optimierung
 
-Die Versionsreihe v0.2.x bleibt für die Weiterentwicklung und Optimierung der KI-gestützten Diktatkorrektur unter Android reserviert.
+In der Versionsreihe v0.2.x wird die Diktatkorrektur unter Android erweitert.
+
+- [ ] OpenAI Codex als zweiten KI-Korrekturprovider integrieren, vor dem Desktop-Start in v0.3.0
+- [ ] Eigene Abo-Anmeldung ohne separaten API-Key und ohne automatischen Wechsel zur API-Abrechnung
+- [ ] Kontospezifische Modellauswahl unabhängig von der Spracherkennung
 
 ### v0.3.0 – Desktop-Grundgerüst
 

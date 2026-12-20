@@ -16,11 +16,16 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import android.widget.*
 import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
 import android.content.SharedPreferences
 import java.util.zip.ZipInputStream
 
 class Keyboard : InputMethodService() {
-    private class Turn(val editor: InputConnection, val mode: Mode) {
+    private class Turn(val editor: InputConnection, val mode: Mode, val edit:EditMode,
+                       val model:String,val dictionary:String) {
+        val aborted=AtomicBoolean(false)
+        var output:Output?=null
+        var showSuggestion=false
         @Volatile var stopped=false
         @Volatile var cancelled=false
         var stopTime=0L
@@ -29,12 +34,15 @@ class Keyboard : InputMethodService() {
     }
     private val worker=Account.worker
     private val changed=SharedPreferences.OnSharedPreferenceChangeListener { _,key ->
-        if(key=="provider"){discard();idle()}
+        if(key in listOf("provider","correction","correctionModel","dictionary")){discard();idle()}
     }
     override fun onCreate(){super.onCreate();prefs.registerOnSharedPreferenceChangeListener(changed)}
     private val main=Handler(Looper.getMainLooper())
     private var active: Turn?=null
     private lateinit var preview: TextView
+    private lateinit var scroll:ScrollView
+    private lateinit var correct:CheckBox
+    private lateinit var compare:Button
     private lateinit var record: Button
     private lateinit var cancel: Button
     private lateinit var status: TextView
@@ -56,7 +64,20 @@ class Keyboard : InputMethodService() {
             setHorizontallyScrolling(false)
             gravity=Gravity.CENTER_VERTICAL
         }
-        panel.addView(preview,-1,dp(54))
+        scroll=ScrollView(this).apply{
+            isFillViewport=true
+            addView(preview,-1,-2)
+        }
+        panel.addView(scroll,-1,dp(54))
+        correct=CheckBox(this).apply{setTextColor(Color.WHITE)}
+        panel.addView(correct,-1,dp(44))
+        compare=action("Original anzeigen",slate,Color.WHITE){
+            active?.let{t->
+                t.showSuggestion=!t.showSuggestion
+                display(t)
+            }
+        }
+        panel.addView(compare,-1,dp(44))
         val row=LinearLayout(this)
         val back=action("Wechsel",slate,Color.WHITE) {
             discard()
@@ -66,7 +87,9 @@ class Keyboard : InputMethodService() {
         cancel=action("Abbruch",slate,Color.WHITE) {discard();idle("Abgebrochen")}
         record=action("Start",mint,ink) {
             val t=active
-            if(t==null) begin() else if(!t.stopped) {
+            if(t==null) begin()
+            else if(t.output!=null)insert(t)
+            else if(!t.stopped) {
                 t.stopTime=elapsedRealtime()
                 t.stopped=true
                 record.isEnabled=false
@@ -94,6 +117,14 @@ class Keyboard : InputMethodService() {
     private fun idle(message:String?=null) {
         if(!::preview.isInitialized)return
         status.text="SONA   /   ${mode.badge}"
+        preview.maxLines=1
+        preview.ellipsize=TextUtils.TruncateAt.START
+        scroll.layoutParams=scroll.layoutParams.apply{height=dp(54)}
+        compare.visibility=View.GONE
+        correct.visibility=if(editMode==EditMode.OFF)View.GONE else View.VISIBLE
+        correct.text="Korrektur · "+if(editMode==EditMode.CLAUDE)"Claude (Cloud)" else "Lokal"
+        correct.isChecked=editMode!=EditMode.OFF
+        correct.isEnabled=true
         val locked=blocked()
         preview.text=when {
             locked -> "Kein Diktat in diesem Feld"
@@ -108,6 +139,8 @@ class Keyboard : InputMethodService() {
         cancel.alpha=.45f
     }
     private fun discard() {
+        active?.aborted?.set(true)
+        active?.output?.discard()
         active?.cancelled=true
         active=null
         if(::preview.isInitialized)preview.text=""
@@ -130,7 +163,11 @@ class Keyboard : InputMethodService() {
 
     private fun begin() {
         if(blocked() || !allowed){idle();return}
-        val t=Turn(currentInputConnection ?: return,mode)
+        val selected=if(correct.isChecked)editMode else EditMode.OFF
+        val t=Turn(currentInputConnection ?: return,mode,selected,
+            prefs.getString("correctionModel",defaultModel) ?: defaultModel,
+            prefs.getString("dictionary","").orEmpty())
+        correct.isEnabled=false
         active=t
         preview.text=when(t.mode){
             Mode.MOCK -> "Mikrofon starten …"
@@ -236,14 +273,51 @@ class Keyboard : InputMethodService() {
             if(t.cancelled)return
             finished=true
             val result=Bridge.end(true)
-            main.post {
-                if(active!==t)return@post
-                active=null
-                if(t.mode!=mode || currentInputConnection!==t.editor || blocked() || !isInputViewShown){idle();return@post}
-                val ok=t.editor.commitText(result,1)
-                if(active==null && currentInputConnection===t.editor){
-                    idle(if(ok)"Eingefügt" else "Einfügen fehlgeschlagen")
-                    if(ok)status.text="Vorschau ${t.previewTime?.let{"$it ms"}?:"–"}   ·   Stopp bis Text ${elapsedRealtime()-t.stopTime} ms"
+            if(t.cancelled)return
+            if(t.edit==EditMode.OFF){
+                main.post {
+                    if(active===t){
+                        t.output=Output(result,null)
+                        insert(t)
+                    }
+                }
+            }else{
+                main.post {
+                    if(active===t){
+                        status.text="${t.edit.title} · Korrektur läuft …"
+                        preview.text=result
+                    }
+                }
+                var reason="Korrektur fehlgeschlagen"
+                val suggestion=try {
+                    if(t.edit==EditMode.CLAUDE)Account.restore(this)
+                    if(t.cancelled || editMode!=t.edit)return
+                    Bridge.correct(result,t.dictionary,t.edit.name,t.model,t.aborted)
+                } catch(e:Exception){
+                    reason=when(e.message){
+                        "login","missing or invalid authorization","server refused the request (HTTP 401)" -> "Claude-Anmeldung prüfen"
+                        "server refused the request (HTTP 403)" -> "Zugriff verweigert"
+                        "server refused the request (HTTP 429)" -> "Limit erreicht"
+                        "server refused the request (HTTP 404)" -> "Modell prüfen"
+                        "operation timed out" -> "Zeitüberschreitung"
+                        else -> "Korrektur fehlgeschlagen"
+                    }
+                    null
+                } catch(_:LinkageError){null}
+                main.post {
+                    if(active!==t)return@post
+                    if(!valid(t)){discard();idle();return@post}
+                    t.output=Output(result,suggestion)
+                    t.showSuggestion=suggestion!=null
+                    correct.visibility=View.GONE
+                    compare.visibility=if(suggestion!=null)View.VISIBLE else View.GONE
+                    preview.maxLines=Int.MAX_VALUE
+                    preview.ellipsize=null
+                    scroll.layoutParams=scroll.layoutParams.apply{height=dp(104)}
+                    record.isEnabled=true
+                    record.background=box(mint)
+                    display(t)
+                    if(suggestion==null)status.text="$reason · Original"
                 }
             }
         } finally {
@@ -259,6 +333,32 @@ class Keyboard : InputMethodService() {
                     }
                 }
             }
+        }
+    }
+
+    private fun valid(t:Turn)=active===t && !t.cancelled && t.mode==mode &&
+        currentInputConnection===t.editor && !blocked() && isInputViewShown &&
+        (t.edit==EditMode.OFF || t.edit==editMode)
+
+    private fun display(t:Turn){
+        val out=t.output ?: return
+        val edited=t.showSuggestion && out.suggestion!=null
+        preview.text=if(edited)out.suggestion else out.original
+        scroll.scrollTo(0,0)
+        status.text=if(edited)"${t.edit.title} · Vorschlag" else "Original"
+        compare.text=if(edited)"Original anzeigen" else "Vorschlag anzeigen"
+        record.text="Einfügen"
+    }
+
+    private fun insert(t:Turn){
+        if(!valid(t)){discard();idle();return}
+        val text=t.output?.take(t.showSuggestion) ?: return
+        active=null
+        val ok=t.editor.commitText(text,1)
+        if(active==null && currentInputConnection===t.editor){
+            idle(if(ok)"Eingefügt" else "Einfügen fehlgeschlagen")
+            if(ok && t.edit==EditMode.OFF)
+                status.text="Vorschau ${t.previewTime?.let{"$it ms"}?:"–"}   ·   Stopp bis Text ${elapsedRealtime()-t.stopTime} ms"
         }
     }
 

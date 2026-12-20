@@ -88,9 +88,13 @@ class Setup : Activity() {
         row(mic,24,54)
         row(enable,10,54)
         row(select,10,54)
-        row(Providers(this),24)
+        val providers=Providers(this)
+        val correction=Correction(this){providers.render()}
+        providers.onLogout={correction.render()}
+        row(providers,24)
+        row(correction,24)
         row(label("Diktat ausprobieren",19).apply { typeface=Typeface.DEFAULT_BOLD },24)
-        row(label("Tippe ins Feld und starte die Aufnahme. Mit Stopp übernimmst du den Text.",15,slate),6)
+        row(label("Tippe ins Feld und starte die Aufnahme. Bei aktiver Korrektur wählst du nach Stopp die Fassung zum Einfügen.",15,slate),6)
         row(test.apply {
             hint="Hier tippen …"
             setTextColor(ink)
