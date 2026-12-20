@@ -21,6 +21,13 @@ Ziel ist ein zusätzlicher Speech-to-Text-Provider für Android vor der Einführ
 **Zugangsstatus am 20.12.2026**
 Der [offizielle Abo-Zugang für Apps](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations) unterstützt derzeit weder Audioeingaben noch die Transkriptions-API. Die [Diktierfunktion von Codex](https://github.com/openai/codex/blob/main/codex-rs/backend-client/src/client.rs) verarbeitet einzelne Audioclips. Daraus ergibt sich keine Freigabe für Sona. Bis zur Bestätigung bleibt die OpenAI-Spracherkennung offen. Es gibt keinen automatischen Wechsel auf eine kostenpflichtige API. Die Textkorrektur kann unabhängig davon weiterentwickelt werden.
 
+## Anbieterarchitektur ab v0.1.12
+
+- [x] [ADR-006](docs/DECISIONS.md#adr-006--anbieterbasierte-crate-architektur-mit-cargo-features) beschlossen. Pro Anbieter gibt es ein Crate mit getrennten Modulen und den Cargo-Features `stt` und `correction`.
+- [ ] Nach gesonderter Freigabe die [Modulstruktur](docs/ARCHITECTURE.md#zielstruktur-der-anbieter-crates) je Anbieter umsetzen. Gemeinsame Anmeldung und dienstspezifische Berechtigungen prüfen.
+- [ ] In der CI je nach unterstützten Funktionen STT allein, Korrektur allein und beide zusammen bauen und testen. Abhängigkeiten und APK-Größe vergleichen.
+- [ ] Unabhängige Auswahl zur Laufzeit prüfen. Keine kombinierte Spracherkennung, keine automatische Umschaltung und keine Vorschau über einen zweiten Anbieter.
+
 ## Weitere Roadmap
 
 Festgelegtes Desktop-Gerüst: Rust mit Tauri 2.

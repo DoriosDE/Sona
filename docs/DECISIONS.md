@@ -19,3 +19,23 @@ Die [Roadmap](../ROADMAP.md) sieht die Integration in v0.2.0 und die Optimierung
 ## ADR-005 – Getrennte Providerwahl
 
 Die Korrektur erhält nur den Endtext und verwendet für Claude die vorhandene OAuth-Sitzung. Es gibt keinen API-Key-Fallback. OpenAI Codex folgt als zweiter KI-Provider in v0.2.1.
+
+## ADR-006 – Anbieterbasierte Crate-Architektur mit Cargo-Features
+
+**Beschlossen für die Weiterentwicklung ab v0.1.12.** Die technische Umsetzung steht aus.
+
+### Entscheidung
+
+Pro Anbieter gibt es ein Rust-Crate. Innerhalb von `sona-anthropic` und dem geplanten `sona-openai` liegen Spracherkennung und Diktatkorrektur in getrennten Modulen. `sona-core` definiert dafür zwei unabhängige Traits. Android und Desktop verwenden dieselben Schnittstellen.
+
+- Das Cargo-Feature `stt` aktiviert die Spracherkennung, `correction` die Diktatkorrektur. Beide lassen sich einzeln oder zusammen kompilieren. Ein Anbieter muss nur die Funktionen anbieten, die er unterstützt.
+- Anmeldung, Tokenverwaltung und gemeinsame Netzwerkfunktionen bleiben im jeweiligen Anbieter-Crate. Jedes Modul prüft seine eigene Berechtigung. Eine gemeinsame Sitzung darf nur für entsprechend freigegebene Dienste verwendet werden.
+- Funktionsspezifische Abhängigkeiten sind optional. Benötigt etwa OAuth einen HTTP-Client, muss er auch im reinen STT-Build verfügbar sein.
+- Anbieter-Crates hängen nicht voneinander ab. Jede Live-Vorschau stammt vom gewählten STT-Anbieter. Ein automatischer Wechsel oder die Zuschaltung eines zweiten Anbieters ist ausgeschlossen.
+- Die App bietet zur Laufzeit nur einkompilierte Funktionen an. Die Auswahl von Anbieter und Modell erfolgt für jede Funktion separat, soweit der Dienst eine Modellwahl unterstützt. Die Korrektur lässt sich ausschalten.
+
+### Begründung und Folgen
+
+Ein gemeinsamer Zugang pro Anbieter vereinfacht die Token-Erneuerung. Separate Crates pro Funktion würden zusätzliche Schnittstellen für die gemeinsame Anmeldung erfordern. Cargo-Features erlauben kleinere Builds, erhöhen aber die Zahl der zu prüfenden Konfigurationen. Die tatsächliche APK-Größe muss gemessen werden.
+
+Eine spätere Aufteilung bleibt möglich, falls Module eigene Veröffentlichungszyklen oder eine stärkere Trennung ihrer Abhängigkeiten benötigen. Die [Architektur](ARCHITECTURE.md) beschreibt die Modulgrenzen. Die [Roadmap](../ROADMAP.md) führt die offenen Prüfschritte auf.
