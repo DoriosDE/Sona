@@ -15,4 +15,9 @@ internal object Bridge {
     external fun forget(): String
     external fun push(pcm: ShortArray, count: Int): String
     external fun end(commit: Boolean): String
+    external fun models(): String
+    external fun correctStart(model: String, text: String, language: String): String
+    external fun correctPoll(): String
+    external fun correctCancel(): String
+    external fun correctReport(): String
 }

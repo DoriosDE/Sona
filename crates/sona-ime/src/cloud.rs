@@ -5,7 +5,7 @@ use jni::{
     sys::jstring,
     JNIEnv, JavaVM,
 };
-use sona_anthropic::{AnthropicOAuth, AnthropicStt, OAuthSource, RefreshStore};
+use sona_anthropic::{AnthropicClient, AnthropicOAuth, AnthropicStt, OAuthSource, RefreshStore};
 use sona_core::{Error, Result};
 use std::{
     sync::Arc,
@@ -53,6 +53,20 @@ impl Engine {
     fn voice(&self) -> Result<Arc<AnthropicStt>> {
         self.cloud.clone().ok_or(Error::Unauthorized)
     }
+    /// One account serves speech recognition and correction independently.
+    fn sign_in(&mut self, client: AnthropicClient) {
+        let client = Arc::new(client);
+        self.cloud = Some(Arc::new(AnthropicStt::with_client(client.clone())));
+        self.account = Some(client);
+    }
+    pub(crate) fn sign_out(&mut self) {
+        self.cancel_correction();
+        self.login = None;
+        self.trace = None;
+        self.cloud = None;
+        self.account = None;
+        self.last_corrector = None;
+    }
 }
 
 #[no_mangle]
@@ -64,7 +78,7 @@ pub extern "system" fn Java_de_sona_ime_Bridge_configure(
     target: JObject,
 ) -> jstring {
     call(env, |engine, env| {
-        if engine.active.is_some() {
+        if engine.active.is_some() || engine.correcting.is_some() {
             return Err(Error::Busy);
         }
         let client: String = env.get_string(&client).map_err(|_| Error::Protocol)?.into();
@@ -73,8 +87,8 @@ pub extern "system" fn Java_de_sona_ime_Bridge_configure(
             return Err(Error::Unauthorized);
         }
         let value = std::str::from_utf8(&token).map_err(|_| Error::Unauthorized)?;
-        let provider = if client.is_empty() {
-            AnthropicStt::new(value)?
+        let account = if client.is_empty() {
+            AnthropicClient::new(value)?
         } else {
             if target.is_null() {
                 return Err(Error::Storage);
@@ -84,9 +98,9 @@ pub extern "system" fn Java_de_sona_ime_Bridge_configure(
                 target: env.new_global_ref(target).map_err(|_| Error::Storage)?,
             };
             let source = OAuthSource::new(client, value.to_owned(), store)?;
-            AnthropicStt::with_on_demand_source(Arc::new(source))
+            AnthropicClient::with_on_demand_source(Arc::new(source))
         };
-        engine.cloud = Some(Arc::new(provider));
+        engine.sign_in(account);
         Ok(String::new())
     })
 }
@@ -129,9 +143,7 @@ pub extern "system" fn Java_de_sona_ime_Bridge_ready(env: JNIEnv, _: JObject) ->
 #[no_mangle]
 pub extern "system" fn Java_de_sona_ime_Bridge_forget(env: JNIEnv, _: JObject) -> jstring {
     call(env, |engine, _| {
-        engine.login = None;
-        engine.trace = None;
-        engine.cloud = None;
+        engine.sign_out();
         Ok(String::new())
     })
 }
@@ -224,9 +236,7 @@ pub extern "system" fn Java_de_sona_ime_Bridge_loginFinish(
             target: env.new_global_ref(target).map_err(|_| Error::Storage)?,
         };
         let source = engine.rt.block_on(login.finish_source(code, store))?;
-        engine.cloud = Some(Arc::new(AnthropicStt::with_on_demand_source(Arc::new(
-            source,
-        ))));
+        engine.sign_in(AnthropicClient::with_on_demand_source(Arc::new(source)));
         Ok(String::new())
     })
 }

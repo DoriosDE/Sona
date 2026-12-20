@@ -9,6 +9,7 @@ class Probe {
     var called=false
     external fun remote(draft:Boolean): String
     external fun rotate(): String
+    external fun correct(text:String,delayMs:Int,fail:Boolean): String
     fun save(bytes:ByteArray,expiry:Long):Boolean {
         check(expiry==123000L && bytes.contentEquals("synthetic-rotation".toByteArray()))
         bytes.fill(0)
@@ -78,6 +79,34 @@ fun main(args: Array<String>) {
     repeat(10){check(Bridge.push(frame,320).isEmpty());Thread.sleep(5)}
     check(Bridge.end(true)=="Server-Endtext")
     println("Native preview, corrected final and final-only session without Vosk OK")
+    val raw="wir treffen uns äh am dienstag nein am mittwoch um 14 uhr"
+    fun poll():String {
+        repeat(400){
+            val r=Bridge.correctPoll()
+            if(r.isNotEmpty())return r
+            Thread.sleep(5)
+        }
+        error("correction did not finish")
+    }
+    check(runCatching{Bridge.models()}.isFailure)
+    check(runCatching{Bridge.correctStart("{}",raw,"de")}.isFailure)
+    check(runCatching{Bridge.correctPoll()}.isFailure)
+    probe.correct(raw,0,false)
+    check(poll()=="Wir treffen uns am Mittwoch um 14 Uhr.")
+    check(runCatching{Bridge.correctPoll()}.isFailure)
+    probe.correct(raw,0,true)
+    val gone=runCatching{poll()}.exceptionOrNull()
+    check(gone?.message=="selected model is no longer available")
+    probe.correct(raw,5000,false)
+    check(Bridge.correctPoll().isEmpty())
+    check(runCatching{probe.correct(raw,0,false)}.isFailure)
+    Bridge.correctCancel()
+    check(runCatching{Bridge.correctPoll()}.isFailure)
+    Bridge.start("")
+    Bridge.push(frame,320)
+    check(Bridge.end(true)=="Hallo von Sona.")
+    check(Bridge.correctReport().isEmpty())
+    println("JNI correction poll, model loss, busy, take original and no login, empty report OK")
     if (args.size == 2) {
         Bridge.start(args[0])
         val audio = ByteBuffer.wrap(File(args[1]).readBytes()).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()

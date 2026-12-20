@@ -33,6 +33,17 @@ Die Android-Tastatur verwendet im Anthropic-Modus ausschließlich den WebSocket-
 
 Nur der letzte Bericht bleibt im Arbeitsspeicher. Er enthält keine Rohdaten, Transkripte oder Zugangsdaten. Die Einstellung selbst bleibt gespeichert. Ausschalten, Abmelden oder Prozessende entfernt den Bericht.
 
+## Diktatkorrektur mit Claude
+
+Die Korrektur ist standardmäßig aus und unabhängig von der Spracherkennung. Sie funktioniert mit Vosk, Mock und Anthropic Voice. Ausgeschaltet verhält sich Sona wie bisher und überträgt nichts an Claude.
+
+1. Bei Claude anmelden, wie unter „Anthropic Voice einrichten“ beschrieben. Bei eingeschalteter Korrektur zeigt die Einrichtung die Anmeldung auch für Vosk.
+2. Auf der Tastatur „Korrektur aus“ antippen oder in der Einrichtung „Korrektur mit Claude“ wählen. Beim ersten Einschalten erscheint die Modellauswahl. Sie zeigt ohne Vorauswahl alle Modelle, die die Models-API für die Anmeldung meldet. Ohne Netz gilt die zuletzt gespeicherte Liste. Wer die Auswahl abbricht, lässt die Korrektur ausgeschaltet. Der Zustand bleibt nach einem Neustart erhalten. „Modell ändern“ in der Einrichtung wechselt das Modell, ohne die Korrektur einzuschalten.
+3. Nach „Stopp“ zeigt die Tastatur den erkannten Text und „Korrigiere …“. „Original“ fügt sofort den erkannten Text ein, „Abbruch“ verwirft das Diktat. Danach wird eine spätere Antwort verworfen.
+4. Der korrigierte Text wird direkt eingefügt. Solange der Cursor direkt hinter dem eingefügten Text steht, ersetzt „Original“ ihn durch den erkannten Text. Sona verfolgt dafür nur die Cursorposition und liest keinen Feldinhalt. Nach einer Cursorbewegung, einem Feldwechsel oder dem nächsten Diktat ist das Original nicht mehr wiederherstellbar.
+
+Die Korrektur beginnt erst nach dem erfolgreichen Abschluss der Spracherkennung. Claude erhält nur diesen Text, weder Audio noch Diagnosedaten. Bei fehlendem Netz, abgelehnter Anmeldung, erschöpftem Kontingent, Serverfehler oder nach 10 Sekunden fügt Sona das Original ein und meldet „Korrektur nicht verfügbar“. Ist das gewählte Modell nicht mehr verfügbar, gibt es keinen automatischen Wechsel. Sona fügt das Original ein, schaltet die Korrektur aus und öffnet beim nächsten Einschalten die Modellauswahl. Für das Mitdenken setzt Sona den niedrigsten Effort, den das Modell meldet. Die Zeit der Korrektur erscheint nach dem Einfügen in der Statuszeile.
+
 ## Anthropic Voice einrichten
 
 1. Im Sona-Fenster unter „Spracherkennung“ auf „Anthropic“ tippen und die Übertragung an den Cloud-Dienst bestätigen. Die Einstellung gilt für die gesamte Tastatur. Der aktive Modus steht über der Vorschau. Die bisherige Mock-Einstellung bleibt beim Update erhalten.
@@ -76,8 +87,13 @@ Nach erfolgreichem Einfügen zeigt die Tastatur zwei Zeiten. „Vorschau“ miss
 | Während der Aufnahme Feld oder Tastatur wechseln | Kein nachträgliches Einfügen, Mikrofon wird freigegeben |
 | Keine Freigabe oder Passwortfeld | Start gesperrt |
 | Mehrere Diktate | Zeiten für Vorschau und Abschluss vergleichen |
+| Korrektur erstmals einschalten, Auswahl abbrechen | Korrektur bleibt aus |
+| Mit Korrektur „wir treffen uns äh am dienstag nein am mittwoch um 14 uhr“ diktieren | „Wir treffen uns am Mittwoch um 14 Uhr.“ wird einmal eingefügt |
+| Während „Korrigiere …“ „Original“ oder „Abbruch“ wählen | Original sofort eingefügt beziehungsweise nichts eingefügt, keine spätere Einfügung |
+| Nach der Korrektur „Original“ wählen | Korrigierter Text durch das Original ersetzt |
+| Korrektur im Flugmodus mit Vosk | Original eingefügt, Meldung „Korrektur nicht verfügbar“ |
 
-Der Gerätetest für 0.1.11 und die Live-Prüfung bei Anthropic stehen aus. Die JVM-Tests prüfen AES-GCM mit einem Testschlüssel, den JNI-Rückruf, das Ablehnen von Schreibfehlern und die lokale Abmeldung. Der Android Keystore erfordert einen separaten Gerätetest. Die JNI-Prüfung auf Linux ersetzt ihn nicht. Das kleine Sprachmodell kann Erkennungsfehler machen. Automatische Diktatkorrektur ist noch nicht enthalten.
+Der Gerätetest für 0.1.11 und die Live-Prüfung bei Anthropic stehen aus. Die JVM-Tests prüfen AES-GCM mit einem Testschlüssel, den JNI-Rückruf, das Ablehnen von Schreibfehlern und die lokale Abmeldung. Der Android Keystore erfordert einen separaten Gerätetest. Die JNI-Prüfung auf Linux ersetzt ihn nicht. Das kleine Sprachmodell kann Erkennungsfehler machen. Der JVM-Test prüft den JNI-Ablauf der Korrektur mit einem deterministischen Test-Korrektor. Der Gerätetest der Korrektur und ihre Live-Prüfung bei Claude stehen aus.
 
 ## APK aus dem Quellcode bauen
 

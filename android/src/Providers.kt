@@ -16,7 +16,14 @@ internal class Providers(private val host:Activity):LinearLayout(host) {
     private val choices=LinearLayout(host)
     private val description=host.label("",15,slate)
     private val account=LinearLayout(host)
+    private val voice=LinearLayout(host)
     private val info=host.label("",14,slate)
+    private val correction=CheckBox(host)
+    private val chosen=host.label("",14,slate)
+    private val model=host.action("Modell wählen",slate,Color.WHITE){chooseModel(false)}
+    private val prefsChanged=android.content.SharedPreferences.OnSharedPreferenceChangeListener { _,key ->
+        if(key=="correction" || key=="correctionModel")post{render()}
+    }
     private val login=host.action("Bei Claude anmelden",ink,Color.WHITE){
         AlertDialog.Builder(host).setTitle("Bei Claude anmelden?")
             .setMessage("Dieser experimentelle Login nutzt die öffentliche Client-ID von Claude Code. Auch wenn im Browser Claude Code steht, erhält Sona die Tokens und ersetzt bei Erfolg den bisherigen Zugang. Anthropic schließt diesen Login für Drittanbieter-Apps aus. Nur mit ausdrücklicher Genehmigung verwenden.")
@@ -25,7 +32,7 @@ internal class Providers(private val host:Activity):LinearLayout(host) {
                     val uri=Uri.parse(Bridge.loginStart())
                     check(uri.scheme=="https" && uri.authority=="claude.ai")
                     host.runOnUiThread {
-                        if(!host.isDestroyed && !host.isFinishing && host.mode==Mode.CLOUD){
+                        if(!host.isDestroyed && !host.isFinishing && host.claude){
                             try {host.startActivity(Intent(Intent.ACTION_VIEW,uri).addCategory(Intent.CATEGORY_BROWSABLE))}
                             catch(_:RuntimeException){task {Bridge.loginCancel();"Browser konnte nicht geöffnet werden."}}
                         }
@@ -55,9 +62,10 @@ internal class Providers(private val host:Activity):LinearLayout(host) {
     }
     private val clear=host.action("Lokal abmelden",0xffe6ece9.toInt(),ink){
         AlertDialog.Builder(host).setTitle("Lokal abmelden?")
-            .setMessage("Sona löscht den Zugang auf diesem Gerät und wechselt zu Vosk. Beim Anbieter wird nichts widerrufen.")
+            .setMessage("Sona löscht den Zugang auf diesem Gerät, wechselt zu Vosk und schaltet die Korrektur aus. Beim Anbieter wird nichts widerrufen.")
             .setNegativeButton("Zurück",null).setPositiveButton("Abmelden"){_,_->
                 host.prefs.edit().putString("provider",Mode.VOSK.name).apply()
+                Corrections.disable(host)
                 task { Account.logout(host); "Lokal abgemeldet" }
             }.show()
     }
@@ -80,19 +88,40 @@ internal class Providers(private val host:Activity):LinearLayout(host) {
             })
         }
         addView(description,Params(-1,-2).apply{topMargin=host.dp(10)})
+        addView(host.label("Diktatkorrektur",19).apply{typeface=Typeface.DEFAULT_BOLD},Params(-1,-2).apply{topMargin=host.dp(22)})
+        addView(host.label("Nach Stopp bereinigt Claude Rechtschreibung, Zeichensetzung, Füllwörter und eindeutige Selbstkorrekturen. Übertragen wird nur der erkannte Text, kein Audio. Standardmäßig aus, auch auf der Tastatur schaltbar. Bei Fehlern oder nach 10 Sekunden fügt Sona das Original ein. Benötigt die Anmeldung bei Claude.",15,slate),Params(-1,-2).apply{topMargin=host.dp(6)})
+        correction.text="Korrektur mit Claude"
+        correction.setTextColor(ink)
+        correction.setOnCheckedChangeListener{_,on->
+            if(on==Corrections.enabled(host))return@setOnCheckedChangeListener
+            when {
+                !on -> Corrections.disable(host)
+                Corrections.model(host)!=null -> Corrections.enable(host)
+                else -> chooseModel(true)
+            }
+        }
+        addView(correction,Params(-1,-2).apply{topMargin=host.dp(8)})
+        addView(chosen,Params(-1,-2))
+        addView(model,Params(-1,host.dp(48)).apply{topMargin=host.dp(6)})
+        addView(host.action("Letzte Korrekturmeldung",slate,Color.WHITE){
+            AlertDialog.Builder(host).setTitle("Korrektur · letzter Fehler")
+                .setMessage(Corrections.lastProblem.ifEmpty{"Seit dem Start der App ist keine Korrektur fehlgeschlagen."})
+                .setPositiveButton("Schließen",null).show()
+        },Params(-1,host.dp(48)).apply{topMargin=host.dp(6)})
         account.orientation=VERTICAL
         account.addView(info,Params(-1,-2).apply{topMargin=host.dp(10)})
         listOf(login,paste,cancel).forEach {
             account.addView(it,Params(-1,host.dp(50)).apply{topMargin=host.dp(8)})
         }
         account.addView(edit,Params(-1,host.dp(48)).apply{topMargin=host.dp(10)})
-        account.addView(verify,Params(-1,host.dp(48)).apply{topMargin=host.dp(6)})
+        voice.orientation=VERTICAL
+        voice.addView(verify,Params(-1,host.dp(48)).apply{topMargin=host.dp(6)})
         val report=host.action("Letzte Diagnose anzeigen",slate,Color.WHITE){
             AlertDialog.Builder(host).setTitle("Anthropic · letzte Aufnahme")
                 .setMessage(Account.lastReport.ifEmpty{"Noch keine Diagnose. Ein Diktat mit Stopp abschließen."})
                 .setPositiveButton("Schließen",null).show()
         }
-        account.addView(CheckBox(host).apply{
+        voice.addView(CheckBox(host).apply{
             text="Diagnosemodus für Anthropic"
             setTextColor(ink)
             isChecked=host.prefs.getBoolean("diagnostics",false)
@@ -103,16 +132,18 @@ internal class Providers(private val host:Activity):LinearLayout(host) {
                 report.visibility=if(enabled)View.VISIBLE else View.GONE
             }
         })
-        account.addView(host.label("Ab dem nächsten Diktat. Nur Nachrichtentypen, Anzahl und Zeiten im Arbeitsspeicher. Ausschalten löscht den Bericht.",13,slate))
-        account.addView(report,Params(-1,host.dp(50)).apply{topMargin=host.dp(6)})
+        voice.addView(host.label("Ab dem nächsten Diktat. Nur Nachrichtentypen, Anzahl und Zeiten im Arbeitsspeicher. Ausschalten löscht den Bericht.",13,slate))
+        voice.addView(report,Params(-1,host.dp(50)).apply{topMargin=host.dp(6)})
+        account.addView(voice)
         account.addView(clear,Params(-1,host.dp(48)).apply{topMargin=host.dp(6)})
+        account.visibility=View.GONE
         addView(account)
         render()
     }
 
     private fun select(option:Mode){
-        if(option!=Mode.CLOUD && host.mode==Mode.CLOUD)Account.worker.execute{Bridge.loginCancel()}
         host.prefs.edit().putString("provider",option.name).apply()
+        if(!host.claude)Account.worker.execute{Bridge.loginCancel()}
         render()
     }
 
@@ -131,8 +162,53 @@ internal class Providers(private val host:Activity):LinearLayout(host) {
             Mode.MOCK -> "Lokaler Mikrofontest mit dem festen Ergebnis „Hallo von Sona.“"
             Mode.CLOUD -> "Cloud · Deine Aufnahme geht an Anthropic. Diktiersprache gemäß Android-Systemsprache, bei fehlender Unterstützung Englisch. Die Vorschau kommt direkt vom Server (Deepgram Nova 3 angefordert). Nur für freigegebene Voice-Zugänge. Ein API-Key oder Abo allein genügt nicht."
         }
-        account.visibility=if(mode==Mode.CLOUD)View.VISIBLE else View.GONE
-        if(mode==Mode.CLOUD)task { Account.status(host) }
+        val on=Corrections.enabled(host)
+        if(correction.isChecked!=on)correction.isChecked=on
+        chosen.text=Corrections.model(host)?.let{"Modell: ${it.name}"} ?: "Noch kein Modell gewählt"
+        model.text=if(Corrections.model(host)==null)"Modell wählen" else "Modell ändern"
+        voice.visibility=if(mode==Mode.CLOUD)View.VISIBLE else View.GONE
+        val claude=host.claude
+        val shown=account.visibility==View.VISIBLE
+        account.visibility=if(claude)View.VISIBLE else View.GONE
+        if(claude && (!shown || mode==Mode.CLOUD))task { Account.status(host) }
+    }
+
+    override fun onAttachedToWindow(){super.onAttachedToWindow();host.prefs.registerOnSharedPreferenceChangeListener(prefsChanged)}
+    override fun onDetachedFromWindow(){host.prefs.unregisterOnSharedPreferenceChangeListener(prefsChanged);super.onDetachedFromWindow()}
+
+    /** No preselection. Without network the last stored list is offered. */
+    private fun chooseModel(enabling:Boolean){
+        model.isEnabled=false
+        chosen.text="Modelle werden geladen …"
+        Account.worker.execute {
+            val (models,note)=try {
+                Corrections.refresh(host) to null
+            } catch(e:Exception){
+                Corrections.cached(host) to Corrections.problem(e.message)
+            } catch(_:LinkageError){
+                Corrections.cached(host) to "Native Bibliothek fehlt"
+            }
+            host.runOnUiThread {
+                if(host.isDestroyed)return@runOnUiThread
+                model.isEnabled=true
+                fun keepOff(){if(enabling)Corrections.disable(host);render()}
+                if(models.isEmpty()){
+                    AlertDialog.Builder(host).setTitle("Keine Modelle verfügbar")
+                        .setMessage((note ?: "Die Anmeldung meldet keine nutzbaren Modelle.")+" Die Korrektur bleibt aus.")
+                        .setPositiveButton("Schließen",null).setOnDismissListener{keepOff()}.show()
+                    return@runOnUiThread
+                }
+                var picked=false
+                AlertDialog.Builder(host).setTitle(if(note==null)"Modell für die Korrektur" else "Modell · gespeicherte Liste")
+                    .setItems(models.map{it.name}.toTypedArray()){_,which->
+                        picked=true
+                        Corrections.choose(host,models[which],enable=enabling)
+                    }
+                    .setNegativeButton("Abbrechen",null)
+                    .setOnDismissListener{if(!picked)keepOff() else render()}
+                    .show()
+            }
+        }
     }
 
     private fun task(block:()->String){
@@ -164,7 +240,7 @@ internal class Providers(private val host:Activity):LinearLayout(host) {
                     verify.isEnabled=true
                     edit.isEnabled=true
                     clear.isEnabled=true
-                    if(host.mode!=Mode.CLOUD){
+                    if(!host.claude){
                         render()
                         Toast.makeText(host,result,Toast.LENGTH_LONG).show()
                     }
