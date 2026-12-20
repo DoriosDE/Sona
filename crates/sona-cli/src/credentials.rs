@@ -1,5 +1,5 @@
 //! Optional explicit local broker. No shell, no secrets in argument lists or logs.
-use sona_anthropic::{AccessToken, AnthropicStt};
+use sona_anthropic::{AccessToken, AnthropicClient};
 use sona_core::{Error, Result};
 use std::{
     path::PathBuf,
@@ -11,10 +11,10 @@ use tokio::{io::AsyncReadExt, process::Command};
 
 const MAX_REPLY: u64 = 16384;
 
-pub fn voice(helper: Option<PathBuf>) -> Result<AnthropicStt> {
+pub fn client(helper: Option<PathBuf>) -> Result<AnthropicClient> {
     let Some(path) = helper else {
         let token = std::env::var("SONA_VOICE_TOKEN").map_err(|_| Error::Unauthorized)?;
-        return AnthropicStt::new(&token);
+        return AnthropicClient::new(&token);
     };
     if !path.is_absolute() || !path.is_file() {
         return Err(Error::Protocol);
@@ -26,7 +26,7 @@ pub fn voice(helper: Option<PathBuf>) -> Result<AnthropicStt> {
     {
         return Err(Error::Protocol);
     }
-    Ok(AnthropicStt::with_source(Arc::new(move || {
+    Ok(AnthropicClient::with_source(Arc::new(move || {
         request(path.clone())
     })))
 }
@@ -97,7 +97,7 @@ mod tests {
     #[test]
     fn command_paths_must_be_absolute() {
         assert!(matches!(
-            voice(Some("relative".into())),
+            client(Some("relative".into())),
             Err(Error::Protocol)
         ));
     }

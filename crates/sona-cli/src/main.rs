@@ -1,8 +1,10 @@
 //! Portable smoke test and PCM pipe. stdout carries the final text only.
 #![forbid(unsafe_code)]
+mod correct;
 mod credentials;
 mod oauth;
 mod vault;
+use sona_anthropic::AnthropicStt;
 use sona_core::{Error, Phase, Provider, Result, Session, FRAME_SAMPLES};
 use sona_mock::Mock;
 use std::{
@@ -17,7 +19,10 @@ sona-cli vosk [lang] [--model MODEL_DIR]
 Use an unpacked model (--model or SONA_VOSK_MODEL). Set SONA_VOSK_LIBRARY to an absolute library path or place the native library beside sona-cli.
 sona-cli (login | status | migrate | logout) --oauth-dir ABSOLUTE_DIR
 sona-cli auth-check (--token-helper ABSOLUTE_PATH | --oauth-dir ABSOLUTE_DIR)
+sona-cli models [--token-helper ABSOLUTE_PATH | --oauth-dir ABSOLUTE_DIR]
+sona-cli correct [lang] --model (ID | scripted) [--token-helper ABSOLUTE_PATH | --oauth-dir ABSOLUTE_DIR]
 Input: raw s16le mono 16 kHz via stdin. EOF finalizes. Ctrl+C cancels.
+correct reads UTF-8 text via stdin and sends only that text to Claude. scripted runs offline.
 demo uses synthetic silence and the mock provider. No network.
 anthropic sends audio to an unofficial remote service and requires SONA_VOICE_TOKEN, OAuth or a trusted helper.
 Use only when authorized. Never pass secrets as arguments.";
@@ -36,6 +41,11 @@ fn main() {
 async fn run() -> Result<()> {
     let mut args = std::env::args().skip(1);
     let mode = args.next().unwrap_or_else(|| "demo".to_owned());
+    match mode.as_str() {
+        "models" => return correct::models(args).await,
+        "correct" => return correct::correct(args).await,
+        _ => {}
+    }
     let mut args = args.peekable();
     let language = if matches!(mode.as_str(), "mock" | "anthropic" | "vosk")
         && args.peek().is_some_and(|s| !s.starts_with('-'))
@@ -79,11 +89,14 @@ async fn run() -> Result<()> {
     {
         return Err(Error::Protocol);
     }
-    let voice = || match (source.as_deref(), path) {
-        (None, None) if mode == "anthropic" => credentials::voice(None),
-        (Some("--token-helper"), Some(path)) => credentials::voice(Some(path)),
-        (Some("--oauth-dir"), Some(dir)) => oauth::voice(dir),
-        _ => Err(Error::Protocol),
+    let voice = || {
+        match (source.as_deref(), path) {
+            (None, None) if mode == "anthropic" => credentials::client(None),
+            (Some("--token-helper"), Some(path)) => credentials::client(Some(path)),
+            (Some("--oauth-dir"), Some(dir)) => oauth::client(dir),
+            _ => Err(Error::Protocol),
+        }
+        .map(|client| AnthropicStt::with_client(Arc::new(client)))
     };
     if mode == "auth-check" {
         voice()?.prepare().await?;

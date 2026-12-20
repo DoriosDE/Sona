@@ -1,6 +1,6 @@
 //! One profile lock across login, exchange, migration and logout.
 use serde::{Deserialize, Serialize};
-use sona_anthropic::{AnthropicOAuth, AnthropicStt, OAuthSource, RefreshStore, SecureStorage};
+use sona_anthropic::{AnthropicClient, AnthropicOAuth, OAuthSource, RefreshStore, SecureStorage};
 use sona_core::{Error, Result};
 use std::{
     fs::{self, File, OpenOptions},
@@ -222,7 +222,7 @@ impl RefreshStore for Store {
     }
 }
 
-pub fn voice(dir: PathBuf) -> Result<AnthropicStt> {
+pub fn client(dir: PathBuf) -> Result<AnthropicClient> {
     let profile = Profile::open(dir, false)?;
     if profile.legacy()?.is_some() {
         return Err(Error::LegacyGrant);
@@ -232,7 +232,7 @@ pub fn voice(dir: PathBuf) -> Result<AnthropicStt> {
         profile,
         client_id: record.client_id.clone(),
     };
-    Ok(AnthropicStt::with_source(Arc::new(OAuthSource::new(
+    Ok(AnthropicClient::with_source(Arc::new(OAuthSource::new(
         record.client_id.clone(),
         std::mem::take(&mut record.refresh_token),
         store,
