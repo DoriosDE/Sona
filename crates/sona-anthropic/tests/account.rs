@@ -15,6 +15,10 @@ async fn account_access_is_lazy_and_independent_of_voice() {
         },
     )));
     assert_eq!(client.capabilities().stt.is_some(), cfg!(feature = "stt"));
+    assert_eq!(
+        client.capabilities().correction.is_some(),
+        cfg!(feature = "correction")
+    );
     assert_eq!(*client.auth_status().borrow(), AuthStatus::Idle);
     assert_eq!(calls.load(Ordering::SeqCst), 0);
     client.prepare().await.unwrap();

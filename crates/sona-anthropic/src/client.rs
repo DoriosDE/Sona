@@ -7,6 +7,7 @@ use tokio::sync::watch;
 pub struct AnthropicClient {
     pub(crate) auth: AnthropicAuth,
     stt: Option<watch::Sender<ServiceAccess>>,
+    correction: Option<watch::Sender<ServiceAccess>>,
 }
 
 impl AnthropicClient {
@@ -14,18 +15,31 @@ impl AnthropicClient {
         Self {
             auth,
             stt: cfg!(feature = "stt").then(|| watch::channel(ServiceAccess::Unknown).0),
+            correction: cfg!(feature = "correction")
+                .then(|| watch::channel(ServiceAccess::Unknown).0),
         }
     }
 
     pub fn capabilities(&self) -> AnthropicCapabilities {
-        let stt = self.stt.as_ref().map(|state| {
-            if *self.auth_status().borrow() == AuthStatus::SignInRequired {
+        let signed_out = *self.auth_status().borrow() == AuthStatus::SignInRequired;
+        let access = |state: &watch::Sender<ServiceAccess>| {
+            if signed_out {
                 ServiceAccess::Unauthorized
             } else {
                 *state.borrow()
             }
-        });
-        AnthropicCapabilities { stt }
+        };
+        AnthropicCapabilities {
+            stt: self.stt.as_ref().map(access),
+            correction: self.correction.as_ref().map(access),
+        }
+    }
+
+    #[cfg(feature = "correction")]
+    pub(crate) fn record_correction(&self, access: ServiceAccess) {
+        if let Some(state) = &self.correction {
+            state.send_replace(access);
+        }
     }
 
     #[cfg(feature = "stt")]

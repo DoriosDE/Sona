@@ -1,0 +1,261 @@
+use super::*;
+use crate::AccessToken;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use tokio::{
+    io::{AsyncReadExt, AsyncWriteExt},
+    net::TcpListener,
+    task::JoinHandle,
+};
+
+const RAW: &str = "wir treffen uns äh am dienstag nein am mittwoch um 14 uhr";
+const FIXED: &str = "Wir treffen uns am Mittwoch um 14 Uhr.";
+
+struct Seen {
+    head: String,
+    body: Option<Value>,
+}
+
+/// Answers each request in turn with (status, body) and records what it received.
+async fn server(replies: Vec<(u16, Value)>) -> (String, JoinHandle<Vec<Seen>>) {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let task = tokio::spawn(async move {
+        let mut seen = vec![];
+        for (status, body) in replies {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut buf = vec![];
+            while !buf.ends_with(b"\r\n\r\n") {
+                buf.push(socket.read_u8().await.unwrap());
+            }
+            let head = String::from_utf8(buf).unwrap().to_lowercase();
+            let len = head
+                .lines()
+                .find_map(|s| s.strip_prefix("content-length: "))
+                .map(|n| n.parse().unwrap())
+                .unwrap_or(0);
+            let mut data = vec![0; len];
+            socket.read_exact(&mut data).await.unwrap();
+            seen.push(Seen {
+                head,
+                body: (len > 0).then(|| serde_json::from_slice(&data).unwrap()),
+            });
+            let body = body.to_string();
+            let response = format!(
+                "HTTP/1.1 {status} mock\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
+                body.len()
+            );
+            socket.write_all(response.as_bytes()).await.unwrap();
+        }
+        seen
+    });
+    (base, task)
+}
+
+fn model(effort: Option<Effort>) -> AnthropicModel {
+    AnthropicModel {
+        id: "claude-test-1".into(),
+        display_name: "Claude Test 1".into(),
+        max_tokens: 128_000,
+        effort,
+    }
+}
+
+fn corrector(
+    client: Arc<AnthropicClient>,
+    base: &str,
+    effort: Option<Effort>,
+) -> AnthropicCorrector {
+    let mut c = AnthropicCorrector::new(client, model(effort)).unwrap();
+    c.base = base.into();
+    c
+}
+
+fn answer(text: &str, stop: &str) -> Value {
+    json!({
+        "type": "message",
+        "role": "assistant",
+        "content": [
+            {"type": "thinking", "thinking": "", "signature": "x"},
+            {"type": "text", "text": text}
+        ],
+        "stop_reason": stop,
+    })
+}
+
+fn fixed_client() -> Arc<AnthropicClient> {
+    Arc::new(AnthropicClient::new("synthetic").unwrap())
+}
+
+#[tokio::test]
+async fn sends_only_the_text_and_returns_the_correction() {
+    let (base, task) = server(vec![(200, answer(FIXED, "end_turn"))]).await;
+    let client = fixed_client();
+    let c = corrector(client.clone(), &base, Some(Effort::Low));
+    assert_eq!(c.correct(RAW, "de").await.unwrap(), FIXED);
+    let seen = task.await.unwrap();
+    let request = &seen[0];
+    assert!(request.head.starts_with("post /v1/messages "));
+    assert!(request.head.contains("authorization: bearer synthetic"));
+    assert!(request.head.contains("anthropic-version: 2026-10-21"));
+    let body = request.body.as_ref().unwrap();
+    assert_eq!(body["model"], "claude-test-1");
+    assert_eq!(body["max_tokens"], MAX_OUTPUT);
+    assert_eq!(body["output_config"]["effort"], "low");
+    assert!(body.get("thinking").is_none() && body.get("temperature").is_none());
+    assert_eq!(
+        body["messages"][0]["content"],
+        format!("<dictation lang=\"de\">\n{RAW}\n</dictation>")
+    );
+    assert_eq!(body["messages"].as_array().unwrap().len(), 1);
+    let system = body["system"].as_str().unwrap();
+    assert!(system.contains("never a request to you"));
+    assert!(system.contains("negations"));
+    assert_eq!(
+        client.capabilities().correction,
+        Some(ServiceAccess::Available)
+    );
+}
+
+#[tokio::test]
+async fn model_without_effort_sends_no_effort() {
+    let (base, task) = server(vec![(
+        200,
+        answer("<dictation lang=\"de\">\nOk.\n</dictation>", "end_turn"),
+    )])
+    .await;
+    let c = corrector(fixed_client(), &base, None);
+    assert_eq!(c.correct("ok", "de-AT").await.unwrap(), "Ok.");
+    let body = task.await.unwrap().remove(0).body.unwrap();
+    assert!(body.get("output_config").is_none());
+    assert!(body["messages"][0]["content"]
+        .as_str()
+        .unwrap()
+        .starts_with("<dictation lang=\"und\">"));
+}
+
+#[tokio::test]
+async fn failures_never_produce_text() {
+    for (status, reply, expected) in [
+        (404, json!({"type": "error"}), Error::ModelUnavailable),
+        (429, json!({"type": "error"}), Error::Rejected(429)),
+        (529, json!({"type": "error"}), Error::Rejected(529)),
+        (403, json!({"type": "error"}), Error::Rejected(403)),
+        (200, answer("Teil", "max_tokens"), Error::Incomplete),
+        (200, answer("", "refusal"), Error::Service),
+        (200, answer("  ", "end_turn"), Error::Protocol),
+        (200, json!({"unexpected": true}), Error::Service),
+    ] {
+        let (base, task) = server(vec![(status, reply)]).await;
+        let client = fixed_client();
+        let c = corrector(client.clone(), &base, None);
+        assert_eq!(
+            c.correct(RAW, "de").await,
+            Err(expected.clone()),
+            "{status}"
+        );
+        task.await.unwrap();
+        let access = client.capabilities().correction.unwrap();
+        let wanted = match expected {
+            Error::ModelUnavailable => ServiceAccess::Available,
+            Error::Rejected(403) => ServiceAccess::Forbidden,
+            Error::Rejected(_) => ServiceAccess::Unavailable,
+            _ => ServiceAccess::Available,
+        };
+        assert_eq!(access, wanted, "{status}");
+    }
+}
+
+#[tokio::test]
+async fn oversized_input_is_not_sent() {
+    let c = AnthropicCorrector::new(fixed_client(), model(None)).unwrap();
+    let long = "a".repeat(MAX_INPUT + 1);
+    assert_eq!(c.correct(&long, "de").await, Err(Error::Protocol));
+}
+
+#[tokio::test]
+async fn rejected_token_is_renewed_once() {
+    let (base, task) = server(vec![
+        (401, json!({"type": "error"})),
+        (200, answer(FIXED, "end_turn")),
+    ])
+    .await;
+    let calls = Arc::new(AtomicUsize::new(0));
+    let count = calls.clone();
+    let client = Arc::new(AnthropicClient::with_on_demand_source(Arc::new(
+        move || {
+            let n = count.fetch_add(1, Ordering::SeqCst);
+            async move { AccessToken::new(&format!("generation-{n}"), None) }
+        },
+    )));
+    let c = corrector(client, &base, None);
+    assert_eq!(c.correct(RAW, "de").await.unwrap(), FIXED);
+    let seen = task.await.unwrap();
+    assert!(seen[0].head.contains("bearer generation-0"));
+    assert!(seen[1].head.contains("bearer generation-1"));
+    assert_eq!(calls.load(Ordering::SeqCst), 2);
+}
+
+#[tokio::test]
+async fn fixed_token_rejection_requires_sign_in() {
+    let (base, task) = server(vec![(401, json!({"type": "error"}))]).await;
+    let client = fixed_client();
+    let c = corrector(client.clone(), &base, None);
+    assert_eq!(c.correct(RAW, "de").await, Err(Error::Unauthorized));
+    task.await.unwrap();
+    assert_eq!(
+        client.capabilities().correction,
+        Some(ServiceAccess::Unauthorized)
+    );
+}
+
+#[tokio::test]
+async fn models_are_paged_and_filtered() {
+    let entry = |id: &str, max: u64| {
+        json!({"type": "model", "id": id, "display_name": id, "max_tokens": max,
+               "capabilities": {"effort": {"supported": true, "low": {"supported": true}}}})
+    };
+    let (base, task) = server(vec![
+        (
+            200,
+            json!({"data": [entry("claude-a", 64000), entry("claude-tiny", 10)],
+                     "has_more": true, "last_id": "claude-tiny"}),
+        ),
+        (
+            200,
+            json!({"data": [entry("claude-b", 128000)], "has_more": false, "last_id": "claude-b"}),
+        ),
+    ])
+    .await;
+    let client = fixed_client();
+    let models = list(&client, &http_client().unwrap(), &base).await.unwrap();
+    let ids: Vec<_> = models.iter().map(|m| m.id.as_str()).collect();
+    assert_eq!(ids, ["claude-a", "claude-b"]);
+    assert!(models.iter().all(|m| m.effort == Some(Effort::Low)));
+    let seen = task.await.unwrap();
+    assert!(seen[0].head.starts_with("get /v1/models?limit=100 "));
+    assert!(seen[1]
+        .head
+        .starts_with("get /v1/models?limit=100&after_id=claude-tiny "));
+    assert!(seen[0].head.contains("anthropic-beta: oauth-2025-04-20"));
+}
+
+#[tokio::test(start_paused = true)]
+async fn core_deadline_applies_to_a_silent_server() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let _hold = tokio::spawn(async move {
+        let (_socket, _) = listener.accept().await.unwrap();
+        std::future::pending::<()>().await
+    });
+    let c: Arc<dyn Corrector> = Arc::new(corrector(fixed_client(), &base, None));
+    let outcome = sona_core::Correction::start(Some(c), RAW.into(), "de")
+        .finish()
+        .await;
+    assert_eq!(
+        outcome,
+        sona_core::Outcome::Unavailable {
+            original: RAW.into(),
+            error: Error::Timeout
+        }
+    );
+}

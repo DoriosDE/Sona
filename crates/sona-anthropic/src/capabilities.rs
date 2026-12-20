@@ -5,4 +5,6 @@ use sona_core::ServiceAccess;
 pub struct AnthropicCapabilities {
     /// None means STT was omitted from this build.
     pub stt: Option<ServiceAccess>,
+    /// None means correction was omitted from this build.
+    pub correction: Option<ServiceAccess>,
 }
