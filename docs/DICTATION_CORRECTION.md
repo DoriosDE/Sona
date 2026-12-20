@@ -34,4 +34,4 @@ echo "wir treffen uns äh am dienstag nein am mittwoch um 14 uhr" | cargo run --
 
 Erwartet wird „Wir treffen uns am Mittwoch um 14 Uhr.“ Die tatsächliche Formulierung des Cloud-Modells kann abweichen.
 
-Für die Live-Abnahme auf Android sind ein Update über rc.2, das Speichern und Zurücksetzen der Anweisung, die Behandlung diktierter Befehle, die Übernahme des Originals und ein Abbruch während der Korrektur zu prüfen. Die automatisierten Tests prüfen den Nachrichtenaufbau und den lokalen Ablauf. Die Modellqualität und der Zugriff mit dem jeweiligen Konto bleiben auf dem Gerät zu prüfen.
+Die Live-Abnahme der APK 0.2.0 auf einem Android-Gerät ist erfolgt. Bei künftigen Versionen sind auf dem Gerät ein Update von der Vorversion, das Speichern und Zurücksetzen der Anweisung, die Behandlung diktierter Befehle, die Übernahme des Originals und ein Abbruch während der Korrektur zu prüfen. Die automatisierten Tests prüfen den Nachrichtenaufbau und den lokalen Ablauf. Die Modellqualität und der Zugriff mit dem jeweiligen Konto bleiben auf dem Gerät zu prüfen.

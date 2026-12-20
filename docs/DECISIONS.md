@@ -22,7 +22,7 @@ Die Korrektur verarbeitet den bestätigten Endtext. Claude verwendet die vorhand
 
 ## ADR-006 – Anbieterbasierte Crate-Architektur mit Cargo-Features
 
-**Beschlossen für die Weiterentwicklung ab v0.1.12.** Die technische Umsetzung steht aus.
+**Beschlossen für die Weiterentwicklung ab v0.1.12.** Umgesetzt in v0.1.12 und v0.2.0.
 
 ### Entscheidung
 
