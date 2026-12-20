@@ -1,4 +1,4 @@
-Sona 0.1.11 - third party notices
+Sona 0.2.0 - third party notices
 Vosk API Android 0.3.75 and vosk-model-small-de-0.15 by Alpha Cephei Inc.
 German model copyright (c) 2020 Alpha Cephei Inc. Apache License 2.0.
 https://alphacephei.com/vosk/

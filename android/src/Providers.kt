@@ -18,6 +18,7 @@ internal class Providers(private val host:Activity):LinearLayout(host) {
     private val choices=LinearLayout(host)
     private val description=host.label("",15,slate)
     private val account=LinearLayout(host)
+    private val diagnostics=LinearLayout(host).apply{orientation=VERTICAL}
     private val info=host.label("",14,slate)
     private val login=host.action("Bei Claude anmelden",ink,Color.WHITE){
         AlertDialog.Builder(host).setTitle("Bei Claude anmelden?")
@@ -64,7 +65,7 @@ internal class Providers(private val host:Activity):LinearLayout(host) {
                 if(host.editMode==EditMode.CLAUDE)settings.putString("correction","OFF")
                 settings.apply()
                 onLogout()
-                account.visibility=View.GONE
+                render()
                 task { Account.logout(host); "Lokal abgemeldet" }
             }.show()
     }
@@ -88,6 +89,7 @@ internal class Providers(private val host:Activity):LinearLayout(host) {
         }
         addView(description,Params(-1,-2).apply{topMargin=host.dp(10)})
         account.orientation=VERTICAL
+        account.addView(host.label("Claude-Anmeldung",17).apply{typeface=Typeface.DEFAULT_BOLD},Params(-1,-2).apply{topMargin=host.dp(18)})
         account.addView(info,Params(-1,-2).apply{topMargin=host.dp(10)})
         listOf(login,paste,cancel).forEach {
             account.addView(it,Params(-1,host.dp(50)).apply{topMargin=host.dp(8)})
@@ -99,7 +101,7 @@ internal class Providers(private val host:Activity):LinearLayout(host) {
                 .setMessage(Account.lastReport.ifEmpty{"Noch keine Diagnose. Ein Diktat mit Stopp abschließen."})
                 .setPositiveButton("Schließen",null).show()
         }
-        account.addView(CheckBox(host).apply{
+        diagnostics.addView(CheckBox(host).apply{
             text="Diagnosemodus für Anthropic"
             setTextColor(ink)
             isChecked=host.prefs.getBoolean("diagnostics",false)
@@ -110,15 +112,15 @@ internal class Providers(private val host:Activity):LinearLayout(host) {
                 report.visibility=if(enabled)View.VISIBLE else View.GONE
             }
         })
-        account.addView(host.label("Ab dem nächsten Diktat. Nur Nachrichtentypen, Anzahl und Zeiten im Arbeitsspeicher. Ausschalten löscht den Bericht.",13,slate))
-        account.addView(report,Params(-1,host.dp(50)).apply{topMargin=host.dp(6)})
+        diagnostics.addView(host.label("Ab dem nächsten Diktat. Nur Nachrichtentypen, Anzahl und Zeiten im Arbeitsspeicher. Ausschalten löscht den Bericht.",13,slate))
+        diagnostics.addView(report,Params(-1,host.dp(50)).apply{topMargin=host.dp(6)})
+        account.addView(diagnostics)
         account.addView(clear,Params(-1,host.dp(48)).apply{topMargin=host.dp(6)})
         addView(account)
         render()
     }
 
     private fun select(option:Mode){
-
         host.prefs.edit().putString("provider",option.name).apply()
         render()
     }
@@ -139,10 +141,11 @@ internal class Providers(private val host:Activity):LinearLayout(host) {
             Mode.CLOUD -> "Cloud · Deine Aufnahme geht an Anthropic. Diktiersprache gemäß Android-Systemsprache, bei fehlender Unterstützung Englisch. Die Vorschau kommt direkt vom Server (Deepgram Nova 3 angefordert). Nur für freigegebene Voice-Zugänge. Ein API-Key oder Abo allein genügt nicht."
         }
         account.visibility=if(needsAccount)View.VISIBLE else View.GONE
+        diagnostics.visibility=if(mode==Mode.CLOUD)View.VISIBLE else View.GONE
         verify.visibility=if(mode==Mode.CLOUD)View.VISIBLE else View.GONE
         edit.visibility=if(mode==Mode.CLOUD)View.VISIBLE else View.GONE
         if(needsAccount)task { Account.status(host) }
-        else Account.worker.execute{Bridge.loginCancel()}
+        else Account.worker.execute{try{Bridge.loginCancel()}catch(_:LinkageError){}catch(_:Exception){}}
     }
 
     private fun task(block:()->String){

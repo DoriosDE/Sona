@@ -1,10 +1,12 @@
-# Sona 0.1.11 · Streaming-Diktat in Rust
+# Sona 0.2.0 · Streaming-Diktat in Rust
 
 Der Workspace enthält den plattformunabhängigen Diktierkern, drei Provider und eine CLI für PCM-Audio. Der Mock läuft ohne Konto und Netzwerk. Anthropic Voice ist experimentell. Das Produktziel ist eine eigenständige Desktop-Anwendung. Die Android-Diktiertastatur soll als Proof of Concept zeigen, dass der gemeinsame Rust-Kern den Diktierablauf auf beiden Plattformen steuern kann. Sona benötigt weder Home Assistant noch einen eigenen Server.
 
 ## Projektstand
 
-Der Android-Prototyp wurde mit Live-Vorschau und Textübernahme erprobt. Für v0.1.11 stehen der Sprachwechsel auf einem Gerät und der Live-Test mit Anthropic noch aus. Als Nächstes folgt die [KI-gestützte Diktatkorrektur](docs/DICTATION_CORRECTION.md) für Android in v0.2.0. Die Desktop-Anwendung mit Rust und Tauri 2 beginnt mit v0.3.0.
+Unter Android lässt sich die [Diktatkorrektur](docs/DICTATION_CORRECTION.md) unabhängig von der Spracherkennung wählen. Standardmäßig ist sie ausgeschaltet. Lokal stehen einfache Regeln und ein persönliches Wörterbuch zur Verfügung. Claude verwendet die vorhandene Sona-OAuth-Anmeldung mit einem einstellbaren Modell. Der Zugriff auf Textkorrektur ist experimentell und erfordert eine Freigabe durch Anthropic. Der Live-Test und die Erprobung auf einem Android-Gerät stehen noch aus.
+
+Für v0.2.1 ist Codex als zweiter KI-Anbieter vorgesehen. Die Desktop-Anwendung mit Rust und Tauri 2 beginnt mit v0.3.0.
 
 [Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md) · [Architektur](docs/ARCHITECTURE.md) · [Entscheidungen](docs/DECISIONS.md) · [Android-PoC](docs/ANDROID_POC.md)
 
@@ -52,9 +54,9 @@ Die CLI erwartet headerloses, vorzeichenbehaftetes PCM16 Little Endian, mono, 16
 
 | Paket | Verantwortung |
 |---|---|
-| sona-core | Provider-Trait, Session, Audio-Warteschlange, Live-Vorschau, Abschluss und Abbruch |
+| sona-core | Provider und Corrector, Wörterbuch, lokale Regeln, Session, Audio-Warteschlange, Live-Vorschau, Abschluss und Abbruch |
 | sona-mock | Reproduzierbare lokale Ausgaben ohne Netzwerk |
-| sona-anthropic | Credential-Quelle, WebSocket, TLS, Zwischenstände, Segmentgrenzen und Fehler |
+| sona-anthropic | Claude-Korrektur, Credential-Quelle, WebSocket, TLS, Zwischenstände, Segmentgrenzen und Fehler |
 | sona-vosk | Gemeinsames Modell, native Vosk-Bibliothek und getrennte Decoder pro Diktat |
 | sona-ime | JNI, Auswahl zwischen Vosk, Anthropic und Mock sowie Rückruf für rotierte Tokens |
 | sona-cli | Providerwahl, PCM-Eingang und Textausgabe |

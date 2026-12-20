@@ -1,4 +1,4 @@
-# Sona 0.1.11 · Android-Diktiertastatur
+# Sona 0.2.0 · Android-Diktiertastatur
 
 Die Tastatur führt den gemeinsamen Rust-Kern auf dem Gerät aus. Der Standard ist deutsche Offline-Erkennung mit Vosk. Alternativ stehen der lokale Mock und der experimentelle Cloud-Provider Anthropic Voice zur Auswahl. Die APK enthält keine persönlichen Anmeldedaten. Das Desktop-Ziel bleibt bestehen.
 
@@ -7,10 +7,19 @@ Die Tastatur führt den gemeinsamen Rust-Kern auf dem Gerät aus. Der Standard i
 1. Die testsignierte APK auf einem Gerät ab Android 9 mit ARM64 oder x86-64 installieren. Beim ersten Vosk-Diktat entpackt Sona das deutsche Modell in den privaten App-Speicher. Dafür zusätzlich rund 100 MB frei halten.
 2. Sona öffnen, die Mikrofonberechtigung erteilen, unter „Tastatur aktivieren“ die Eingabemethode „Sona Diktat“ zulassen und unter „Sona auswählen“ zur Tastatur wechseln. Android zeigt bei der Aktivierung eine Systemwarnung für Eingabemethoden an. Für den ersten Versuch ein leeres Testfeld ohne sensible Inhalte verwenden.
 3. In das Testfeld tippen, „Start“ drücken und auf „Jetzt sprechen …“ warten. Einen kurzen Satz auf Deutsch sagen. Beim ersten Laden kann es einige Sekunden dauern, bis das Mikrofon startet.
-4. Die Vorschau erscheint nur auf der Tastatur. „Stopp“ fügt den bestätigten Text ein. „Abbruch“ verwirft die Aufnahme. „Wechsel“ führt zur vorherigen Tastatur oder zur Systemauswahl.
+4. Die Vorschau erscheint nur auf der Tastatur. Ohne Korrektur fügt „Stopp“ den bestätigten Text ein. „Abbruch“ verwirft die Aufnahme. „Wechsel“ führt zur vorherigen Tastatur oder zur Systemauswahl.
 5. Für einen reproduzierbaren Test in der Einrichtungsansicht den Mock aktivieren und das Eingabefeld neu öffnen. Der Mock benötigt ebenfalls die Mikrofonfreigabe. Sein Ergebnis ist immer „Hallo von Sona.“.
 
 Die Tastatur ist für normale Textfelder bestimmt. Als Passwort markierte Felder und andere Eingabetypen sperren die Aufnahme. Sie fragt keinen vorhandenen Feldinhalt ab. Android stellt der Tastatur den Zugang zum aktuellen Eingabefeld bereit. Beim Feldwechsel wird der alte Aufnahmeauftrag ungültig. Der Audiostream und das Diktat werden von Sona nicht in Dateien geschrieben. Die Ziel-App verarbeitet den eingefügten Text nach ihren eigenen Regeln. Die APK fordert RECORD_AUDIO und INTERNET an. Ohne Auswahl von Anthropic verarbeiten Vosk und Mock Audio ausschließlich lokal.
+
+## Diktatkorrektur
+
+1. Unter „Diktatkorrektur“ zwischen „Aus“, „Lokal“ und „Claude“ wählen. „Lokal“ korrigiert regelbasiert. „Claude“ benötigt eine autorisierte OAuth-Anmeldung und die Bestätigung der Textübertragung, auch wenn Vosk die Sprache erkennt.
+2. Unter „Modell“ eine Claude-Modell-ID eingeben. Ein leeres Feld setzt die Vorgabe `claude-haiku-4-5` zurück. Das persönliche Wörterbuch enthält je Zeile eine bevorzugte Schreibweise.
+3. Das Häkchen auf der Tastatur vor der Aufnahme entfernen, um die Korrektur einmalig auszuschalten. Der nächste Start verwendet wieder die Einstellung der App.
+4. Bei aktiver Korrektur nach „Stopp“ zwischen Vorschlag und Original wechseln und „Einfügen“ wählen. Bei Fehlern bleibt das Original zum Einfügen verfügbar. „Abbruch“ verwirft beide Fassungen.
+
+Die [Testfälle und Zugangsgrenzen](../docs/DICTATION_CORRECTION.md) erläutern die Voraussetzungen. Die Test-APK liegt nach erfolgreichem Android-Job für sieben Tage unter den Artefakten des jeweiligen GitHub-Actions-Laufs. Jeder frische CI-Lauf erzeugt einen eigenen Testschlüssel. Ein Update über eine anders signierte APK ist damit nicht möglich. Eine Deinstallation löscht die lokale Anmeldung und das Wörterbuch.
 
 ## Diktiersprache für Anthropic
 
@@ -22,7 +31,7 @@ Die Tastatur zeigt den Code während der Aufnahme. Er erscheint auch im Prüferg
 
 Die Android-Tastatur verwendet im Anthropic-Modus ausschließlich den WebSocket-Stream. Der Rust-Provider fordert mit `use_conversation_engine=true` und `stt_provider=deepgram-nova3` die Streaming-Konfiguration an. Die Verbindung geht an Anthropic. Es gibt keine zusätzliche Verbindung von Sona zu Deepgram. Der Dienst ist experimentell und kann die Parameter ignorieren oder ablehnen. Vosk steht separat für die Offline-Erkennung bereit.
 
-`TranscriptInterim` und `TranscriptText` ersetzen den laufenden Entwurf. `TranscriptEndpoint` bestätigt den Abschnitt. Der Text wird nach „Stopp“ einmal eingefügt. Liefert der Server erst dann Text, bleibt die Vorschau während des Sprechens leer.
+`TranscriptInterim` und `TranscriptText` ersetzen den laufenden Entwurf. `TranscriptEndpoint` bestätigt den Abschnitt. Bei aktiver Korrektur folgt nach „Stopp“ die Prüfung vor dem Einfügen. Liefert der Server erst dann Text, bleibt die Vorschau während des Sprechens leer.
 
 ### Diagnosemodus
 
@@ -77,7 +86,7 @@ Nach erfolgreichem Einfügen zeigt die Tastatur zwei Zeiten. „Vorschau“ miss
 | Keine Freigabe oder Passwortfeld | Start gesperrt |
 | Mehrere Diktate | Zeiten für Vorschau und Abschluss vergleichen |
 
-Der Gerätetest für 0.1.11 und die Live-Prüfung bei Anthropic stehen aus. Die JVM-Tests prüfen AES-GCM mit einem Testschlüssel, den JNI-Rückruf, das Ablehnen von Schreibfehlern und die lokale Abmeldung. Der Android Keystore erfordert einen separaten Gerätetest. Die JNI-Prüfung auf Linux ersetzt ihn nicht. Das kleine Sprachmodell kann Erkennungsfehler machen. Automatische Diktatkorrektur ist noch nicht enthalten.
+Der Gerätetest für 0.2.0 und die Live-Prüfung bei Anthropic stehen aus. Die JVM-Tests prüfen AES-GCM mit einem Testschlüssel, den JNI-Rückruf, das Ablehnen von Schreibfehlern und die lokale Abmeldung. Der Android Keystore erfordert einen separaten Gerätetest. Die JNI-Prüfung auf Linux ersetzt ihn nicht. Das kleine Sprachmodell kann Erkennungsfehler machen. Die lokalen Korrekturtests benötigen keinen Cloud-Zugang.
 
 ## APK aus dem Quellcode bauen
 
@@ -90,7 +99,7 @@ bash android/build.sh
 bash android/smoke.sh
 ```
 
-Der Build lädt die in `artifacts.sha256` festgelegten Komponenten einschließlich Kotlin, D8, Vosk 0.3.75 und `vosk-model-small-de-0.15` herunter. Er prüft ihre Hashes, baut die beiden Rust-Bibliotheken und erzeugt `target/apk/Sona-v0.1.11.apk`. Die Android-Integration verwendet direkt die SDK-Werkzeuge ohne Gradle. Die Testsignatur wird lokal im Cache unter `target/android-cache` erstellt. Sie ist nur für Testinstallationen gedacht. Ein Neubau mit einem anderen Schlüssel erfordert vor der Installation das Entfernen der vorherigen Testversion. Dabei gehen die App-Einstellungen verloren.
+Der Build lädt die in `artifacts.sha256` festgelegten Komponenten einschließlich Kotlin, D8, Vosk 0.3.75 und `vosk-model-small-de-0.15` herunter. Er prüft ihre Hashes, baut die beiden Rust-Bibliotheken und erzeugt `target/apk/Sona-v0.2.0.apk`. Die Android-Integration verwendet direkt die SDK-Werkzeuge ohne Gradle. Die Testsignatur wird lokal im Cache unter `target/android-cache` erstellt. Sie ist nur für Testinstallationen gedacht. Ein Neubau mit einem anderen Schlüssel erfordert vor der Installation das Entfernen der vorherigen Testversion. Dabei gehen die App-Einstellungen verloren.
 
 Der JNI-Test läuft mit der lokalen JVM und dem Mock. Für den optionalen Sprachtest den absoluten Dateipfad zur passenden Host-Bibliothek in `SONA_VOSK_LIBRARY` setzen und `bash android/smoke.sh /pfad/zum/entpackten/modell /pfad/test.pcm` ausführen. Nur synthetische oder nicht vertrauliche Testdaten verwenden, denn dieser Test gibt den erkannten Text im Terminal aus.
 

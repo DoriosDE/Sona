@@ -27,7 +27,7 @@ class Keyboard : InputMethodService() {
         var output:Output?=null
         var showSuggestion=false
         @Volatile var stopped=false
-        @Volatile var cancelled=false
+        val cancelled get()=aborted.get()
         var stopTime=0L
         var previewTime: Long?=null
         var firstDisplay: Long?=null
@@ -141,7 +141,6 @@ class Keyboard : InputMethodService() {
     private fun discard() {
         active?.aborted?.set(true)
         active?.output?.discard()
-        active?.cancelled=true
         active=null
         if(::preview.isInitialized)preview.text=""
     }

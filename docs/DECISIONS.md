@@ -14,4 +14,8 @@ Seit v0.1.10 verwendet der Anthropic-Modus Servertexte ohne lokale Vosk-Zwischen
 
 ## ADR-004 – Diktatkorrektur zuerst auf Android
 
-Die [Roadmap](../ROADMAP.md) sieht die Integration in v0.2.0 und die Optimierung unter Android in v0.2.x vor. Die gemeinsame Rust-Implementierung ist der vorgesehene Ansatz. Die [Abnahmekriterien](DICTATION_CORRECTION.md) sind ein Entwurf.
+Die [Roadmap](../ROADMAP.md) sieht die Integration in v0.2.0 und die Optimierung unter Android in v0.2.x vor. Die gemeinsame Rust-Implementierung unterstützt lokale Regeln und Claude. [Ablauf und Tests](DICTATION_CORRECTION.md).
+
+## ADR-005 – Getrennte Providerwahl
+
+Die Korrektur erhält nur den Endtext und verwendet für Claude die vorhandene OAuth-Sitzung. Es gibt keinen API-Key-Fallback. OpenAI Codex folgt als zweiter KI-Provider in v0.2.1.

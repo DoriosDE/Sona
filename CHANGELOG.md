@@ -2,6 +2,14 @@
 
 Die Einträge beschreiben den Entwicklungsverlauf. Die Zuordnung früherer Beobachtungen zu veröffentlichten Builds ist offen.
 
+## v0.2.0 – Diktatkorrektur unter Android
+
+- Der gemeinsame Rust-Kern trennt die Transkription von der optionalen Korrektur und wendet das persönliche Wörterbuch lokal an.
+- Claude nutzt die bestehende OAuth-Anmeldung. Das Modell ist einstellbar. Standard ist `claude-haiku-4-5`.
+- Die lokale Option entfernt einzelne Fülllaute und ergänzt einfache Satzzeichen. Sie benötigt kein Konto.
+- Die Tastatur bietet Vorschau, Original und einmaliges Einfügen. Abbruch und Feldwechsel verwerfen das Ergebnis.
+- Der Android-Build hat `versionCode=12`. Die Mindestversion bleibt Android 9.
+
 ## v0.1.11 – Android-Systemsprache für Anthropic
 
 Tastatur und Verbindungstest verwenden die primäre Systemsprache. Während der Aufnahme und im Diagnosebericht erscheint der gewählte Sprachcode. Der [Gerätetest](android/README.md) für den Sprachwechsel steht aus.

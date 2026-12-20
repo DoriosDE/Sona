@@ -59,3 +59,10 @@ jobs:
           export RUSTUP_TOOLCHAIN=1.89.0
           bash android/build.sh
           bash android/smoke.sh
+      - name: Save verified test APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Sona-Android-test
+          path: target/apk/Sona-v*.apk
+          if-no-files-found: error
+          retention-days: 7

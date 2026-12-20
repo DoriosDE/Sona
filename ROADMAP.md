@@ -5,9 +5,21 @@
 - [x] Live-Vorschau für Vosk und Anthropic beobachtet
 - [x] Finalen Text nach Stop in das Editierfeld übernehmen
 - [x] Android-PoC erfolgreich erprobt
-- [ ] Diagnosemodus und genaue Streaming-Parameter anhand des Quellcodes verifizieren
+- [x] Diagnosemodus und genaue Streaming-Parameter anhand des Quellcodes verifizieren
 
-Dokumentierter Entwicklungsstand: v0.1.10. Siehe [Android-PoC](docs/ANDROID_POC.md).
+Zuletzt getaggt wurde v0.1.11. Siehe [Android-PoC](docs/ANDROID_POC.md).
+
+### v0.1.12 – OpenAI-Spracherkennung über das Abo
+
+Ziel ist ein zusätzlicher Speech-to-Text-Provider für Android vor der Einführung der Diktatkorrektur. Die Anmeldung soll später auch für die Codex-Textkorrektur nutzbar sein.
+
+- [x] [ASA](https://github.com/FezVrasta/ai-subscription-assist/blob/b5f456c065de0a5d53463fa7a06080cada9a0da8/custom_components/ai_subscription_assist/stt.py#L54-L56) prüfen. Die STT-Integration ist dort auf Claude beschränkt.
+- [ ] Einen für Sona freigegebenen Audiozugang über das OpenAI-Abo ohne separaten API-Key und ohne zusätzliche API-Abrechnung bestätigen.
+- [ ] Bei bestätigtem Zugang den Rust-Provider und die Android-Auswahl ergänzen. Audio erst nach expliziter Auswahl übertragen.
+- [ ] Mit deutschen Testdiktaten die Ausgabe nach Stopp, Abbruch, Feldwechsel und Kontolimits prüfen. Live-Vorschau nur anbieten, wenn der Zugang Streaming unterstützt.
+
+**Zugangsstatus am 20.12.2026**
+Der [offizielle Abo-Zugang für Apps](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations) unterstützt derzeit weder Audioeingaben noch die Transkriptions-API. Die [Diktierfunktion von Codex](https://github.com/openai/codex/blob/main/codex-rs/backend-client/src/client.rs) verarbeitet einzelne Audioclips. Daraus ergibt sich keine Freigabe für Sona. Bis zur Bestätigung bleibt die OpenAI-Spracherkennung offen. Es gibt keinen automatischen Wechsel auf eine kostenpflichtige API. Die Textkorrektur kann unabhängig davon weiterentwickelt werden.
 
 ## Weitere Roadmap
 
@@ -15,16 +27,21 @@ Festgelegtes Desktop-Gerüst: Rust mit Tauri 2.
 
 ### v0.2.0 – KI-gestützte Diktatkorrektur
 
-Die KI-gestützte Diktatkorrektur wird vor der Desktop-Entwicklung umgesetzt und bereits in v0.2.0 in die Android-App integriert. Sie soll anschließend auch in der Desktop-Anwendung verfügbar sein. Die Korrekturlogik soll plattformübergreifend wiederverwendbar sein; eine gemeinsame Implementierung im Rust-Kern ist der vorgesehene Ansatz. Als Bedienungsreferenz dient Open Whisper.
+Die [Diktatkorrektur](docs/DICTATION_CORRECTION.md) ist in der Android-Tastatur integriert. Die Desktop-Anwendung soll denselben Rust-Kern nutzen. Als Bedienungsreferenz dient Open Whisper.
 
-- [ ] Integration und Erprobung in der Android-App
-- [ ] Plattformübergreifend wiederverwendbare Korrekturlogik
+- [x] Integration in die Android-App
+- [ ] Gerätetest und Live-Prüfung mit autorisiertem Claude-Konto
+- [x] Plattformübergreifend wiederverwendbare Korrekturlogik
+- [x] Claude-Anbindung mit bestehender OAuth-Anmeldung und einstellbarem Modell
+- [x] Persönliches Wörterbuch
+- [x] Separat wählbarer Korrekturprovider
+- [x] Optionale lokale Verarbeitung
+
+Offene Qualitätsprüfungen mit echten Diktaten
+
 - [ ] Rechtschreibung und Zeichensetzung
 - [ ] Entfernung von Füllwörtern
 - [ ] Erkennung mündlicher Selbstkorrekturen
-- [ ] Persönliches Wörterbuch
-- [ ] Separat wählbarer Korrekturprovider
-- [ ] Optionale lokale Verarbeitung
 
 **Beispiel**
 
@@ -36,13 +53,15 @@ Eingefügt:
 
 > Wir treffen uns am Mittwoch um 14 Uhr.
 
+### v0.2.1 – OpenAI Codex als zweiter KI-Korrekturprovider
+
+- [ ] [Anmeldung und Modellauswahl über das Abo](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference) ohne separaten API-Key und ohne automatischen Wechsel zur API-Abrechnung
+- [ ] Nur den bestätigten Text an den gewählten Korrekturprovider übergeben, unabhängig von der Spracherkennung
+- [ ] Kombinationen mit Vosk und Anthropic Voice sowie Abbruch und Rückkehr zum Original testen
+
 ### v0.2.x – Weiterentwicklung und Optimierung
 
-In der Versionsreihe v0.2.x wird die Diktatkorrektur unter Android erweitert.
-
-- [ ] OpenAI Codex als zweiten KI-Korrekturprovider integrieren, vor dem Desktop-Start in v0.3.0
-- [ ] Eigene Abo-Anmeldung ohne separaten API-Key und ohne automatischen Wechsel zur API-Abrechnung
-- [ ] Kontospezifische Modellauswahl unabhängig von der Spracherkennung
+Die Versionsreihe v0.2.x bleibt für die Weiterentwicklung und Optimierung der KI-gestützten Diktatkorrektur unter Android reserviert.
 
 ### v0.3.0 – Desktop-Grundgerüst
 
