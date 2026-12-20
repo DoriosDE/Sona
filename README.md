@@ -185,6 +185,25 @@ Seit 0.1.10 fordert der gemeinsame Provider die Conversation Engine mit Deepgram
 
 Das Sprachprotokoll verwendet Mono-PCM mit je 500 ms Stille vor und nach dem Audio, KeepAlive alle acht Sekunden und CloseStream zum Abschluss. Die Vorschau ersetzt unbestätigten Text. Ein Endpoint bestätigt ein Segment. Nach CloseStream wartet Sona zunächst 1,5 s, bei weiteren Textmeldungen bis zu 5 s und nach Bestätigung noch bis zu 350 ms auf Nachläufer. Diese Zeitfenster sind heuristisch. Der TLS-Client verwendet rustls mit ring und WebPKI-Wurzeln. Der ring-Provider hat keine hybriden Post-Quanten-Gruppen.
 
+## OpenAI über das ChatGPT-Abo (in Entwicklung für v0.3.0)
+
+**Experimentell.** `sona-openai` meldet Sona mit „Sign in with ChatGPT“ für [Open-Source-Apps](https://developers.openai.com/siwc/token-sharing-open-source/sign-in) an und nutzt das Kontingent des ChatGPT-Abos für die Textkorrektur. Es gibt keinen API-Key, keine API-Abrechnung und keinen automatischen Wechsel auf einen kostenpflichtigen Zugang. Audio ist über diesen Zugang nicht möglich. Bei Plus teilen sich alle Apps, die das Abo nutzen, ein Fünf-Stunden-Kontingent.
+
+```sh
+cargo run --locked -p sona-cli -- openai login --profile-dir "$HOME/.sona-openai"
+cargo run --locked -p sona-cli -- openai models --profile-dir "$HOME/.sona-openai"
+echo "wir treffen uns äh am dienstag nein am mittwoch um 14 uhr" | cargo run --locked -q -p sona-cli -- openai correct de --model SLUG --profile-dir "$HOME/.sona-openai"
+cargo run --locked -p sona-cli -- openai logout --profile-dir "$HOME/.sona-openai"
+```
+
+1. `login` zeigt einen Link. Ihn im Browser auf demselben Rechner öffnen und mit ChatGPT anmelden. Sona empfängt die Antwort über `http://127.0.0.1:<Port>/auth/callback` und wartet bis zu fünf Minuten.
+2. Bei der ersten Anmeldung registriert sich Sona als `dynamic_agent_client` mit dem Namen „Sona“. Die ausgegebene Client-ID, die Konto-ID und das Refresh-Token liegen im Schlüsselspeicher des Betriebssystems. Die Installationskennung bleibt auch nach dem Abmelden erhalten.
+3. Sona prüft die Signatur des ID-Tokens und die erteilten Berechtigungen. Ohne `chatgpt.tokens.use.direct` speichert Sona nichts.
+4. `models` listet die Modelle, die das Abo für Sona freigibt. `correct` sendet nur den eingegebenen Text an das gewählte Modell. Bei einem Fehler bleibt das Original erhalten.
+5. `logout` widerruft das Refresh-Token und entfernt die lokale Anmeldung. Unabhängig davon lässt sich Sona in den ChatGPT-Einstellungen trennen.
+
+Ein eigenes Profilverzeichnis pro Konto verwenden. Zum Kontowechsel zuerst abmelden.
+
 ## Prüfung und Plattformen
 
 ```sh

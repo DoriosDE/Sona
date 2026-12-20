@@ -88,6 +88,8 @@ jobs:
           target/debug/sona-cli status --oauth-dir "$dir" | grep -q 'Refresh token stored'
           target/debug/sona-cli logout --oauth-dir "$dir"
           target/debug/sona-cli status --oauth-dir "$dir" | grep -q 'No stored login'
+          target/debug/sona-cli openai status --profile-dir "$dir" | grep -q 'Not signed in'
+          target/debug/sona-cli openai logout --profile-dir "$dir" | grep -q 'Not signed in'
           TEST
   android:
     runs-on: ubuntu-latest

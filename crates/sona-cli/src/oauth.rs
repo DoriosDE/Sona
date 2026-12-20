@@ -58,7 +58,7 @@ fn private_options() -> OpenOptions {
     options
 }
 
-fn create_profile_dir(dir: &Path) -> std::io::Result<()> {
+pub(crate) fn create_profile_dir(dir: &Path) -> std::io::Result<()> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::DirBuilderExt;
@@ -89,7 +89,7 @@ fn check(path: &Path, directory: bool) -> Result<()> {
     Ok(())
 }
 
-fn lock_dir(dir: &Path) -> Result<File> {
+pub(crate) fn lock_dir(dir: &Path) -> Result<File> {
     if !dir.is_absolute() {
         return Err(Error::Protocol);
     }
