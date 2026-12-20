@@ -76,6 +76,8 @@ Der [offizielle Abo-Zugang für Apps](https://developers.openai.com/siwc/token-s
 
 ### v0.4.0 – Desktop-Grundgerüst
 
+Oberfläche und Bedienung: [UI-Konzept](docs/UI_CONCEPT.md).
+
 - [ ] Plattformübergreifende Desktop-Anwendung
 - [ ] Integration der KI-gestützten Diktatkorrektur aus v0.2.0
 - [ ] Wiederverwendung des bestehenden Rust-Kerns

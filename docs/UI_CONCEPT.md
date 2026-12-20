@@ -1,0 +1,237 @@
+# UI-Konzept für die Desktop-Anwendung
+
+Entwurf für v0.4.x, Stand 20.12.2026. Das Konzept legt Aufbau, Zustände und Gestaltung der Desktop-Oberfläche fest, bevor Code entsteht. Technische Grundlage ist [ADR-001](DECISIONS.md#adr-001--desktop-mit-rust-und-tauri-2). Die Oberfläche steuert den vorhandenen Rust-Kern und enthält keine eigene Diktierlogik.
+
+## Ziel und Leitprinzipien
+
+Sona soll sich anfühlen wie ein Systemwerkzeug, nicht wie eine Anwendung, die man öffnet. Als Vorbild für Look and Feel dient [Wispr Flow](https://wisprflow.ai): ein Tastendruck, ein kleines schwebendes Element, der Text erscheint im aktiven Feld.
+
+1. **Unsichtbar, bis man sie braucht.** Im Alltag sieht man nur das Overlay und das Tray-Symbol. Das Hauptfenster ist für Einrichtung und Einstellungen da.
+2. **Eine Geste fürs Diktat.** Hotkey halten, sprechen, loslassen. Alternativ Hotkey drücken, sprechen, erneut drücken.
+3. **Kein Fokusverlust.** Das Overlay nimmt weder Fokus noch Tastatureingaben. Der Cursor bleibt im Zielfeld.
+4. **Ruhig und eindeutig.** Wenig Farbe, runde Formen, ein Zustand zeigt genau eine Sache. Jeder Zustand ist auch ohne Farbe erkennbar.
+5. **Datenschutz sichtbar machen.** Die Oberfläche zeigt, ob Audio oder Text das Gerät verlässt, und wohin.
+
+## Orientierung an Wispr Flow
+
+Die folgende Beschreibung beruht auf allgemeinem Wissen über das Produkt und ist nicht gegen die aktuelle Version geprüft. Sona übernimmt Interaktionsmuster und Stimmung. Name, Logo, Icons, Farbwerte, Grafiken und Texte werden nicht kopiert.
+
+| Muster | Übernahme in Sona |
+|---|---|
+| Kleine schwebende Pille am unteren Bildschirmrand mit Pegelanzeige | Ja, siehe [Diktier-Overlay](#diktier-overlay) |
+| Push-to-talk und Freihandmodus mit demselben Hotkey | Ja |
+| Text erscheint direkt im aktiven Feld, auch ohne Fensterwechsel | Ja, ab v0.4.2 |
+| Heller, großzügiger Look mit Seitenleiste im Hauptfenster | Ja, in reduzierter Form |
+| Geführtes Onboarding für Berechtigungen und Hotkey-Test | Ja |
+| Verlauf aller Diktate und Nutzungsstatistik | **Nein.** Sona legt keine Verlaufdatei an. Siehe [Verlauf](#verlauf-und-datenschutz) |
+| Wörterbuch und Textbausteine | **Nein.** Das persönliche Wörterbuch ist in v0.2.x vorerst übersprungen |
+| Konto, Abo und Cloud-Pflicht | **Nein.** Vosk läuft ohne Konto und Netzwerk |
+
+## Oberflächen im Überblick
+
+| Oberfläche | Zweck | Sichtbarkeit | Version |
+|---|---|---|---|
+| Tray-Symbol und Menü | Status, Start, Stopp, Einstellungen, Beenden | Immer | v0.4.0 |
+| Diktier-Overlay | Aufnahme, Vorschau, Korrektur, Ergebnis | Nur während eines Diktats | v0.4.1 |
+| Hauptfenster | Einstellungen, Anbieter, Diagnose | Auf Wunsch | v0.4.3 |
+| Ersteinrichtung | Berechtigungen, Mikrofon, Hotkey, Anbieter | Beim ersten Start | v0.4.3 |
+
+Sona läuft nach dem Start im Tray. Das Schließen des Hauptfensters beendet die Anwendung nicht.
+
+## Diktier-Overlay
+
+### Aussehen
+
+Eine Pille, etwa 280 × 48 px, bei Vorschau bis zu drei Zeilen hoch. Sie sitzt unten mittig auf dem Bildschirm mit dem aktiven Fenster, 24 px über dem unteren Rand und über der Taskleiste. Hintergrund halbtransparent dunkel mit Unschärfe, wo das Betriebssystem es erlaubt, sonst deckend. Sie ist nicht verschiebbar und nicht klickbar, abgesehen von den beiden Schaltflächen in der Korrekturphase.
+
+```text
+Aufnahme                          Aufnahme mit Vorschau
+┌──────────────────────────┐      ┌────────────────────────────────────┐
+│ ●  ▁▃▅▇▅▃▁▂▄▆▄▂▁   0:07 │      │ wir treffen uns am Mittwoch um     │
+└──────────────────────────┘      │ vierzehn Uhr im …                  │
+                                  │ ●  ▁▃▅▇▅▃▁▂▄▆▄▂▁            0:07 │
+Korrektur                         └────────────────────────────────────┘
+┌──────────────────────────────────┐
+│ ✦ Korrigiere …     [Original] ✕ │
+└──────────────────────────────────┘
+```
+
+### Zustände
+
+```mermaid
+stateDiagram-v2
+    [*] --> Verborgen
+    Verborgen --> Verbinden: Hotkey
+    Verbinden --> Aufnahme: Provider bereit
+    Verbinden --> Fehler: Verbindung gescheitert
+    Aufnahme --> Verarbeitung: Loslassen / zweiter Druck
+    Aufnahme --> Verborgen: Esc (Abbruch)
+    Verarbeitung --> Korrektur: Korrektur aktiv
+    Verarbeitung --> Eingefügt: Korrektur aus
+    Korrektur --> Eingefügt: Fertig
+    Korrektur --> Eingefügt: Original / Zeitlimit / Fehler
+    Korrektur --> Verborgen: Abbruch
+    Eingefügt --> Verborgen: nach 1,2 s
+    Fehler --> Verborgen: nach 4 s oder Esc
+```
+
+| Zustand | Anzeige | Text in der Pille | Bemerkung |
+|---|---|---|---|
+| Verborgen | Nichts | – | Tray zeigt Ruhezustand |
+| Verbinden | Ruhiger Puls statt Pegel | „Verbinde …“ | Erscheint erst nach 300 ms, damit Vosk nicht flackert |
+| Aufnahme | Pegelbalken, rote Aufnahmemarke, Laufzeit | – | Vorschau erscheint wortweise, sobald der Provider sie liefert |
+| Verarbeitung | Pegel friert ein, Fortschrittspunkte | „Fertigstellen …“ | Kurz, bis `Session::finish()` zurückkehrt |
+| Korrektur | Funkel-Symbol, Schaltflächen „Original“ und „Abbruch“ | „Korrigiere …“ | Nur mit aktivierter Korrektur, Zeitlimit zehn Sekunden |
+| Eingefügt | Häkchen | „Eingefügt“ | Ersetzt sich nach 1,2 s durch Ausblenden |
+| Fehler | Warnsymbol, Kurztext | z. B. „Kein Mikrofon“ | Details im Hauptfenster unter Diagnose |
+
+Das Verhalten in der Korrekturphase folgt [Ablauf und Fehlerfälle](DICTATION_CORRECTION.md#ablauf-und-fehlerfälle): „Original“ übernimmt den erkannten Text sofort, „Abbruch“ verwirft das Diktat, späte Antworten lösen keine Einfügung aus.
+
+### Bedienung
+
+| Aktion | Standard | Wirkung |
+|---|---|---|
+| Halten | Hotkey halten | Aufnahme, Loslassen beendet sie |
+| Freihand | Hotkey kurz tippen | Aufnahme bleibt an, erneutes Tippen beendet sie |
+| Abbruch | `Esc` | Verwirft das Diktat in jeder Phase |
+| Original | `Tab` oder Klick | Nur in der Korrekturphase |
+
+Ob ein Druck „halten“ oder „tippen“ ist, entscheidet eine Schwelle von etwa 250 ms. Der Standard-Hotkey ist noch offen, siehe [Offene Fragen](#offene-fragen). Ab v0.4.3 ist er konfigurierbar.
+
+### Fokus und Plattformen
+
+Das Overlay ist ein rahmenloses, transparentes Tauri-Fenster, immer im Vordergrund, ohne Eintrag in der Taskleiste und ohne Fokus.
+
+| Plattform | Umsetzung | Einschränkung |
+|---|---|---|
+| Windows | Fensterstil ohne Aktivierung (`WS_EX_NOACTIVATE`, `WS_EX_TOOLWINDOW`) | Hotkey-Freigabe („Loslassen“) benötigt einen Low-Level-Hook statt `RegisterHotKey` |
+| macOS | Nicht aktivierendes Panel (`NSPanel`), Rechte für Bedienungshilfen und Mikrofon | Berechtigungen müssen in der Ersteinrichtung geführt werden |
+| Linux X11 | Fenstertyp „Utility/Notification“, kein Fokus | – |
+| Linux Wayland | Layer-Shell, wo der Compositor es anbietet | Globale Hotkeys und Einfügen sind je nach Compositor eingeschränkt, Rückfall siehe [Offene Fragen](#offene-fragen) |
+
+## Hauptfenster
+
+Ein schmales Fenster (etwa 880 × 600 px) mit Seitenleiste links und Inhalt rechts. Das Fenster öffnet über Tray-Menü, Doppelklick auf das Tray-Symbol oder den Zweitstart der Anwendung.
+
+```text
+┌───────────────┬─────────────────────────────────────────────┐
+│  Sona         │  Start                                      │
+│               │                                             │
+│  ▸ Start      │  ● Bereit · Vosk (lokal) · Deutsch          │
+│    Anbieter   │                                             │
+│    Korrektur  │  ┌───────────────────────────────────────┐  │
+│    Mikrofon   │  │ Hier ausprobieren                     │  │
+│    Kürzel     │  │ Halte [Strg + Leertaste] und sprich.  │  │
+│    Allgemein  │  │ ┌───────────────────────────────────┐ │  │
+│    Diagnose   │  │ │                                   │ │  │
+│               │  │ └───────────────────────────────────┘ │  │
+│               │  └───────────────────────────────────────┘  │
+│  Version 0.4  │  Audio bleibt auf diesem Gerät.             │
+└───────────────┴─────────────────────────────────────────────┘
+```
+
+| Bereich | Inhalt | Roadmap |
+|---|---|---|
+| Start | Status, Probierfeld, Datenschutzhinweis zum gewählten Anbieter | v0.4.0 |
+| Anbieter | Auswahl Vosk, Anthropic, Mock. OAuth-Anmeldung und Abmeldung, Zugangsstatus je Funktion. OpenAI nach v0.3.x | v0.4.3 |
+| Korrektur | Schalter, Anbieter, editierbare Anweisung mit „Standard wiederherstellen“ | v0.4.3 |
+| Mikrofon | Geräteauswahl, Pegeltest, Sprache | v0.4.3 |
+| Kürzel | Hotkey aufnehmen und prüfen, Konflikte anzeigen | v0.4.3 |
+| Allgemein | Autostart, Einfügemethode, Erscheinungsbild, Overlay-Position | v0.4.2 / v0.4.3 |
+| Diagnose | Verbindungsstatus, Laufzeiten, Anfragekennungen. Ohne Zugangsdaten und Diktatinhalte | v0.4.0 |
+
+Der Bereich „Anbieter“ unterscheidet wie die [Architektur](ARCHITECTURE.md#zielstruktur-der-anbieter-crates) zwischen einkompilierten Funktionen und den Berechtigungen des Kontos. Ein Eintrag zeigt „Spracherkennung“ und „Korrektur“ getrennt mit je einem Status (verfügbar, nicht freigeschaltet, nicht angemeldet).
+
+## Ersteinrichtung
+
+Vier Schritte, jeder auf einer Karte, mit „Weiter“ erst nach erfüllter Bedingung:
+
+1. **Willkommen und Datenschutz.** Ein Satz, was lokal bleibt und was nicht. Anbieterwahl, Standard Vosk.
+2. **Mikrofon.** Berechtigung anfordern, Gerät wählen, Pegel live zeigen.
+3. **Systemzugriff.** Bedienungshilfen unter macOS, Hinweise zu Wayland unter Linux. Der Schritt entfällt, wo er nicht nötig ist.
+4. **Hotkey testen.** Probierfeld, Overlay erscheint tatsächlich. Danach läuft Sona im Tray.
+
+Das Vosk-Modell wird in Schritt 1 geladen oder ausgewählt, falls es nicht im Paket liegt. Ein Fortschrittsbalken zeigt den Download.
+
+## Verlauf und Datenschutz
+
+Sona legt keine Aufnahme- oder Verlaufdatei an. Daran ändert die Desktop-Oberfläche nichts.
+
+- Das Hauptfenster zeigt **nur das letzte Diktat und nur im Arbeitsspeicher**. Es verschwindet beim Beenden. Die Schaltfläche „Verwerfen“ löscht es sofort.
+- Eine Statistik („Wörter diese Woche“) gibt es nicht.
+- Der Datenschutzhinweis im Overlay und auf der Startseite nennt den tatsächlichen Datenfluss:
+
+| Auswahl | Hinweis |
+|---|---|
+| Vosk, Korrektur aus | „Alles bleibt auf diesem Gerät.“ |
+| Vosk, Korrektur an | „Der erkannte Text geht zur Korrektur an Anthropic.“ |
+| Anthropic Voice | „Audio geht live an Anthropic.“ |
+
+Ein persistenter Verlauf wäre eine eigene Entscheidung (neuer ADR) und müsste standardmäßig aus sein.
+
+## Visuelle Gestaltung
+
+Die Werte sind Startpunkte für den Prototyp und werden am Bildschirm geprüft.
+
+| Thema | Festlegung |
+|---|---|
+| Erscheinungsbild | Hell und dunkel, folgt dem System, manuell umschaltbar. Das Overlay ist immer dunkel, damit es auf jedem Hintergrund lesbar bleibt |
+| Farben | Neutrale Grautöne, ein Akzent in warmem Violett für Aktion und Fokus. Rot nur für Aufnahme, Gelb für Warnung. Kontrast mindestens 4,5 : 1 |
+| Typografie | Systemschrift (Segoe UI Variable, SF Pro, Inter oder Noto Sans als Rückfall). 14 px Fließtext, 20 px Seitentitel |
+| Form | Radius 12 px für Karten, volle Rundung für Pille und Schalter. Wenig Linien, Trennung durch Fläche und Abstand |
+| Abstände | 4-px-Raster, Karten mit 16 bis 24 px Innenabstand |
+| Bewegung | 150 bis 200 ms, ease-out. Pille blendet mit leichtem Hochgleiten ein. Pegel mit 30 Bildern pro Sekunde. Bei „Bewegung reduzieren“ keine Animation, der Pegel wird als ruhige Füllung gezeigt |
+| Icons | Ein einheitlicher Linien-Satz mit freier Lizenz, Lizenz vor Übernahme prüfen |
+| Töne | Optional, standardmäßig aus. Kurzer Ton bei Start und Ende |
+
+### Barrierefreiheit
+
+- Das Hauptfenster ist vollständig per Tastatur bedienbar und hat sichtbaren Fokus.
+- Zustandswechsel des Overlays gehen zusätzlich an die Bedienungshilfen des Systems (Live-Region), damit Screenreader „Aufnahme läuft“ und „Eingefügt“ melden.
+- Farbe ist nie der einzige Hinweis: Aufnahme hat Marke und Laufzeit, Fehler haben Symbol und Text.
+
+### Sprache der Oberfläche
+
+Deutsch und Englisch, Standard ist die Systemsprache. Die Sprache der Oberfläche ist unabhängig von der Diktiersprache. Die Texte stehen in Ressourcendateien, nicht im Code. Kurztexte im Overlay bleiben unter 24 Zeichen.
+
+## Technische Anbindung
+
+Das Frontend ist reine Darstellung. Der Rust-Kern sendet Ereignisse an das Overlay, das Overlay sendet nur Bedienwünsche zurück.
+
+| Richtung | Ereignis | Inhalt |
+|---|---|---|
+| Kern → UI | `dictation:state` | Zustand aus der Tabelle oben |
+| Kern → UI | `dictation:level` | Pegel 0 bis 1, höchstens 30 Mal pro Sekunde |
+| Kern → UI | `dictation:preview` | Vorschautext, ersetzt den vorigen Stand |
+| Kern → UI | `dictation:error` | Kurzcode für die Anzeige, ohne Zugangsdaten und Diktatinhalte |
+| UI → Kern | `dictation:cancel`, `dictation:use-original` | Entsprechen Abbruch und Original aus der Diktatkorrektur |
+
+Das Einfügen in das aktive Feld (v0.4.2) gehört nicht zur Oberfläche, sondern zu einem plattformspezifischen Modul im Kern. Die Oberfläche zeigt nur dessen Ergebnis.
+
+Frontend-Technik ist noch offen. Ein kleines Framework ohne große Laufzeit (Svelte oder Solid) passt zu Tauri und zum geringen Umfang. Die Entscheidung folgt im Prototyp.
+
+## Zuordnung zur Roadmap
+
+| Version | UI-Bausteine |
+|---|---|
+| v0.4.0 | Tray-Symbol und -Menü, minimales Hauptfenster mit Start und Diagnose, Overlay nur als Text-Status |
+| v0.4.1 | Vollständiges Overlay mit Pegel, Vorschau, Zuständen, Fehleranzeige, ohne Fokus |
+| v0.4.2 | Eingefügt-Bestätigung, Schutz bei Fensterwechsel (Hinweis im Overlay statt Einfügen), Einfügemethode in „Allgemein“ |
+| v0.4.3 | Ersteinrichtung, Bereiche Anbieter, Korrektur, Mikrofon, Kürzel, Allgemein, Autostart |
+| v0.5.0 | Feinschliff, Designprüfung, Barrierefreiheit, Installer-Texte |
+
+## Offene Fragen
+
+1. **Standard-Hotkey.** Wispr Flow nutzt die Fn-Taste, die sich auf den meisten Tastaturen nicht abfangen lässt. Vorschlag: `Strg + Leertaste` unter Windows und Linux, `Ctrl + Option + Leertaste` unter macOS. Konflikte mit Eingabemethoden prüfen.
+2. **Wayland.** Globale Hotkeys (Portal `GlobalShortcuts`) und Einfügen (Portal `RemoteDesktop` oder `wtype`) sind uneinheitlich. Soll v0.4.x Wayland nur mit Zwischenablage-Rückfall unterstützen?
+3. **Zwischenablage als Rückfall.** Wenn Einfügen scheitert: Text in die Zwischenablage legen und im Overlay „In Zwischenablage“ anzeigen?
+4. **Vorschau im Overlay oder im Feld.** Das Overlay zeigt die Vorschau. Ein Einfügen in Echtzeit ins Zielfeld ist fehleranfällig (Korrekturen, Fensterwechsel) und bleibt außerhalb des Umfangs. Eingefügt wird erst der bestätigte Text.
+5. **Overlay-Position.** Unten mittig als Standard, später wählbar (unten, oben, am Cursor)?
+6. **Eigene Marke.** Ein eigenes Erscheinungsbild von Sona (Logo, Akzentfarbe) ist noch nicht entworfen.
+7. **Mehrsprachiges Diktat.** Wechsel der Diktiersprache per Overlay-Chip oder nur in den Einstellungen?
+
+## Nächste Schritte
+
+1. Klickbaren Prototyp von Overlay und Hauptfenster als HTML bauen, um Look and Feel mit dem Konzept abzugleichen.
+2. Offene Fragen 1 bis 3 entscheiden und als ADR-007 festhalten.
+3. Tauri-Gerüst mit nicht fokussierendem Overlay auf Windows, macOS und Linux testen. Das ist das größte technische Risiko der Oberfläche.
