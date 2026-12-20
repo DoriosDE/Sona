@@ -79,6 +79,7 @@ pub async fn correct(args: impl Iterator<Item = String>) -> Result<()> {
         .read_to_string(&mut text)
         .map_err(|_| Error::Protocol)?;
     let text = text.trim().to_owned();
+    let mut report: Option<Arc<AnthropicCorrector>> = None;
     let corrector: Arc<dyn Corrector> = if model == "scripted" {
         if o.helper.is_some() || o.oauth_dir.is_some() {
             return Err(Error::Protocol);
@@ -91,7 +92,9 @@ pub async fn correct(args: impl Iterator<Item = String>) -> Result<()> {
             .into_iter()
             .find(|m| m.id == model)
             .ok_or(Error::ModelUnavailable)?;
-        Arc::new(AnthropicCorrector::new(client, found)?)
+        let anthropic = Arc::new(AnthropicCorrector::new(client, found)?);
+        report = Some(anthropic.clone());
+        anthropic
     };
     eprintln!("Sona · {} · correcting …", corrector.id());
     let correction = Correction::start(Some(corrector), text, &language);
@@ -100,6 +103,9 @@ pub async fn correct(args: impl Iterator<Item = String>) -> Result<()> {
             Outcome::Unavailable { original, error } => {
                 println!("{original}");
                 eprintln!("Correction unavailable, original kept.");
+                if let Some(reason) = report.and_then(|c| c.last_failure()) {
+                    eprintln!("Reason: {reason}");
+                }
                 Err(error)
             }
             outcome => {

@@ -227,7 +227,9 @@ async fn models_are_paged_and_filtered() {
     ])
     .await;
     let client = fixed_client();
-    let models = list(&client, &http_client().unwrap(), &base).await.unwrap();
+    let models = list(&client, &http_client().unwrap(), &base, &Mutex::new(None))
+        .await
+        .unwrap();
     let ids: Vec<_> = models.iter().map(|m| m.id.as_str()).collect();
     assert_eq!(ids, ["claude-a", "claude-b"]);
     assert!(models.iter().all(|m| m.effort == Some(Effort::Low)));
@@ -257,5 +259,48 @@ async fn core_deadline_applies_to_a_silent_server() {
             original: RAW.into(),
             error: Error::Timeout
         }
+    );
+}
+
+#[tokio::test]
+async fn failure_keeps_the_server_reason_without_dictation() {
+    let body = json!({"type": "error", "error": {
+        "type": "invalid_request_error",
+        "message": "This credential is only authorized for use with Claude Code.\n"
+    }});
+    let (base, task) = server(vec![(400, body), (200, answer("", "refusal"))]).await;
+    let c = corrector(fixed_client(), &base, None);
+    assert_eq!(c.correct(RAW, "de").await, Err(Error::Rejected(400)));
+    assert_eq!(
+        c.last_failure().as_deref(),
+        Some("HTTP 400 · invalid_request_error · This credential is only authorized for use with Claude Code. · no rate-limit headers")
+    );
+    assert_eq!(c.correct(RAW, "de").await, Err(Error::Service));
+    let refused = c.last_failure().unwrap();
+    assert!(refused.ends_with("stop_reason=refusal"), "{refused}");
+    assert!(!refused.contains("dienstag"));
+    task.await.unwrap();
+    assert!(error_detail(500, b"not json").starts_with("HTTP 500 · unknown"));
+}
+
+#[test]
+fn rate_limit_headers_are_listed_and_others_ignored() {
+    let mut h = HeaderMap::new();
+    h.insert("request-id", HeaderValue::from_static("req_1"));
+    h.insert("retry-after", HeaderValue::from_static("30"));
+    h.insert(
+        "anthropic-ratelimit-unified-status",
+        HeaderValue::from_static("rejected"),
+    );
+    h.insert("set-cookie", HeaderValue::from_static("secret=1"));
+    assert_eq!(
+        header_detail(&h),
+        "anthropic-ratelimit-unified-status=rejected · request-id=req_1 · retry-after=30"
+    );
+    let mut bare = HeaderMap::new();
+    bare.insert("request-id", HeaderValue::from_static("req_2"));
+    assert_eq!(
+        header_detail(&bare),
+        "request-id=req_2 · no rate-limit headers"
     );
 }
