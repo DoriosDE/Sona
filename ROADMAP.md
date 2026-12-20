@@ -9,24 +9,33 @@
 
 Zuletzt getaggt wurde v0.1.11. Siehe [Android-PoC](docs/ANDROID_POC.md).
 
-### v0.1.12 – OpenAI-Spracherkennung über das Abo
+### v0.1.12 – Anthropic als Referenz für ADR-006
 
-Ziel ist ein zusätzlicher Speech-to-Text-Provider für Android vor der Einführung der Diktatkorrektur. Die Anmeldung soll später auch für die Codex-Textkorrektur nutzbar sein.
+Die [Architekturentscheidung](docs/DECISIONS.md#adr-006--anbieterbasierte-crate-architektur-mit-cargo-features) ist beschlossen. Vor Beginn der Implementierung erfolgt eine gesonderte Rücksprache und Freigabe.
+
+- [ ] `sona-anthropic` gemäß der [Modulübersicht](docs/ARCHITECTURE.md#zielstruktur-der-anbieter-crates) aufteilen. Die bestehende Spracherkennung aus `lib.rs` nach `stt/` verschieben.
+- [ ] Gemeinsame Schnittstellen in `sona-core` prüfen und die Cargo-Features `stt` und `correction` für die jeweils verfügbaren Module einführen.
+- [ ] Mit v0.1.11 vergleichen. Anmeldung, Token-Erneuerung, native Vorschau, Stopp, Abbruch, Feldwechsel und Diagnosen müssen erhalten bleiben.
+
+### v0.1.13 – OpenAI-Crate und Abo-Anmeldung
+
+- [ ] `sona-openai` nach derselben Struktur aufbauen. OAuth mit PKCE, geschützte Speicherung, Token-Erneuerung und Abmeldung vorsehen.
+- [ ] Berechtigungen für Audio und Text getrennt prüfen. Kein separater API-Key, keine zusätzliche API-Abrechnung und kein automatischer Wechsel auf einen kostenpflichtigen Zugang.
+
+### v0.1.14 – OpenAI Realtime STT über das Abo
 
 - [x] [ASA](https://github.com/FezVrasta/ai-subscription-assist/blob/b5f456c065de0a5d53463fa7a06080cada9a0da8/custom_components/ai_subscription_assist/stt.py#L54-L56) prüfen. Die STT-Integration ist dort auf Claude beschränkt.
-- [ ] Einen für Sona freigegebenen Audiozugang über das OpenAI-Abo ohne separaten API-Key und ohne zusätzliche API-Abrechnung bestätigen.
-- [ ] Bei bestätigtem Zugang den Rust-Provider und die Android-Auswahl ergänzen. Audio erst nach expliziter Auswahl übertragen.
-- [ ] Mit deutschen Testdiktaten die Ausgabe nach Stopp, Abbruch, Feldwechsel und Kontolimits prüfen. Live-Vorschau nur anbieten, wenn der Zugang Streaming unterstützt.
+- [ ] Einen für Sona autorisierten Abo-Zugang für reine Live-Transkription ohne generierte Antworten bestätigen. Bis dahin bleibt die Funktion offen.
+- [ ] Bei bestätigtem Zugang Streaming, native Live-Vorschau und Endtext in Rust und Android integrieren. Audio nur nach expliziter Auswahl übertragen. Kein zweiter STT-Anbieter.
 
 **Zugangsstatus am 20.12.2026**
 Der [offizielle Abo-Zugang für Apps](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations) unterstützt derzeit weder Audioeingaben noch die Transkriptions-API. Die [Diktierfunktion von Codex](https://github.com/openai/codex/blob/main/codex-rs/backend-client/src/client.rs) verarbeitet einzelne Audioclips. Daraus ergibt sich keine Freigabe für Sona. Bis zur Bestätigung bleibt die OpenAI-Spracherkennung offen. Es gibt keinen automatischen Wechsel auf eine kostenpflichtige API. Die Textkorrektur kann unabhängig davon weiterentwickelt werden.
 
-## Anbieterarchitektur ab v0.1.12
+### v0.1.15 – Anbieter vergleichen und optimieren
 
-- [x] [ADR-006](docs/DECISIONS.md#adr-006--anbieterbasierte-crate-architektur-mit-cargo-features) beschlossen. Pro Anbieter gibt es ein Crate mit getrennten Modulen und den Cargo-Features `stt` und `correction`.
-- [ ] Nach gesonderter Freigabe die [Modulstruktur](docs/ARCHITECTURE.md#zielstruktur-der-anbieter-crates) je Anbieter umsetzen. Gemeinsame Anmeldung und dienstspezifische Berechtigungen prüfen.
-- [ ] In der CI je nach unterstützten Funktionen STT allein, Korrektur allein und beide zusammen bauen und testen. Abhängigkeiten und APK-Größe vergleichen.
-- [ ] Unabhängige Auswahl zur Laufzeit prüfen. Keine kombinierte Spracherkennung, keine automatische Umschaltung und keine Vorschau über einen zweiten Anbieter.
+- [ ] Anthropic und bei verfügbarem Zugang OpenAI mit denselben deutschen Testdiktaten einzeln prüfen. Zeit bis zur ersten Vorschau, Zeit ab Stopp bis zum Endtext und Erkennungsqualität vergleichen.
+- [ ] Abbruch, Feldwechsel, Netzwerkfehler und Kontolimits prüfen. Kein automatischer Anbieterwechsel.
+- [ ] Je nach Funktionsumfang STT allein, Korrektur allein und beide zusammen in der CI testen. Abhängigkeiten und APK-Größe vergleichen. Diese Prüfungen bei Einführung der Korrekturmodule fortführen.
 
 ## Weitere Roadmap
 
