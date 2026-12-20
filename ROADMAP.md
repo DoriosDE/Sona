@@ -27,16 +27,17 @@ Festgelegtes Desktop-Gerüst: Rust mit Tauri 2.
 
 Die KI-gestützte Diktatkorrektur wird vor der Desktop-Entwicklung umgesetzt und bereits in v0.2.0 in die Android-App integriert. Sie soll anschließend auch in der Desktop-Anwendung verfügbar sein. Die Korrekturlogik soll plattformübergreifend wiederverwendbar sein; eine gemeinsame Implementierung im Rust-Kern ist der vorgesehene Ansatz. Als Bedienungsreferenz dient Open Whisper.
 
-- [ ] Den `Corrector`-Trait in `sona-core` und das Modul `correction/` in `sona-anthropic` hinter dem Cargo-Feature `correction` einführen. `AnthropicCorrector` nutzt den gemeinsamen `AnthropicClient`.
-- [ ] Claude mit bestehender Sona-OAuth-Anmeldung und einstellbarem Modell, standardmäßig Haiku 4.5
+Festgelegter Umfang siehe [Diktatkorrektur](docs/DICTATION_CORRECTION.md#festgelegter-umfang-für-v020).
+
+- [ ] Den `Corrector`-Trait und einen deterministischen Test-Korrektor in `sona-core` einführen.
+- [ ] Das Modul `correction/` in `sona-anthropic` hinter dem Cargo-Feature `correction` einführen. `AnthropicCorrector` nutzt den gemeinsamen `AnthropicClient` und die bestehende Sona-OAuth-Anmeldung.
+- [ ] Verfügbare Modelle zur Laufzeit über die Models-API abfragen und zwischenspeichern. Kein Standardmodell: Das Modell wird beim ersten Einschalten gewählt.
+- [ ] Rechtschreibung, Zeichensetzung, Großschreibung, Füllwörter und eindeutige mündliche Selbstkorrekturen bereinigen. Diktierte Anweisungen bleiben Text.
+- [ ] Korrektur erst nach erfolgreichem `Session::finish()`. Zeitlimit 10 Sekunden, danach oder bei Fehler das Original. Abbruch verwirft die Ausgabe. Keine doppelte Einfügung.
+- [ ] Android: Schalter „Korrektur“ auf der Tastatur, standardmäßig aus, Zustand gespeichert. Korrigierten Text direkt einfügen, Original für das aktuelle Diktat wiederherstellbar. Während der Korrektur Original sofort übernehmen oder abbrechen.
+- [ ] CLI-Befehl `correct` zum Testen der Korrektur mit eingegebenem Text.
+- [ ] Testfälle aus der Diktatkorrektur. CI-Builds mit `stt`, `correction` und beiden zusammen.
 - [ ] Integration und Erprobung in der Android-App
-- [ ] Plattformübergreifend wiederverwendbare Korrekturlogik
-- [ ] Rechtschreibung und Zeichensetzung
-- [ ] Entfernung von Füllwörtern
-- [ ] Erkennung mündlicher Selbstkorrekturen
-- [ ] Persönliches Wörterbuch
-- [ ] Separat wählbarer Korrekturprovider
-- [ ] Optionale lokale Verarbeitung
 
 **Beispiel**
 
@@ -52,6 +53,10 @@ Eingefügt:
 
 Die Versionsreihe v0.2.x bleibt für die Weiterentwicklung und Optimierung der KI-gestützten Diktatkorrektur unter Android reserviert.
 
+- [ ] Laufzeiten der Korrektur messen und das Zeitlimit anpassen
+- [ ] Persönliches Wörterbuch
+- [ ] Optionale lokale Verarbeitung
+
 ### v0.3.0 – OpenAI Codex als zweiter KI-Korrekturprovider
 
 Die OpenAI-Teile waren zuvor in v0.1.x und v0.2.x geplant. Sie folgen nach der Claude-Korrektur und ihrer Optimierung unter Android und vor dem Desktop-Grundgerüst, weil der Abo-Zugang derzeit nur Text erlaubt.
@@ -60,7 +65,7 @@ Die OpenAI-Teile waren zuvor in v0.1.x und v0.2.x geplant. Sie folgen nach der C
 - [ ] [Registrierung und Anmeldung](https://developers.openai.com/siwc/token-sharing-open-source/sign-in) gemäß Doku: Erstregistrierung mit `dynamic_agent_client` und `agent_name_hint=Sona`, ausgegebene `client_id` je Konto speichern, dauerhafte `ext_agent_host_id` je Installation, Rückruf über `http://127.0.0.1:<port>/auth/callback`, ID-Token gegen die JWKS prüfen, Refresh-Token bei Abmeldung widerrufen.
 - [ ] Berechtigungen für Audio und Text getrennt prüfen. Text nur bei erteiltem Scope `chatgpt.tokens.use.direct`. Kein separater API-Key, keine zusätzliche API-Abrechnung und kein automatischer Wechsel auf einen kostenpflichtigen Zugang.
 - [ ] [Modellauswahl über das Abo](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference) ohne separaten API-Key und ohne automatischen Wechsel zur API-Abrechnung
-- [ ] Nur den bestätigten Text an den gewählten Korrekturprovider übergeben, unabhängig von der Spracherkennung
+- [ ] Separat wählbarer Korrekturprovider. Nur den bestätigten Text an den gewählten Korrekturprovider übergeben, unabhängig von der Spracherkennung
 - [ ] Kombinationen mit Vosk und Anthropic STT sowie Abbruch und Rückkehr zum Original testen
 
 ### v0.3.1 – OpenAI Realtime STT über das Abo
