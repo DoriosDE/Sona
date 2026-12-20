@@ -15,6 +15,17 @@ pub const FRAME_SAMPLES: usize = 320; // 20 ms, last frame may be shorter
 const QUEUE: usize = 100;
 pub type Result<T> = std::result::Result<T, Error>;
 
+/// Last observed access to one service. A login alone does not grant access.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ServiceAccess {
+    #[default]
+    Unknown,
+    Available,
+    Unauthorized,
+    Forbidden,
+    Unavailable,
+}
+
 #[derive(Debug, Error, Clone, PartialEq, Eq)]
 pub enum Error {
     #[error("expected 1..=320 mono i16 samples per frame")]

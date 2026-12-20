@@ -10,7 +10,7 @@ crate-type = ["cdylib","rlib"]
 
 [dependencies]
 sona-core.workspace = true
-sona-anthropic.workspace = true
+sona-anthropic = { workspace = true, features = ["stt"] }
 zeroize = "1"
 sona-mock.workspace = true
 sona-vosk.workspace = true

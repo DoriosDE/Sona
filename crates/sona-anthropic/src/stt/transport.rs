@@ -5,7 +5,7 @@ use super::{
 };
 use crate::{diagnostics::Event, AccessToken, AnthropicDiagnostics};
 use futures_util::{SinkExt, StreamExt};
-use sona_core::{Error, Result, Stream, SAMPLE_RATE};
+use sona_core::{Error, Result, ServiceAccess, Stream, SAMPLE_RATE};
 use tokio::{
     io::{AsyncRead, AsyncWrite},
     time::{interval_at, timeout, Duration, Instant, MissedTickBehavior},
@@ -27,7 +27,7 @@ const KEEP: &str = r#"{"type":"KeepAlive"}"#;
 const FLUSH: &str = r#"{"type":"CloseStream"}"#;
 
 impl AnthropicStt {
-    async fn handshake<T, F, Fut>(&self, lang: &str, mut open: F) -> Result<T>
+    async fn handshake<T, F, Fut>(&self, lang: &str, open: F) -> Result<T>
     where
         F: FnMut(Request) -> Fut,
         Fut: std::future::Future<Output = Result<T>>,
@@ -35,6 +35,21 @@ impl AnthropicStt {
         if !LANGS.contains(&lang) {
             return Err(Error::Language);
         }
+        let result = self.upgrade(lang, open).await;
+        self.client.record_stt(match &result {
+            Ok(_) => ServiceAccess::Available,
+            Err(Error::Unauthorized) => ServiceAccess::Unauthorized,
+            Err(Error::Rejected(403)) => ServiceAccess::Forbidden,
+            Err(_) => ServiceAccess::Unavailable,
+        });
+        result
+    }
+
+    async fn upgrade<T, F, Fut>(&self, lang: &str, mut open: F) -> Result<T>
+    where
+        F: FnMut(Request) -> Fut,
+        Fut: std::future::Future<Output = Result<T>>,
+    {
         let token = self.client.auth.acquire(None).await?;
         match open(Self::request(lang, &token)?).await {
             Err(Error::Unauthorized) if self.client.auth.renewable() => {
@@ -84,9 +99,10 @@ impl AnthropicStt {
                 .map(|(socket, _)| socket)
                 .map_err(map_error)
         });
-        let socket = timeout(Duration::from_secs(12), opening)
-            .await
-            .map_err(|_| Error::Timeout)??;
+        let socket = timeout(Duration::from_secs(12), opening).await.map_err(|_| {
+            self.client.record_stt(ServiceAccess::Unavailable);
+            Error::Timeout
+        })??;
         exchange(socket, io, trace).await
     }
 }

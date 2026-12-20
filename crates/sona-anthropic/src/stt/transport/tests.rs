@@ -325,3 +325,28 @@ async fn invalid_language_never_starts_login_or_opens_a_socket() {
     assert_eq!(result, Err(Error::Language));
     assert_eq!(source.0.load(Ordering::SeqCst), 0);
 }
+
+#[tokio::test]
+async fn service_access_tracks_upgrade_results_without_invalidating_login() {
+    let p = AnthropicStt::new("synthetic").unwrap();
+    let access = || p.client.capabilities().stt.unwrap();
+    assert_eq!(access(), ServiceAccess::Unknown);
+    p.prepare().await.unwrap();
+    assert_eq!(access(), ServiceAccess::Unknown);
+    for (error, expected) in [
+        (Error::Rejected(403), ServiceAccess::Forbidden),
+        (Error::Transport, ServiceAccess::Unavailable),
+    ] {
+        let result: Result<()> = p.handshake("de", |_| async { Err(error.clone()) }).await;
+        assert_eq!(result, Err(error));
+        assert_eq!(access(), expected);
+        assert_eq!(*p.auth_status().borrow(), crate::AuthStatus::Ready);
+    }
+    p.handshake("de", |_| async { Ok(()) }).await.unwrap();
+    assert_eq!(access(), ServiceAccess::Available);
+    let result: Result<()> = p
+        .handshake("de", |_| async { Err(Error::Unauthorized) })
+        .await;
+    assert_eq!(result, Err(Error::Unauthorized));
+    assert_eq!(access(), ServiceAccess::Unauthorized);
+}

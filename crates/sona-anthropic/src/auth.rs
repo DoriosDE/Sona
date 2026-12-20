@@ -77,6 +77,7 @@ where
 type Token = Arc<AccessToken>;
 enum Command {
     Acquire(Option<Token>, oneshot::Sender<Result<Token>>),
+    #[cfg(feature = "stt")]
     Denied(Token, oneshot::Sender<()>),
 }
 
@@ -117,10 +118,12 @@ impl AnthropicAuth {
         rx.await.map_err(|_| Error::Worker)?
     }
 
+    #[cfg(feature = "stt")]
     pub(crate) fn renewable(&self) -> bool {
         self.source.is_some()
     }
 
+    #[cfg(feature = "stt")]
     pub(crate) async fn denied(&self, t: Token) {
         if self.fixed.is_some() {
             self.status.send_replace(AuthStatus::SignInRequired);
@@ -261,6 +264,7 @@ impl Manager {
                     Some(Command::Acquire(rejected,reply))=>{
                         let _=reply.send(self.get(rejected).await);
                     }
+                    #[cfg(feature = "stt")]
                     Some(Command::Denied(t,reply))=>{
                         if self.token.as_ref().is_some_and(|old|Arc::ptr_eq(old,&t)){
                             self.require_login();

@@ -12,7 +12,7 @@ sona-mock.workspace = true
 sona-vosk.workspace = true
 serde_json.workspace = true
 rpassword = "7"
-sona-anthropic.workspace = true
+sona-anthropic = { workspace = true, features = ["stt"] }
 zeroize = "1"
 serde = { version = "1", features = ["derive"] }
 ring = "0.17"
