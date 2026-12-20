@@ -1,0 +1,16 @@
+# Local secrets
+.env
+.env.*
+!.env.example
+
+# Rust / frontend
+target/
+node_modules/
+dist/
+
+# Android
+.gradle/
+**/build/
+local.properties
+*.jks
+*.keystore
