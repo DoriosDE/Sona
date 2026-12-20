@@ -15,8 +15,10 @@ Festgelegtes Desktop-Gerüst: Rust mit Tauri 2.
 
 ### v0.2.0 – KI-gestützte Diktatkorrektur
 
-Die KI-gestützte Diktatkorrektur wird vor der Desktop-Entwicklung umgesetzt. Als Bedienungsreferenz dient Open Whisper.
+Die KI-gestützte Diktatkorrektur wird vor der Desktop-Entwicklung umgesetzt und bereits in v0.2.0 in die Android-App integriert. Sie soll anschließend auch in der Desktop-Anwendung verfügbar sein. Die Korrekturlogik soll plattformübergreifend wiederverwendbar sein; eine gemeinsame Implementierung im Rust-Kern ist der vorgesehene Ansatz. Als Bedienungsreferenz dient Open Whisper.
 
+- [ ] Integration und Erprobung in der Android-App
+- [ ] Plattformübergreifend wiederverwendbare Korrekturlogik
 - [ ] Rechtschreibung und Zeichensetzung
 - [ ] Entfernung von Füllwörtern
 - [ ] Erkennung mündlicher Selbstkorrekturen
@@ -37,6 +39,7 @@ Eingefügt:
 ### v0.2.1 – Desktop-Grundgerüst
 
 - [ ] Plattformübergreifende Desktop-Anwendung
+- [ ] Integration der KI-gestützten Diktatkorrektur aus v0.2.0
 - [ ] Wiederverwendung des bestehenden Rust-Kerns
 - [ ] System-Tray
 - [ ] Globaler Tastatur-Hotkey
