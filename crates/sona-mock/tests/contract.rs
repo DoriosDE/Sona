@@ -71,3 +71,23 @@ async fn partial_then_cancel_or_drop() {
         assert!(ui.latest().pending.is_empty());
     }
 }
+
+#[tokio::test]
+async fn correction_uses_only_the_confirmed_transcript() {
+    use sona_core::correction::{suggest, Corrector};
+    struct Fake;
+    #[async_trait]
+    impl Corrector for Fake {
+        async fn correct(&self, input: &str) -> Result<String> {
+            assert_eq!(input, "wir treffen uns äh am dienstag nein am mittwoch um 14 uhr");
+            Ok("Wir treffen uns am Mittwoch um 14 Uhr.".into())
+        }
+    }
+    let raw = "wir treffen uns äh am dienstag nein am mittwoch um 14 uhr";
+    let session = Session::start(Arc::new(Mock(raw.into())), "de").unwrap();
+    session.push(&[1; 320]).await.unwrap();
+    let original = session.finish().await.unwrap();
+    let edited = suggest(&original, "PrivaterName", Some(&Fake)).await.unwrap();
+    assert_eq!(edited, "Wir treffen uns am Mittwoch um 14 Uhr.");
+    assert_eq!(original, raw);
+}

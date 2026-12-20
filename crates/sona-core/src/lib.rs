@@ -1,6 +1,7 @@
 //! Platform-neutral dictation sessions. A session owns exactly one provider task.
 //! Start inside a Tokio runtime. Input: mono signed 16-bit samples at 16 kHz.
 #![forbid(unsafe_code)]
+pub mod correction;
 pub use async_trait::async_trait;
 use std::{sync::Arc, time::Duration};
 use thiserror::Error;

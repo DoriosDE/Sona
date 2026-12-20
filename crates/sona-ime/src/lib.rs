@@ -1,5 +1,6 @@
 //! A single serial JNI worker owns the engine. No native handles escape to Kotlin.
 mod cloud;
+mod correction;
 use jni::{
     objects::{JObject, JShortArray, JString},
     sys::{jint, jstring},

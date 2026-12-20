@@ -10,6 +10,7 @@ crate-type = ["cdylib","rlib"]
 
 [dependencies]
 sona-core.workspace = true
+sona-correction = { path = "../sona-correction" }
 sona-anthropic.workspace = true
 zeroize = "1"
 sona-mock.workspace = true

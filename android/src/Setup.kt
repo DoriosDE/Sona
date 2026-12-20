@@ -72,7 +72,7 @@ class Setup : Activity() {
         fun row(view: View, top: Int, height: Int = -2) {
             stack.addView(view,LinearLayout.LayoutParams(-1,if(height>0) dp(height) else height).apply {topMargin=dp(top)})
         }
-        row(label("SONA    /    0.1.11",13).apply { letterSpacing=.14f; typeface=Typeface.DEFAULT_BOLD },0)
+        row(label("SONA    /    0.2.0",13).apply { letterSpacing=.14f; typeface=Typeface.DEFAULT_BOLD },0)
         row(label("Diktieren mit Sona",29).apply { typeface=Typeface.DEFAULT_BOLD },12)
         row(label("Diktiertastatur für Android",16,slate),8)
         mic=action("",ink,Color.WHITE) {
