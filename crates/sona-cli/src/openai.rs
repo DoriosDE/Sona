@@ -62,6 +62,14 @@ impl Record {
         }
     }
 
+    /// The registration to reuse, also one whose first sign-in did not finish.
+    fn registration(&self) -> Option<OpenAiAccount> {
+        Some(OpenAiAccount {
+            client_id: self.client_id.clone()?,
+            subject: self.subject.clone().unwrap_or_default(),
+        })
+    }
+
     fn account(&self) -> Option<OpenAiAccount> {
         Some(OpenAiAccount {
             client_id: self.client_id.clone()?,
@@ -227,19 +235,39 @@ pub async fn run(args: impl Iterator<Item = String>) -> Result<()> {
 async fn login(dir: &Path) -> Result<()> {
     let profile = Profile::open(dir, true)?;
     let record = profile.record()?;
-    let previous = record.account();
-    let oauth = OpenAiOAuth::start(&record.host_id, previous.clone()).await?;
+    let previous = record.registration();
+    let returning = record.account().is_some();
+    let oauth = OpenAiOAuth::start(&record.host_id, previous).await?;
+    let report = oauth.diagnostics();
     drop(record);
     eprintln!(
         "Open this link in a browser on this computer and sign in with ChatGPT:\n{}\n\
          Waiting up to five minutes for the browser. Ctrl+C cancels.",
         oauth.authorization_url()
     );
-    let (account, _source) = tokio::select! {
+    let result = tokio::select! {
         result = tokio::time::timeout(SIGN_IN_TIMEOUT, oauth.finish(profile.vault.clone())) => {
-            result.map_err(|_| Error::Timeout)?.inspect_err(|e| explain(e, previous.is_some()))?
+            result.map_err(|_| Error::Timeout).and_then(|r| r)
         }
-        _ = tokio::signal::ctrl_c() => return Err(Error::Cancelled),
+        _ = tokio::signal::ctrl_c() => Err(Error::Cancelled),
+    };
+    let (account, _source) = match result {
+        Ok(signed_in) => signed_in,
+        Err(e) => {
+            // Keep the issued registration, so the next attempt does not register again.
+            if let Some(client) = report.issued_client() {
+                let _ = profile.vault.update(|r| {
+                    if r.client_id.is_none() {
+                        r.client_id = Some(client);
+                    }
+                });
+            }
+            explain(&e, returning);
+            if let Some(detail) = report.last_failure() {
+                eprintln!("Details: {detail}");
+            }
+            return Err(e);
+        }
     };
     profile.vault.update(|r| {
         r.client_id = Some(account.client_id.clone());

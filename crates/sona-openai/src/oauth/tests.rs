@@ -341,3 +341,28 @@ fn host_ids_and_client_ids_are_checked() {
     assert!(!valid_client("a b"));
     assert!(valid_client("oaiapp_abc-1.2"));
 }
+
+#[tokio::test]
+async fn a_failed_exchange_keeps_the_issued_client_for_the_retry() {
+    let (result, _, _, _) = signed_in_flow(None, "code=c&client_id=oaiapp_new", |_| {
+        vec![reply(400, json!({"error":"invalid_grant"}))]
+    })
+    .await;
+    assert_eq!(result.err(), Some(Error::Unauthorized));
+    let issued = LAST.with(|l| l.borrow().as_ref().and_then(SignInReport::issued_client));
+    assert_eq!(issued.as_deref(), Some("oaiapp_new"));
+
+    // The retry reuses the registration, without a name hint and without a subject check.
+    let pending = OpenAiAccount::from_json(r#"{"client_id":"oaiapp_new","subject":""}"#).unwrap();
+    let (result, _, _, url) = signed_in_flow(Some(pending), "code=c2", |nonce| {
+        vec![
+            reply(200, grant("oaiapp_new", nonce, "user-9", FULL)),
+            reply(200, testkey::jwks()),
+        ]
+    })
+    .await;
+    let q = query(&url);
+    assert_eq!(q["client_id"], "oaiapp_new");
+    assert!(!q.contains_key("agent_name_hint"));
+    assert_eq!(result.unwrap().0.subject, "user-9");
+}

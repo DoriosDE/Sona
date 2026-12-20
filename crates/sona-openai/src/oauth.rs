@@ -49,7 +49,8 @@ pub trait RefreshStore: Send + Sync + 'static {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OpenAiAccount {
     pub client_id: String,
-    /// Stable account identity from the ID token (`sub`).
+    /// Stable account identity from the ID token (`sub`). Empty for a registration
+    /// whose first sign-in did not finish: then any account may complete it.
     pub subject: String,
 }
 
@@ -64,7 +65,7 @@ impl OpenAiAccount {
             client_id: v["client_id"].as_str().ok_or(Error::Storage)?.to_owned(),
             subject: v["subject"].as_str().ok_or(Error::Storage)?.to_owned(),
         };
-        if !valid_client(&account.client_id) || account.subject.is_empty() {
+        if !valid_client(&account.client_id) {
             return Err(Error::Storage);
         }
         Ok(account)
@@ -211,15 +212,26 @@ pub struct OpenAiOAuth {
 /// Why the last sign-in failed: step, HTTP status and OAuth error code.
 /// Never tokens, codes or server prose.
 #[derive(Clone, Default)]
-pub struct SignInReport(Arc<StdMutex<Option<String>>>);
+pub struct SignInReport(Arc<StdMutex<(Option<String>, Option<String>)>>);
 
 impl SignInReport {
     pub fn last_failure(&self) -> Option<String> {
-        self.0.lock().ok()?.clone()
+        self.0.lock().ok()?.0.clone()
+    }
+    /// The client id OpenAI issued in the callback, also when the sign-in failed later.
+    /// Keep it and pass it as `previous` (with an empty subject) for the next attempt,
+    /// so a retry does not register the app again.
+    pub fn issued_client(&self) -> Option<String> {
+        self.0.lock().ok()?.1.clone()
     }
     fn set(&self, detail: String) {
         if let Ok(mut slot) = self.0.lock() {
-            *slot = Some(detail);
+            slot.0 = Some(detail);
+        }
+    }
+    fn issued(&self, client_id: &str) {
+        if let Ok(mut slot) = self.0.lock() {
+            slot.1 = Some(client_id.to_owned());
         }
     }
 }
@@ -352,6 +364,7 @@ impl OpenAiOAuth {
         if !valid_client(client_id) {
             return Err((Error::Protocol, "callback · client_id invalid".into()));
         }
+        self.report.issued(client_id);
 
         let http = step(http_client(), "client")?;
         let redirect = self.loopback.redirect_uri();
@@ -401,7 +414,7 @@ impl OpenAiOAuth {
         let identity = id_token::verify(id_token, &jwks, client_id, &self.nonce)
             .map_err(|(e, what)| (e, what.to_owned()))?;
         if let Some(account) = &self.previous {
-            if account.subject != identity.subject {
+            if !account.subject.is_empty() && account.subject != identity.subject {
                 return Err((Error::Conflict, "id_token · other account".into()));
             }
         }

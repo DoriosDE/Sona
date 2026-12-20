@@ -20,6 +20,8 @@ internal object OpenAi {
     private const val HOST="openaiHost"
     private const val MODEL="openaiModel"
     private const val MODEL_NAME="openaiModelName"
+    /** Client id of a registration whose first sign-in did not finish. Not secret. */
+    private const val PENDING="openaiClient"
     private var epoch=0L
     private var configured=false
 
@@ -107,7 +109,12 @@ internal object OpenAi {
 
     /** Returns the authorization URL. A returning sign-in must be the same account. */
     @Synchronized fun startLogin(c:Context):String {
-        val previous=read(c)?.let{(a,t)->t.fill(0);a}.orEmpty()
+        val saved=try{read(c)?.let{(a,t)->t.fill(0);a}.orEmpty()}catch(_:Exception){""}
+        val pending=c.prefs.getString(PENDING,null).orEmpty()
+        // Reuse the issued registration instead of registering Sona again on every retry.
+        val previous=saved.ifEmpty{
+            if(pending.isEmpty()) "" else org.json.JSONObject().put("client_id",pending).put("subject","").toString()
+        }
         epoch++
         configured=false
         return Bridge.openaiLoginStart(hostId(c),previous,Rotation(c.applicationContext,epoch))
@@ -115,8 +122,14 @@ internal object OpenAi {
 
     /** True once the sign-in finished. The refresh token was saved during the exchange. */
     @Synchronized fun pollLogin(c:Context):Boolean {
-        val account=Bridge.openaiLoginPoll()
+        val account=try{Bridge.openaiLoginPoll()}catch(e:Exception){
+            val issued=try{Bridge.openaiLoginClient()}catch(_:Exception){""}
+            val signedIn=try{read(c)?.let{(a,t)->t.fill(0);a.isNotEmpty()}==true}catch(_:Exception){false}
+            if(issued.isNotEmpty() && !signedIn)c.prefs.edit().putString(PENDING,issued).apply()
+            throw e
+        }
         if(account.isEmpty())return false
+        c.prefs.edit().remove(PENDING).apply()
         val (_,token)=read(c) ?: error("storage")
         try {write(c,account,token)} finally {token.fill(0)}
         configured=true
@@ -151,7 +164,7 @@ internal object OpenAi {
         val f=file(c)
         f.delete()
         check(!ks.containsAlias(alias) && !f.exists()){"storage"}
-        c.prefs.edit().remove(MODEL).remove(MODEL_NAME).apply()
+        c.prefs.edit().remove(MODEL).remove(MODEL_NAME).remove(PENDING).apply()
         return when(revoked){
             true->"Von ChatGPT abgemeldet. Zugang widerrufen und gelöscht."
             false->"Lokal abgemeldet. OpenAI hat den Widerruf nicht bestätigt. Sona lässt sich auch in den ChatGPT-Einstellungen trennen."

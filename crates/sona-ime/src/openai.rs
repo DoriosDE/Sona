@@ -236,3 +236,18 @@ pub extern "system" fn Java_de_sona_ime_Bridge_openaiReport(env: JNIEnv, _: JObj
             .unwrap_or_default())
     })
 }
+
+/// The client id OpenAI issued during the last sign-in attempt, also if it failed later.
+#[no_mangle]
+pub extern "system" fn Java_de_sona_ime_Bridge_openaiLoginClient(
+    env: JNIEnv,
+    _: JObject,
+) -> jstring {
+    call(env, |engine, _| {
+        Ok(engine
+            .openai_report
+            .as_ref()
+            .and_then(|r| r.issued_client())
+            .unwrap_or_default())
+    })
+}
