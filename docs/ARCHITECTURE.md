@@ -8,12 +8,21 @@
 
 [ADR-006](DECISIONS.md#adr-006--anbieterbasierte-crate-architektur-mit-cargo-features) legt für Anthropic und OpenAI dieselbe Struktur fest. Die Tabelle beschreibt das Zielbild. Der aktuelle Ausbau unterscheidet sich je Anbieter.
 
-| Modul | Aufgabe | Cargo-Feature |
+| Pfad im Crate | Aufgabe | Cargo-Feature |
 |---|---|---|
-| `auth.rs`, `oauth.rs` | Anmeldung, Berechtigungen und Token-Erneuerung | Gemeinsam für die aktivierten Dienste |
-| `client.rs`, `diagnostics.rs` | Gemeinsame Verbindungen und Diagnose ohne Zugangsdaten | Gemeinsam, soweit benötigt |
-| `stt.rs` | Audio, eigene Live-Vorschau und bestätigter Endtext | `stt` |
-| `correction.rs` | Korrektur des bestätigten Texts | `correction` |
+| `Cargo.toml`, `src/lib.rs` | Features, optionale Abhängigkeiten und öffentliche Schnittstellen | Gemeinsam |
+| `src/auth.rs`, `src/oauth.rs` | Anmeldung, Tokenverwaltung und Erneuerung | Gemeinsam, soweit benötigt |
+| `src/client.rs` | Netzwerkzugriff des Anbieters | Gemeinsam, soweit benötigt |
+| `src/capabilities.rs` | Unterstützte Dienste, Modelle und Zugangsstatus je Funktion | Gemeinsam |
+| `src/diagnostics.rs` | Verbindungsstatus und Laufzeiten ohne Zugangsdaten oder Diktatinhalte | Gemeinsam |
+| `src/stt/mod.rs` | STT-Schnittstelle und Sitzungsablauf | `stt` |
+| `src/stt/audio.rs` | Audioformat und erforderliche Abtastratenkonvertierung | `stt` |
+| `src/stt/transport.rs` | Verbindungsaufbau und Audiotransport | `stt` |
+| `src/stt/events.rs` | Vorschau, Endtext und Fehlerereignisse | `stt` |
+| `src/correction/mod.rs`, `src/correction/models.rs` | Textkorrektur und Modellwahl | `correction` |
+| `tests/` | Integrations- und Vertragstests | Je aktivierter Funktion |
+
+Anbieter mit nur einer Funktion lassen das jeweils andere Modul weg. Die Anwendung unterscheidet zwischen einkompilierten Funktionen und den Berechtigungen des angemeldeten Kontos.
 
 Die Anwendung kombiniert die Funktionen über `sona-core`. Beispielsweise kann Vosk das gesamte Diktat einschließlich Vorschau lokal erkennen. Erst nach Stopp darf die separat aktivierte Claude-Korrektur den bestätigten Text erhalten. Vosk ist dabei der einzige STT-Anbieter. Für ein OpenAI-Diktat liefert ausschließlich OpenAI die Vorschau.
 

@@ -34,4 +34,4 @@ Offene Gerätetests
 4. Bei Netzwerkfehler das Original übernehmen. Beim nächsten Versuch während der Korrektur abbrechen oder das Feld wechseln. Das neue Feld muss leer bleiben.
 5. Die Korrektur vor einer Aufnahme abwählen. Die Spracherkennung bleibt unverändert. Nach dem Stopp erscheint kein Korrekturvorschlag.
 
-Die [Roadmap](../ROADMAP.md) behandelt die OpenAI-Spracherkennung in v0.1.12 und die Codex-Textkorrektur in v0.2.1 getrennt.
+Die [Roadmap](../ROADMAP.md) behandelt die OpenAI-Spracherkennung in v0.1.14 und die Codex-Textkorrektur in v0.2.1 getrennt.

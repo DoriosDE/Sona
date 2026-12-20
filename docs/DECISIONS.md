@@ -34,6 +34,14 @@ Pro Anbieter gibt es ein Rust-Crate. Innerhalb von `sona-anthropic` und dem gepl
 - Anbieter-Crates hängen nicht voneinander ab. Jede Live-Vorschau stammt vom gewählten STT-Anbieter. Ein automatischer Wechsel oder die Zuschaltung eines zweiten Anbieters ist ausgeschlossen.
 - Die App bietet zur Laufzeit nur einkompilierte Funktionen an. Die Auswahl von Anbieter und Modell erfolgt für jede Funktion separat, soweit der Dienst eine Modellwahl unterstützt. Die Korrektur lässt sich ausschalten.
 
+### Einheitliche Modulstruktur und Reihenfolge
+
+Für beide Cloud-Crates gilt die [gemeinsame Modulübersicht](ARCHITECTURE.md#zielstruktur-der-anbieter-crates). Unter `src/` bündelt `lib.rs` die öffentlichen Schnittstellen. `auth.rs`, `oauth.rs`, `client.rs`, `capabilities.rs` und `diagnostics.rs` unterstützen die Dienste des Anbieters. `stt/` enthält `mod.rs`, `audio.rs`, `transport.rs` und `events.rs`. `correction/` enthält `mod.rs` und `models.rs`. Integrationstests liegen in `tests/`. Für fehlende Dienste sind keine leeren Module erforderlich.
+
+In v0.1.12 dient `sona-anthropic` als Referenz. Dabei prüfen wir, welche Schnittstellen für Fähigkeiten, Fehler, Diagnosen, Audioformate und Tokenverwaltung anbieterübergreifend in `sona-core` gehören. Die konkreten OAuth-Abläufe bleiben beim Anbieter. Das bisherige Diktierverhalten muss erhalten bleiben.
+
+Erst danach folgen `sona-openai` mit Abo-Anmeldung (v0.1.13), die zugangsabhängige Realtime-Spracherkennung (v0.1.14) und der Vergleich beider Anbieter (v0.1.15). Die Korrekturmodule folgen für Claude in v0.2.0 und für Codex in v0.2.1. Die Berechtigung für Textkorrektur wird unabhängig vom Audiozugang geprüft.
+
 ### Begründung und Folgen
 
 Ein gemeinsamer Zugang pro Anbieter vereinfacht die Token-Erneuerung. Separate Crates pro Funktion würden zusätzliche Schnittstellen für die gemeinsame Anmeldung erfordern. Cargo-Features erlauben kleinere Builds, erhöhen aber die Zahl der zu prüfenden Konfigurationen. Die tatsächliche APK-Größe muss gemessen werden.
