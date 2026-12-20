@@ -36,7 +36,11 @@ Eingefügt:
 
 > Wir treffen uns am Mittwoch um 14 Uhr.
 
-### v0.2.1 – Desktop-Grundgerüst
+### v0.2.x – Weiterentwicklung und Optimierung
+
+Die Versionsreihe v0.2.x bleibt für die Weiterentwicklung und Optimierung der KI-gestützten Diktatkorrektur unter Android reserviert.
+
+### v0.3.0 – Desktop-Grundgerüst
 
 - [ ] Plattformübergreifende Desktop-Anwendung
 - [ ] Integration der KI-gestützten Diktatkorrektur aus v0.2.0
@@ -47,7 +51,7 @@ Eingefügt:
 - [ ] Start, Stopp und Abbruch
 - [ ] Vosk- und Anthropic-Provider
 
-### v0.2.2 – Diktier-Overlay
+### v0.3.1 – Diktier-Overlay
 
 - [ ] Schwebendes, kompaktes Vorschaufenster
 - [ ] Wortweise Live-Transkription
@@ -55,14 +59,14 @@ Eingefügt:
 - [ ] Aufnahme- und Verbindungsstatus
 - [ ] Kein Fokusverlust der aktiven Anwendung
 
-### v0.2.3 – Systemweite Texteingabe
+### v0.3.2 – Systemweite Texteingabe
 
 - [ ] Einfügen in das aktive Eingabefeld
 - [ ] Unterstützung von Windows, macOS und Linux
 - [ ] Schutz vor versehentlichem Einfügen nach Fensterwechsel
 - [ ] Konfigurierbare Einfügemethode
 
-### v0.2.4 – Einstellungen und Providerverwaltung
+### v0.3.3 – Einstellungen und Providerverwaltung
 
 - [ ] Grafische Providerauswahl
 - [ ] OAuth-Anmeldung und sichere Tokenverwaltung
