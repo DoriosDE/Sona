@@ -2,6 +2,16 @@
 
 Die Einträge beschreiben den Entwicklungsverlauf. Die Zuordnung früherer Beobachtungen zu veröffentlichten Builds ist offen.
 
+## v0.3.0 – OpenAI als zweiter Korrekturprovider
+
+- Die Diktatkorrektur kann statt Claude Haiku 4.5 ein OpenAI-Modell über das ChatGPT-Abo nutzen, ohne API-Key und ohne API-Abrechnung. Es korrigiert immer nur der gewählte Anbieter, Audio geht nie an OpenAI.
+- Anmeldung in CLI und Android mit dem öffentlichen Codex-Client im Browser, Rückruf über `localhost:1455`. Anmeldungen aus Testbuilds mit dynamischer Registrierung gelten als abgemeldet und müssen einmal neu gemacht werden.
+- Die Modellliste stammt aus dem Abo. GPT-6.1 Terra ist als empfohlen markiert.
+- Für kurze Antwortzeiten sendet Sona die niedrigste Reasoning-Stufe des Modells und `text.verbosity: low`, speichert beides mit der Modellwahl und nutzt die Verbindung für weitere Korrekturen wieder.
+- Die Diagnose zeigt bei OpenAI zusätzlich Reasoning-Stufe, Cache-Token und die Zeiten für Modellliste, ersten und letzten Text. `sona-cli openai correct` gibt sie auf stderr aus.
+- Die Anmeldebereiche für ChatGPT und Claude stehen über der Korrekturanweisung und lassen sich einklappen.
+- Android-VersionCode 27. Kombinationen mit Vosk und Anthropic STT sowie Abbruch und Rückkehr zum Original sind mit OpenAI nicht gesondert getestet.
+
 ## v0.2.0 – KI-gestützte Diktatkorrektur
 
 - Android und Rust-Kern unterstützen eine optionale Korrektur mit Claude Haiku 4.5 nach Abschluss der Spracherkennung.

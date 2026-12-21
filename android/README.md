@@ -1,4 +1,4 @@
-# Sona 0.2.0 · Android-Diktiertastatur
+# Sona 0.3.0 · Android-Diktiertastatur
 
 Die Tastatur führt den gemeinsamen Rust-Kern auf dem Gerät aus. Der Standard ist deutsche Offline-Erkennung mit Vosk. Alternativ stehen der lokale Mock und der experimentelle Cloud-Provider Anthropic Voice zur Auswahl. Die APK enthält keine persönlichen Anmeldedaten. Das Desktop-Ziel bleibt bestehen.
 
@@ -45,7 +45,7 @@ Die Korrektur ist standardmäßig aus und unabhängig von der Spracherkennung. S
 
 Nach Stopp gehen der bestätigte Text und die Anweisungen an Claude. Bei Fehlern oder nach zehn Sekunden wird das Original eingefügt. Ein fehlendes Modell deaktiviert die Korrektur. Unter „Letzte Korrekturdiagnose“ stehen die Laufzeit und, soweit gemeldet, die Tokenzahlen. Siehe [Diktatkorrektur](../docs/DICTATION_CORRECTION.md).
 
-### Korrektur mit OpenAI über das ChatGPT-Abo (Testbuild für v0.3.0)
+### Korrektur mit OpenAI über das ChatGPT-Abo
 
 Sona meldet sich mit dem öffentlichen Codex-Client an, wie die Codex CLI ([Anmeldung](../docs/OPENAI_LOGIN.md)). Eine frühere Anmeldung über die Registrierung gilt als abgemeldet; Sona löscht sie lokal, danach einmal neu anmelden.
 

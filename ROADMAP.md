@@ -54,8 +54,8 @@ Die OpenAI-Teile waren zuvor in v0.1.x und v0.2.x geplant. Sie folgen nach der C
 - [x] Scopes `openid profile email offline_access`. Kein separater API-Key, keine zusätzliche API-Abrechnung und kein automatischer Wechsel auf einen kostenpflichtigen Zugang. Audio ist über diesen Zugang nicht möglich.
 - [x] Modelle zur Laufzeit über `GET https://chatgpt.com/backend-api/codex/models?client_version=0.179.0` abfragen (mit Sonas eigener Version kommt eine leere Liste), nur Einträge mit `visibility == "list"` und Version über 5.5 außer `gpt-5.6` anzeigen, keine Modellnamen fest eintragen.
 - [x] Korrektur über `POST https://chatgpt.com/backend-api/codex/responses` mit `stream: true` und `store: false`, zstd-komprimiert, Header `originator: sona`, `chatgpt-account-id` und `session-id`. Anweisungen über `instructions`, Diktat als Eingabe. Nicht erlaubte Felder wie `max_output_tokens` und `temperature` weglassen. Erfolg nur bei `response.completed`. Kontolimits in der Diagnose anzeigen. Bei Plus gilt ein gemeinsames Fünf-Stunden-Kontingent aller Apps.
-- [ ] Separat wählbarer Korrekturprovider. Nur den bestätigten Text an den gewählten Korrekturprovider übergeben, unabhängig von der Spracherkennung.
-- [ ] Kombinationen mit Vosk und Anthropic STT sowie Abbruch und Rückkehr zum Original testen.
+- [x] Separat wählbarer Korrekturprovider. Nur den bestätigten Text an den gewählten Korrekturprovider übergeben, unabhängig von der Spracherkennung.
+- [ ] ~~Kombinationen mit Vosk und Anthropic STT sowie Abbruch und Rückkehr zum Original testen~~ (für v0.3.0 übersprungen)
 
 ### v0.3.1 – OpenAI Realtime STT über das Abo
 

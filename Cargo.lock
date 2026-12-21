@@ -1796,7 +1796,7 @@ dependencies = [
 
 [[package]]
 name = "sona-anthropic"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -1814,7 +1814,7 @@ dependencies = [
 
 [[package]]
 name = "sona-cli"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "keyring",
  "ring",
@@ -1833,7 +1833,7 @@ dependencies = [
 
 [[package]]
 name = "sona-core"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "async-trait",
  "thiserror 2.0.21",
@@ -1842,7 +1842,7 @@ dependencies = [
 
 [[package]]
 name = "sona-ime"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "jni",
  "sona-anthropic",
@@ -1856,7 +1856,7 @@ dependencies = [
 
 [[package]]
 name = "sona-mock"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "async-trait",
  "sona-core",
@@ -1865,7 +1865,7 @@ dependencies = [
 
 [[package]]
 name = "sona-openai"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -1880,7 +1880,7 @@ dependencies = [
 
 [[package]]
 name = "sona-vosk"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "async-trait",
  "libloading",
