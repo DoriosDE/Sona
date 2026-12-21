@@ -1,0 +1,63 @@
+x-rust: &rust
+  build:
+    context: .
+    target: desktop
+  environment:
+    CARGO_HOME: /cache/cargo
+    CARGO_BUILD_JOBS: ${CARGO_BUILD_JOBS:-4}
+  volumes:
+    - ./Cargo.toml:/sona/Cargo.toml:ro
+    - ./Cargo.lock:/sona/Cargo.lock:ro
+    - ./crates:/sona/crates:ro
+    - ./android:/input/android:ro
+    - cargo:/cache/cargo
+    - target:/sona/target
+    - ./target/docker:/out
+
+services:
+  check:
+    <<: *rust
+    command:
+      - bash
+      - -ec
+      - |
+        cargo fmt --all -- --check
+        cargo clippy --locked --workspace --all-targets -- -D warnings
+  test:
+    <<: *rust
+    command:
+      - bash
+      - -ec
+      - |
+        cargo test --locked --workspace
+        cargo run --locked -p sona-cli -- demo
+        result=$$(echo 'wir treffen uns äh am dienstag nein am mittwoch um 14 uhr' | cargo run --locked -q -p sona-cli -- correct de --model scripted)
+        test "$$result" = 'Wir treffen uns am Mittwoch um 14 Uhr.'
+  build:
+    <<: *rust
+    command: sh -ec 'cargo build --locked --workspace --release && cp target/release/sona-cli /out/'
+  android:
+    <<: *rust
+    platform: linux/amd64
+    build:
+      context: .
+      target: android
+      secrets: [android-license]
+    command:
+      - bash
+      - -ec
+      - |
+        cp -R /input/android .
+        sed -i 's/\r$$//' android/*.sh android/artifacts.sha256
+        chmod +x android/native.sh
+        bash android/build.sh
+        bash android/smoke.sh
+        cp target/apk/Sona-v*.apk /out/
+
+volumes:
+  cargo:
+  target:
+
+secrets:
+  android-license:
+    file: ${ANDROID_HOME:-./sdk}/licenses/android-sdk-license
