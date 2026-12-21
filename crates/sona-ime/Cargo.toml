@@ -11,6 +11,7 @@ crate-type = ["cdylib","rlib"]
 [dependencies]
 sona-core.workspace = true
 sona-anthropic = { workspace = true, features = ["stt", "correction"] }
+sona-openai = { workspace = true, features = ["correction"] }
 zeroize = "1"
 sona-mock.workspace = true
 sona-vosk.workspace = true

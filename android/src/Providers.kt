@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
 import android.net.Uri
+import android.os.Bundle
 import android.graphics.Color
 import android.graphics.Typeface
 import android.text.InputType
@@ -16,11 +17,35 @@ internal class Providers(private val host:Activity):LinearLayout(host) {
     private val choices=LinearLayout(host)
     private val description=host.label("",15,slate)
     private val account=LinearLayout(host)
+    private val accountBody=LinearLayout(host)
     private val voice=LinearLayout(host)
     private val info=host.label("",14,slate)
     private val correction=CheckBox(host)
+    private val correctionText=host.label("",15,slate)
+    private val revisers=LinearLayout(host)
+    private val openai=LinearLayout(host)
+    private val openaiBody=LinearLayout(host)
+    private val openaiInfo=host.label("",14,slate)
+    private var openaiPolling=false
+    private val openaiLogin=host.action("Mit ChatGPT anmelden",ink,Color.WHITE){
+        AlertDialog.Builder(host).setTitle("Mit ChatGPT anmelden?")
+            .setMessage("Sona nutzt dein ChatGPT-Abo für die Textkorrektur, ohne API-Key und ohne API-Abrechnung. Die Anmeldung öffnet sich im Browser. Danach leitet der Browser an Sona auf diesem Gerät zurück (localhost, Port 1455). Sona meldet sich dabei wie die Codex CLI an. Dieser Weg ist für Android-Apps nicht offiziell dokumentiert. Bei Plus teilt sich Sona das Fünf-Stunden-Kontingent mit anderen Apps, die das Abo nutzen.")
+            .setNegativeButton("Zurück",null).setPositiveButton("Browser öffnen"){_,_->signInOpenAi()}.show()
+    }
+    private val openaiModel=host.action("Modell wählen",ink,Color.WHITE){chooseModel()}
+    private val openaiCancel=host.action("Anmeldung abbrechen",slate,Color.WHITE){
+        cancelOpenAi()
+    }
+    private val openaiLogout=host.action("Von ChatGPT abmelden",0xffe6ece9.toInt(),ink){
+        AlertDialog.Builder(host).setTitle("Von ChatGPT abmelden?")
+            .setMessage("Sona widerruft den Zugang bei OpenAI und löscht ihn auf diesem Gerät. Die Korrektur mit OpenAI bleibt aus, bis du dich erneut anmeldest.")
+            .setNegativeButton("Zurück",null).setPositiveButton("Abmelden"){_,_->
+                if(Corrections.reviser(host)==Reviser.OPENAI)Corrections.disable(host)
+                openaiTask {OpenAi.logout(host)}
+            }.show()
+    }
     private val prefsChanged=android.content.SharedPreferences.OnSharedPreferenceChangeListener { _,key ->
-        if(key=="correction")post{render()}
+        if(key=="correction" || key=="correctionProvider")post{render()}
     }
     private val login=host.action("Bei Claude anmelden",ink,Color.WHITE){
         AlertDialog.Builder(host).setTitle("Bei Claude anmelden?")
@@ -60,10 +85,10 @@ internal class Providers(private val host:Activity):LinearLayout(host) {
     }
     private val clear=host.action("Lokal abmelden",0xffe6ece9.toInt(),ink){
         AlertDialog.Builder(host).setTitle("Lokal abmelden?")
-            .setMessage("Sona löscht den Zugang auf diesem Gerät, wechselt zu Vosk und schaltet die Korrektur aus. Beim Anbieter wird nichts widerrufen.")
+            .setMessage("Sona löscht den Claude-Zugang auf diesem Gerät, wechselt zu Vosk und schaltet die Korrektur mit Claude aus. Beim Anbieter wird nichts widerrufen.")
             .setNegativeButton("Zurück",null).setPositiveButton("Abmelden"){_,_->
                 host.prefs.edit().putString("provider",Mode.VOSK.name).apply()
-                Corrections.disable(host)
+                if(Corrections.reviser(host)==Reviser.ANTHROPIC)Corrections.disable(host)
                 task { Account.logout(host); "Lokal abgemeldet" }
             }.show()
     }
@@ -87,8 +112,32 @@ internal class Providers(private val host:Activity):LinearLayout(host) {
         }
         addView(description,Params(-1,-2).apply{topMargin=host.dp(10)})
         addView(host.label("Diktatkorrektur",19).apply{typeface=Typeface.DEFAULT_BOLD},Params(-1,-2).apply{topMargin=host.dp(22)})
-        addView(host.label("Nach dem Stopp formuliert Claude dein Diktat standardmäßig kurz und prägnant im Caveman-Stil. Für die Korrektur werden der erkannte Text und die Korrekturanweisung an Claude gesendet. Standardmäßig aus, auch auf der Tastatur schaltbar. Bei Fehlern oder nach 10 Sekunden fügt Sona das Original ein. Benötigt die Anmeldung bei Claude.",15,slate),Params(-1,-2).apply{topMargin=host.dp(6)})
-        correction.text="Korrektur mit Claude Haiku 4.5"
+        addView(correctionText,Params(-1,-2).apply{topMargin=host.dp(6)})
+        addView(revisers,Params(-1,host.dp(50)).apply{topMargin=host.dp(10)})
+        Reviser.entries.forEachIndexed { index,option ->
+            revisers.addView(host.action(option.title,ink,Color.WHITE){
+                Corrections.choose(host,option)
+                render()
+            },Params(0,-1,1f).apply{if(index>0)leftMargin=host.dp(5)})
+        }
+        openaiBody.orientation=VERTICAL
+        openaiInfo.setTextIsSelectable(true)
+        openaiBody.addView(openaiInfo,Params(-1,-2).apply{topMargin=host.dp(4)})
+        listOf(openaiLogin,openaiCancel,openaiModel).forEach {
+            openaiBody.addView(it,Params(-1,host.dp(50)).apply{topMargin=host.dp(8)})
+        }
+        openaiBody.addView(openaiLogout,Params(-1,host.dp(48)).apply{topMargin=host.dp(8)})
+        openaiCancel.visibility=View.GONE
+        fold(openai,"Anmeldung bei ChatGPT","foldOpenAi",openaiBody)
+        openai.visibility=View.GONE
+        addView(openai)
+        addView(account)
+        accountBody.orientation=VERTICAL
+        accountBody.addView(info,Params(-1,-2).apply{topMargin=host.dp(4)})
+        listOf(login,paste,cancel).forEach {
+            accountBody.addView(it,Params(-1,host.dp(50)).apply{topMargin=host.dp(8)})
+        }
+        accountBody.addView(edit,Params(-1,host.dp(48)).apply{topMargin=host.dp(10)})
         correction.setTextColor(ink)
         correction.setOnCheckedChangeListener{_,on->
             if(on==Corrections.enabled(host))return@setOnCheckedChangeListener
@@ -102,12 +151,6 @@ internal class Providers(private val host:Activity):LinearLayout(host) {
                 .setMessage(Corrections.lastReport.ifEmpty{"Seit dem Start der App wurde noch keine Korrektur abgeschlossen."})
                 .setPositiveButton("Schließen",null).show()
         },Params(-1,host.dp(48)).apply{topMargin=host.dp(6)})
-        account.orientation=VERTICAL
-        account.addView(info,Params(-1,-2).apply{topMargin=host.dp(10)})
-        listOf(login,paste,cancel).forEach {
-            account.addView(it,Params(-1,host.dp(50)).apply{topMargin=host.dp(8)})
-        }
-        account.addView(edit,Params(-1,host.dp(48)).apply{topMargin=host.dp(10)})
         voice.orientation=VERTICAL
         voice.addView(verify,Params(-1,host.dp(48)).apply{topMargin=host.dp(6)})
         val report=host.action("Letzte Diagnose anzeigen",slate,Color.WHITE){
@@ -128,11 +171,34 @@ internal class Providers(private val host:Activity):LinearLayout(host) {
         })
         voice.addView(host.label("Ab dem nächsten Diktat. Nur Nachrichtentypen, Anzahl und Zeiten im Arbeitsspeicher. Ausschalten löscht den Bericht.",13,slate))
         voice.addView(report,Params(-1,host.dp(50)).apply{topMargin=host.dp(6)})
-        account.addView(voice)
-        account.addView(clear,Params(-1,host.dp(48)).apply{topMargin=host.dp(6)})
+        accountBody.addView(voice)
+        accountBody.addView(clear,Params(-1,host.dp(48)).apply{topMargin=host.dp(6)})
+        fold(account,"Anmeldung bei Claude","foldClaude",accountBody)
         account.visibility=View.GONE
-        addView(account)
         render()
+    }
+
+    /** Puts [body] under a header that folds it. The state is kept per [key]. */
+    private fun fold(box:LinearLayout,title:String,key:String,body:View){
+        box.orientation=VERTICAL
+        val header=host.label("",16).apply{
+            typeface=Typeface.DEFAULT_BOLD
+            minHeight=host.dp(48)
+            isClickable=true
+        }
+        fun show(open:Boolean){
+            body.visibility=if(open)View.VISIBLE else View.GONE
+            header.text=(if(open)"▾  " else "▸  ")+title
+            header.contentDescription=title+if(open)", ausgeklappt" else ", eingeklappt"
+        }
+        header.setOnClickListener{
+            val open=body.visibility!=View.VISIBLE
+            host.prefs.edit().putBoolean(key,!open).apply()
+            show(open)
+        }
+        show(!host.prefs.getBoolean(key,false))
+        box.addView(header,Params(-1,-2).apply{topMargin=host.dp(10)})
+        box.addView(body)
     }
 
     private fun select(option:Mode){
@@ -156,8 +222,25 @@ internal class Providers(private val host:Activity):LinearLayout(host) {
             Mode.MOCK -> "Lokaler Mikrofontest mit dem festen Ergebnis „Hallo von Sona.“"
             Mode.CLOUD -> "Cloud · Deine Aufnahme geht an Anthropic. Diktiersprache gemäß Android-Systemsprache, bei fehlender Unterstützung Englisch. Die Vorschau kommt direkt vom Server (Deepgram Nova 3 angefordert). Nur für freigegebene Voice-Zugänge. Ein API-Key oder Abo allein genügt nicht."
         }
+        val reviser=Corrections.reviser(host)
+        Reviser.entries.forEachIndexed { index,option ->
+            revisers.getChildAt(index).apply {
+                isSelected=option==reviser
+                background=host.box(if(option==reviser)mint else 0xffdce6e2.toInt())
+                (this as Button).setTextColor(ink)
+            }
+        }
+        correctionText.text=when(reviser){
+            Reviser.ANTHROPIC -> "Nach dem Stopp formuliert Claude dein Diktat standardmäßig kurz und prägnant im Caveman-Stil. Für die Korrektur werden der erkannte Text und die Korrekturanweisung an Claude gesendet. Standardmäßig aus, auch auf der Tastatur schaltbar. Bei Fehlern oder nach 10 Sekunden fügt Sona das Original ein. Benötigt die Anmeldung bei Claude."
+            Reviser.OPENAI -> "Nach dem Stopp formuliert ein OpenAI-Modell dein Diktat standardmäßig kurz und prägnant im Caveman-Stil. Für die Korrektur werden der erkannte Text und die Korrekturanweisung an OpenAI gesendet und über dein ChatGPT-Abo abgerechnet, nie über eine API. Standardmäßig aus, auch auf der Tastatur schaltbar. Bei Fehlern oder nach 10 Sekunden fügt Sona das Original ein."
+        }
+        correction.text="Korrektur mit "+reviser.title
         val on=Corrections.enabled(host)
         if(correction.isChecked!=on)correction.isChecked=on
+        val showOpenAi=reviser==Reviser.OPENAI
+        val openaiShown=openai.visibility==View.VISIBLE
+        openai.visibility=if(showOpenAi)View.VISIBLE else View.GONE
+        if(showOpenAi && !openaiShown && !openaiPolling)openaiTask {OpenAi.status(host)}
         voice.visibility=if(mode==Mode.CLOUD)View.VISIBLE else View.GONE
         val claude=host.claude
         val shown=account.visibility==View.VISIBLE
@@ -182,7 +265,7 @@ internal class Providers(private val host:Activity):LinearLayout(host) {
         val layout=LinearLayout(host).apply{
             orientation=VERTICAL
             setPadding(host.dp(20),host.dp(8),host.dp(20),0)
-            addView(host.label("Lokal gespeichert und bei jeder Korrektur an Claude gesendet. Leer lassen für den Caveman-Stil. Eine feste Sicherheitsanweisung wird automatisch vorangestellt.",14,slate))
+            addView(host.label("Lokal gespeichert und bei jeder Korrektur an den gewählten Anbieter gesendet. Leer lassen für den Caveman-Stil. Eine feste Sicherheitsanweisung wird automatisch vorangestellt.",14,slate))
             addView(field,Params(-1,-2))
             addView(host.action("Standard wiederherstellen",slate,Color.WHITE){
                 field.setText(standard)
@@ -194,6 +277,133 @@ internal class Providers(private val host:Activity):LinearLayout(host) {
             .setNegativeButton("Abbrechen",null)
             .setPositiveButton("Speichern"){_,_->Corrections.savePrompt(host,field.text.toString())}
             .show()
+    }
+
+    /** Opens the system browser as a Custom Tab where available, without an extra library. */
+    private fun browse(uri:Uri){
+        val intent=Intent(Intent.ACTION_VIEW,uri).addCategory(Intent.CATEGORY_BROWSABLE)
+            .putExtras(Bundle().apply{putBinder("android.support.customtabs.extra.SESSION",null)})
+        host.startActivity(intent)
+    }
+
+    private fun signInOpenAi(){
+        openaiTask {
+            val uri=Uri.parse(OpenAi.startLogin(host))
+            check(uri.scheme=="https" && uri.authority=="auth.openai.com"){"protocol"}
+            host.runOnUiThread {
+                if(host.isDestroyed || host.isFinishing){Account.worker.execute{OpenAi.cancelLogin()};return@runOnUiThread}
+                try {
+                    // Keeps Sona reachable on localhost:1455 while the browser is in front.
+                    SignInService.start(host)
+                    browse(uri)
+                    openaiPolling=true
+                    openaiCancel.visibility=View.VISIBLE
+                    openaiLogin.visibility=View.GONE
+                    pollOpenAi()
+                } catch(_:RuntimeException){
+                    SignInService.stop(host)
+                    openaiTask {OpenAi.cancelLogin();"Browser konnte nicht geöffnet werden."}
+                }
+            }
+            "Im Browser mit ChatGPT anmelden. Sona wartet bis zu fünf Minuten."
+        }
+    }
+
+    /** Short polls on the shared worker, so the keyboard is never blocked by the sign-in. */
+    private fun pollOpenAi(){
+        if(!openaiPolling)return
+        Account.worker.execute {
+            val done=try{if(OpenAi.pollLogin(host))OpenAi.status(host) else null}
+                catch(e:Exception){"Anmeldung fehlgeschlagen. "+openaiMessage(e)+openaiDetail()}
+            host.runOnUiThread {
+                if(host.isDestroyed){
+                    SignInService.stop(host.applicationContext)
+                    Account.worker.execute{OpenAi.cancelLogin()}
+                    return@runOnUiThread
+                }
+                if(!openaiPolling)return@runOnUiThread
+                if(done==null){openai.postDelayed({pollOpenAi()},500);return@runOnUiThread}
+                openaiPolling=false
+                SignInService.stop(host)
+                openaiCancel.visibility=View.GONE
+                openaiLogin.visibility=View.VISIBLE
+                openaiInfo.text=done
+                if(OpenAi.model(host).isEmpty() && done.startsWith("Mit ChatGPT angemeldet"))chooseModel()
+            }
+        }
+    }
+
+    private fun chooseModel(){
+        openaiInfo.text="Modelle werden geladen …"
+        Account.worker.execute {
+            val models=try{OpenAi.models(host)}catch(e:Exception){
+                val text="Angemeldet, aber die Modellliste konnte nicht geladen werden. "+openaiMessage(e)+openaiDetail()
+                host.runOnUiThread{if(!host.isDestroyed)openaiInfo.text=text}
+                return@execute
+            }catch(_:LinkageError){emptyList()}
+            host.runOnUiThread {
+                if(host.isDestroyed)return@runOnUiThread
+                if(models.isEmpty()){openaiInfo.text="Das Abo bietet Sona derzeit kein Modell an.";return@runOnUiThread}
+                openaiInfo.text="Modell auswählen …"
+                AlertDialog.Builder(host).setTitle("OpenAI-Modell")
+                    .setItems(models.map{
+                        if(it.slug==OpenAi.RECOMMENDED)it.name+" · empfohlen" else it.name
+                    }.toTypedArray()){_,which->
+                        OpenAi.selectModel(host,models[which])
+                        openaiTask {OpenAi.status(host)}
+                    }
+                    .setNegativeButton("Abbrechen"){_,_->openaiTask {OpenAi.status(host)}}
+                    .show()
+            }
+        }
+    }
+
+    /** Worker thread. Step, HTTP status and error code of the last failure, if any. */
+    private fun openaiDetail():String {
+        val detail=try{Bridge.openaiReport()}catch(_:Exception){""}catch(_:LinkageError){""}
+        return if(detail.isEmpty()) "" else "\nDetails: $detail"
+    }
+
+    private fun openaiMessage(e:Exception)=when(e.message){
+        "login","missing or invalid authorization"->"Nicht angemeldet oder Zugang abgelehnt. Bitte mit ChatGPT anmelden."
+        "server refused the request (HTTP 403)"->"ChatGPT erlaubt Sona die Nutzung des Abos nicht. Es wurde nichts gespeichert."
+        "stored login and legacy file differ, migration stopped"->"Anderes ChatGPT-Konto. Zum Wechseln zuerst abmelden."
+        "operation timed out"->"Keine Antwort innerhalb der Wartezeit."
+        "session cancelled"->"Anmeldung abgebrochen."
+        "transport failed"->"Verbindung fehlgeschlagen."
+        "server refused the request (HTTP 429)"->"Kontingent des Abos aufgebraucht. Später erneut versuchen."
+        else->"Anmeldung oder Schlüsselspeicher prüfen."
+    }
+
+    private fun showSignIn(){
+        openaiCancel.visibility=View.GONE
+        openaiLogin.visibility=View.VISIBLE
+    }
+
+    private fun cancelOpenAi(){
+        openaiPolling=false
+        SignInService.stop(host)
+        showSignIn()
+        openaiTask {OpenAi.cancelLogin();"Anmeldung abgebrochen. "+OpenAi.status(host)}
+    }
+
+    private fun openaiTask(block:()->String){
+        listOf(openaiLogin,openaiModel,openaiLogout).forEach{it.isEnabled=false}
+        openaiInfo.text="Bitte warten …"
+        Account.worker.execute {
+            val result=try{block()}catch(e:Exception){openaiMessage(e)}catch(_:LinkageError){"Native Bibliothek fehlt"}
+            val signedIn=OpenAi.signedIn(host)
+            host.runOnUiThread {
+                if(host.isDestroyed)return@runOnUiThread
+                listOf(openaiLogin,openaiModel,openaiLogout).forEach{it.isEnabled=true}
+                openaiModel.visibility=if(signedIn)View.VISIBLE else View.GONE
+                openaiLogout.visibility=if(signedIn)View.VISIBLE else View.GONE
+                openaiLogin.text=if(signedIn)"Erneut mit ChatGPT anmelden" else "Mit ChatGPT anmelden"
+                // Without a running sign-in, offer sign-in again instead of cancel.
+                if(!openaiPolling)showSignIn()
+                openaiInfo.text=result
+            }
+        }
     }
 
     private fun task(block:()->String){

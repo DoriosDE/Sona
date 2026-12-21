@@ -1,4 +1,4 @@
-# Sona 0.2.0 · Streaming-Diktat in Rust
+# Sona 0.3.0 · Streaming-Diktat in Rust
 
 Der Workspace enthält den plattformunabhängigen Diktierkern, drei Provider und eine CLI für PCM-Audio. Der Mock läuft ohne Konto und Netzwerk. Anthropic Voice ist experimentell. Das Produktziel ist eine eigenständige Desktop-Anwendung. Die Android-Diktiertastatur soll als Proof of Concept zeigen, dass der gemeinsame Rust-Kern den Diktierablauf auf beiden Plattformen steuern kann. Sona benötigt weder Home Assistant noch einen eigenen Server.
 
@@ -206,6 +206,24 @@ Mit `--token-helper` startet auth-check nur den lokalen Helfer. Der Beispielproz
 Seit 0.1.10 fordert der gemeinsame Provider die Conversation Engine mit Deepgram Nova 3 über Anthropic an. [Native Android-Vorschau und Diagnose](android/README.md#vorschau-mit-anthropic)
 
 Das Sprachprotokoll verwendet Mono-PCM mit je 500 ms Stille vor und nach dem Audio, KeepAlive alle acht Sekunden und CloseStream zum Abschluss. Die Vorschau ersetzt unbestätigten Text. Ein Endpoint bestätigt ein Segment. Nach CloseStream wartet Sona zunächst 1,5 s, bei weiteren Textmeldungen bis zu 5 s und nach Bestätigung noch bis zu 350 ms auf Nachläufer. Diese Zeitfenster sind heuristisch. Der TLS-Client verwendet rustls mit ring und WebPKI-Wurzeln. Der ring-Provider hat keine hybriden Post-Quanten-Gruppen.
+
+## OpenAI über das ChatGPT-Abo
+
+**Experimentell.** `sona-openai` meldet sich mit der öffentlichen Codex-Client-ID `app_EMoamEEZ73f0CkXaXp7hrann` bei ChatGPT an. Der Ablauf ist in [docs/OPENAI_LOGIN.md](docs/OPENAI_LOGIN.md) beschrieben. Sona nutzt das Kontingent des ChatGPT-Abos für die Textkorrektur, ohne API-Key und ohne API-Abrechnung. Audio ist über diesen Zugang nicht möglich. Bei Plus teilen sich alle Apps, die das Abo nutzen, ein Fünf-Stunden-Kontingent.
+
+```sh
+cargo run --locked -p sona-cli -- openai login --profile-dir "$HOME/.sona-openai"
+cargo run --locked -p sona-cli -- openai models --profile-dir "$HOME/.sona-openai"
+echo "wir treffen uns äh am dienstag nein am mittwoch um 14 uhr" | cargo run --locked -q -p sona-cli -- openai correct de --model SLUG --profile-dir "$HOME/.sona-openai"
+cargo run --locked -p sona-cli -- openai logout --profile-dir "$HOME/.sona-openai"
+```
+
+1. `login` zeigt einen Link zu `auth.openai.com`. Ihn im Browser auf demselben Rechner öffnen und mit ChatGPT anmelden. Sona empfängt die Antwort über `http://localhost:1455/auth/callback` und weicht auf Port 1457 aus. Ist 1455 belegt, bittet Sona eine dort laufende Anmeldung per `/cancel`, den Port freizugeben. Sona wartet bis zu fünf Minuten.
+2. Im Schlüsselspeicher des Betriebssystems liegen das Refresh-Token und die ChatGPT-Konto-ID aus dem Token. Die Signatur des Tokens prüft Sona nicht, es kommt direkt vom Token-Endpunkt.
+3. Modellliste und Korrektur laufen über `https://chatgpt.com/backend-api/codex` mit den Headern `originator: sona`, `chatgpt-account-id` und `session-id`. Der Request-Body ist zstd-komprimiert. Angeboten werden nur `gpt-`-Modelle mit einer Version über 5.5, außer `gpt-5.6`. `openai correct` gibt den korrigierten Text auf stdout und die Diagnose (Reasoning-Stufe, Token, Zeiten) auf stderr aus.
+4. `logout` widerruft das Refresh-Token und löscht den lokalen Zugang. Anmeldungen einer älteren Sona-Version (dynamische Registrierung) gelten als abgemeldet.
+
+Die Android-App nutzt denselben Weg, siehe [android/README.md](android/README.md).
 
 ## Prüfung und Plattformen
 

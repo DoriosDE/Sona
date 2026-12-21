@@ -23,6 +23,7 @@ Das Diktat steht als reiner Text in einer eigenen Benutzernachricht. Die Korrekt
 - `sona-anthropic` nutzt mit dem Feature `correction` die bestehende OAuth-Anmeldung. Der Zugang zur Spracherkennung garantiert keinen Zugriff auf die Korrektur. Es gibt keinen API-Key-Fallback.
 - Das Modell ist `claude-haiku-4-5-20251001`. Die Anfrage verwendet API-Version `2023-06-01`, JSON, höchstens 8192 Ausgabetokens und deaktiviertes Thinking. Streaming, Prompt-Caching und Modellabruf entfallen.
 - Die Diagnose zeigt Status, Dauer, Anfragekennungen und gemeldete Tokenzahlen. Fehlende Verbrauchswerte bleiben unbekannt.
+- Bei OpenAI zeigt sie zusätzlich die gesendete Reasoning-Stufe, Cache-Token sowie die Zeiten für das Nachladen der Modellliste, den ersten und letzten Text und die Gesamtdauer. Details in [OPENAI_LOGIN.md](OPENAI_LOGIN.md#nutzung-des-tokens).
 
 ### Abnahme
 
