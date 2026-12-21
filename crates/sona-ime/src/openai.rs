@@ -4,12 +4,12 @@
 use super::{call, Engine};
 use jni::{
     objects::{GlobalRef, JByteArray, JObject, JString, JValue},
-    sys::jstring,
+    sys::{jboolean, jstring},
     JNIEnv, JavaVM,
 };
 use sona_core::{Error, Result};
 use sona_openai::{
-    new_host_id, revoke, OpenAiAccount, OpenAiClient, OpenAiCorrector, OpenAiOAuth, OpenAiSource,
+    revoke, OpenAiAccount, OpenAiClient, OpenAiCorrector, OpenAiOAuth, OpenAiSource,
     RefreshStore,
 };
 use std::{sync::Arc, time::Duration};
@@ -29,14 +29,30 @@ struct Rotation {
 
 impl RefreshStore for Rotation {
     fn save(&self, token: &str) -> Result<()> {
+        self.write("", token)
+    }
+
+    fn save_login(&self, account: &OpenAiAccount, token: &str) -> Result<()> {
+        self.write(&account.to_json(), token)
+    }
+}
+
+impl Rotation {
+    fn write(&self, account: &str, token: &str) -> Result<()> {
         let mut env = self
             .vm
             .attach_current_thread()
             .map_err(|_| Error::Storage)?;
         let saved = env.with_local_frame(4, |env| -> jni::errors::Result<bool> {
             let secret = env.byte_array_from_slice(token.as_bytes())?;
-            env.call_method(&self.target, "save", "([B)Z", &[JValue::Object(&secret)])?
-                .z()
+            let account = env.new_string(account)?;
+            env.call_method(
+                &self.target,
+                "save",
+                "(Ljava/lang/String;[B)Z",
+                &[JValue::Object(&account), JValue::Object(&secret)],
+            )?
+            .z()
         });
         if !matches!(saved, Ok(true)) {
             let _ = env.exception_clear();
@@ -88,11 +104,20 @@ impl Engine {
 
 #[no_mangle]
 pub extern "system" fn Java_de_sona_ime_Bridge_openaiHostId(env: JNIEnv, _: JObject) -> jstring {
-    call(env, |_, _| new_host_id())
+    // The sign-in has no installation id. Kept for the Kotlin side.
+    call(env, |_, _| Ok(String::new()))
+}
+
+#[no_mangle]
+pub extern "system" fn Java_de_sona_ime_Bridge_openaiCodexAvailable(
+    _: JNIEnv,
+    _: JObject,
+) -> jboolean {
+    true.into()
 }
 
 /// Returns the authorization URL and starts waiting for the browser in the background.
-/// `previous` is the saved account JSON for a returning sign-in, or empty.
+/// Codex browser sign-in. `host_id`, `previous` and `codex` are ignored.
 #[no_mangle]
 pub extern "system" fn Java_de_sona_ime_Bridge_openaiLoginStart(
     env: JNIEnv,
@@ -100,20 +125,21 @@ pub extern "system" fn Java_de_sona_ime_Bridge_openaiLoginStart(
     host_id: JString,
     previous: JString,
     target: JObject,
+    codex: jboolean,
 ) -> jstring {
     call(env, |engine, env| {
         if let Some(old) = engine.openai_login.take() {
             old.abort();
         }
-        let host_id = string(env, &host_id)?;
-        let previous = string(env, &previous)?;
-        let previous = if previous.is_empty() {
-            None
-        } else {
-            Some(OpenAiAccount::from_json(&previous)?)
-        };
+        let _ = (host_id, previous, codex);
         let store = rotation(env, target)?;
-        let oauth = engine.rt.block_on(OpenAiOAuth::start(&host_id, previous))?;
+        let oauth = match engine.rt.block_on(OpenAiOAuth::start()) {
+            Ok(oauth) => oauth,
+            Err((error, detail)) => {
+                engine.openai_failure = Some(detail);
+                return Err(error);
+            }
+        };
         let url = oauth.authorization_url();
         engine.openai_failure = None;
         engine.openai_report = Some(oauth.diagnostics());
@@ -214,13 +240,13 @@ pub extern "system" fn Java_de_sona_ime_Bridge_openaiRevoke(
     refresh: JByteArray,
 ) -> jstring {
     call(env, |engine, env| {
-        let account = OpenAiAccount::from_json(&string(env, &account)?)?;
+        let _ = account;
         let token = Zeroizing::new(
             env.convert_byte_array(&refresh)
                 .map_err(|_| Error::Storage)?,
         );
         let token = std::str::from_utf8(&token).map_err(|_| Error::Storage)?;
-        engine.rt.block_on(revoke(&account, token))?;
+        engine.rt.block_on(revoke(token))?;
         Ok(String::new())
     })
 }
@@ -237,17 +263,11 @@ pub extern "system" fn Java_de_sona_ime_Bridge_openaiReport(env: JNIEnv, _: JObj
     })
 }
 
-/// The client id OpenAI issued during the last sign-in attempt, also if it failed later.
+/// Without dynamic registration there is no issued client id. Kept for the Kotlin side.
 #[no_mangle]
 pub extern "system" fn Java_de_sona_ime_Bridge_openaiLoginClient(
     env: JNIEnv,
     _: JObject,
 ) -> jstring {
-    call(env, |engine, _| {
-        Ok(engine
-            .openai_report
-            .as_ref()
-            .and_then(|r| r.issued_client())
-            .unwrap_or_default())
-    })
+    call(env, |_, _| Ok(String::new()))
 }

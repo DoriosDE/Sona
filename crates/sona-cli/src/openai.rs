@@ -8,8 +8,8 @@ use serde::{Deserialize, Serialize};
 use sona_anthropic::SecureStorage;
 use sona_core::{Correction, Error, Outcome, Result};
 use sona_openai::{
-    new_host_id, revoke, OpenAiAccount, OpenAiClient, OpenAiCorrector, OpenAiOAuth, OpenAiSource,
-    RefreshStore,
+    revoke, OpenAiAccount, OpenAiClient, OpenAiCorrector, OpenAiOAuth,
+    OpenAiSource, RefreshStore,
 };
 use std::{
     fs::File,
@@ -23,22 +23,20 @@ use zeroize::Zeroize;
 const SERVICE: &str = "sona.openai.oauth.v1";
 const SIGN_IN_TIMEOUT: Duration = Duration::from_secs(300);
 
-pub const HELP: &str =
-    "sona-cli openai (login | status | logout | models) --profile-dir ABSOLUTE_DIR
+pub const HELP: &str = "sona-cli openai login --profile-dir ABSOLUTE_DIR
+sona-cli openai (status | logout | models) --profile-dir ABSOLUTE_DIR
 sona-cli openai correct [lang] --model SLUG --profile-dir ABSOLUTE_DIR
-login prints a link. Open it in a browser on this computer and sign in with ChatGPT.
-Sona receives the answer on 127.0.0.1 and uses your ChatGPT plan, never an API key or API billing.
+login signs in with ChatGPT (Codex client). It prints a link:
+open it in a browser on this computer, the answer arrives on localhost:1455 or 1457.
+Sona uses your ChatGPT plan, never an API key or API billing.
 correct reads UTF-8 text via stdin and sends only that text to the selected OpenAI model.";
 
-/// What the profile keeps. The installation id survives sign-out.
-#[derive(Serialize, Deserialize)]
+/// What the profile keeps: the ChatGPT account id and the refresh token.
+#[derive(Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Record {
-    host_id: String,
-    #[serde(default)]
-    client_id: Option<String>,
-    #[serde(default)]
-    subject: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    account_id: Option<String>,
     #[serde(default)]
     refresh_token: Option<String>,
 }
@@ -52,29 +50,10 @@ impl Drop for Record {
 }
 
 impl Record {
-    /// A signed-out record that only keeps the installation id.
-    fn signed_out(host_id: String) -> Self {
-        Self {
-            host_id,
-            client_id: None,
-            subject: None,
-            refresh_token: None,
+    fn account(&self) -> OpenAiAccount {
+        OpenAiAccount {
+            account_id: self.account_id.clone(),
         }
-    }
-
-    /// The registration to reuse, also one whose first sign-in did not finish.
-    fn registration(&self) -> Option<OpenAiAccount> {
-        Some(OpenAiAccount {
-            client_id: self.client_id.clone()?,
-            subject: self.subject.clone().unwrap_or_default(),
-        })
-    }
-
-    fn account(&self) -> Option<OpenAiAccount> {
-        Some(OpenAiAccount {
-            client_id: self.client_id.clone()?,
-            subject: self.subject.clone()?,
-        })
     }
 }
 
@@ -83,14 +62,13 @@ impl Record {
 struct Vault(Arc<dyn SecureStorage>);
 
 impl Vault {
+    /// A record of an older Sona (dynamic registration) counts as signed out.
     fn load(&self) -> Result<Option<Record>> {
         let Some(bytes) = self.0.read()? else {
             return Ok(None);
         };
         let bytes = zeroize::Zeroizing::new(bytes);
-        serde_json::from_slice(&bytes)
-            .map(Some)
-            .map_err(|_| Error::Storage)
+        Ok(serde_json::from_slice(&bytes).ok())
     }
 
     /// Writes and reads back, so a silently failing store is noticed.
@@ -104,17 +82,23 @@ impl Vault {
         }
         Ok(())
     }
-
-    fn update(&self, change: impl FnOnce(&mut Record)) -> Result<()> {
-        let mut record = self.load()?.ok_or(Error::Storage)?;
-        change(&mut record);
-        self.commit(&record)
-    }
 }
 
 impl RefreshStore for Vault {
+    /// A rotated refresh token for the stored login.
     fn save(&self, refresh: &str) -> Result<()> {
-        self.update(|r| r.refresh_token = Some(refresh.to_owned()))
+        let mut record = self.load()?.ok_or(Error::Storage)?;
+        record.refresh_token.zeroize();
+        record.refresh_token = Some(refresh.to_owned());
+        self.commit(&record)
+    }
+
+    /// A new login, or a refresh that returned another account id.
+    fn save_login(&self, account: &OpenAiAccount, refresh: &str) -> Result<()> {
+        self.commit(&Record {
+            account_id: account.account_id.clone(),
+            refresh_token: Some(refresh.to_owned()),
+        })
     }
 }
 
@@ -136,21 +120,10 @@ impl Profile {
         Ok(Self { vault, _lock: lock })
     }
 
-    /// The installation id is created once and kept.
-    fn record(&self) -> Result<Record> {
-        if let Some(record) = self.vault.load()? {
-            return Ok(record);
-        }
-        let record = Record::signed_out(new_host_id()?);
-        self.vault.commit(&record)?;
-        Ok(record)
-    }
-
     fn client(&self) -> Result<OpenAiClient> {
         let record = self.vault.load()?.ok_or(Error::Unauthorized)?;
-        let account = record.account().ok_or(Error::Unauthorized)?;
         let refresh = record.refresh_token.clone().ok_or(Error::Unauthorized)?;
-        let source = OpenAiSource::new(&account, refresh, self.vault.clone())?;
+        let source = OpenAiSource::new(&record.account(), refresh, self.vault.clone())?;
         Ok(OpenAiClient::with_source(Arc::new(source)))
     }
 }
@@ -206,9 +179,9 @@ pub async fn run(args: impl Iterator<Item = String>) -> Result<()> {
         "status" => {
             let profile = Profile::open(&dir, false)?;
             let text = match profile.vault.load()? {
-                Some(r) if r.refresh_token.is_some() && r.account().is_some() => format!(
-                    "Signed in with ChatGPT (registration {}). Refresh token stored. Remote validity not checked.",
-                    r.client_id.as_deref().unwrap_or_default()
+                Some(r) if r.refresh_token.is_some() => format!(
+                    "Signed in with ChatGPT (account {}). Refresh token stored. Remote validity not checked.",
+                    r.account_id.as_deref().unwrap_or("unknown")
                 ),
                 _ => "Not signed in.".to_owned(),
             };
@@ -234,80 +207,67 @@ pub async fn run(args: impl Iterator<Item = String>) -> Result<()> {
 
 async fn login(dir: &Path) -> Result<()> {
     let profile = Profile::open(dir, true)?;
-    let record = profile.record()?;
-    let previous = record.registration();
-    let returning = record.account().is_some();
-    let oauth = OpenAiOAuth::start(&record.host_id, previous).await?;
-    let report = oauth.diagnostics();
-    drop(record);
+    let signed_in = profile.vault.load()?.is_some_and(|r| r.refresh_token.is_some());
+    if signed_in {
+        eprintln!("This profile is already signed in. Run logout first to switch accounts.");
+        return Err(Error::Conflict);
+    }
+    let oauth = OpenAiOAuth::start().await.map_err(failed)?;
     eprintln!(
         "Open this link in a browser on this computer and sign in with ChatGPT:\n{}\n\
          Waiting up to five minutes for the browser. Ctrl+C cancels.",
         oauth.authorization_url()
     );
+    let report = oauth.diagnostics();
     let result = tokio::select! {
         result = tokio::time::timeout(SIGN_IN_TIMEOUT, oauth.finish(profile.vault.clone())) => {
             result.map_err(|_| Error::Timeout).and_then(|r| r)
         }
         _ = tokio::signal::ctrl_c() => Err(Error::Cancelled),
     };
-    let (account, _source) = match result {
-        Ok(signed_in) => signed_in,
+    match result {
+        Ok((account, _)) => {
+            eprintln!(
+                "Signed in (account {}). Sona may now use your ChatGPT plan for text correction.",
+                account.account_id.as_deref().unwrap_or("unknown")
+            );
+            Ok(())
+        }
         Err(e) => {
-            // Keep the issued registration, so the next attempt does not register again.
-            if let Some(client) = report.issued_client() {
-                let _ = profile.vault.update(|r| {
-                    if r.client_id.is_none() {
-                        r.client_id = Some(client);
-                    }
-                });
+            if e == Error::Unauthorized {
+                eprintln!("Sign-in was cancelled or refused.");
             }
-            explain(&e, returning);
             if let Some(detail) = report.last_failure() {
                 eprintln!("Details: {detail}");
             }
-            return Err(e);
+            Err(e)
         }
-    };
-    profile.vault.update(|r| {
-        r.client_id = Some(account.client_id.clone());
-        r.subject = Some(account.subject.clone());
-    })?;
-    eprintln!("Signed in. Sona may now use your ChatGPT plan for text correction.");
-    Ok(())
+    }
 }
 
-fn explain(error: &Error, returning: bool) {
-    match error {
-        Error::Rejected(403) => eprintln!(
-            "ChatGPT did not allow plan usage for Sona. Nothing was saved and no other billing path is used."
-        ),
-        Error::Conflict if returning => eprintln!(
-            "This profile belongs to another ChatGPT account. Run logout first to switch accounts."
-        ),
-        Error::Unauthorized => eprintln!("Sign-in was cancelled or refused."),
-        _ => (),
-    }
+/// A sign-in that failed before the browser step, with its reason.
+fn failed((error, detail): (Error, String)) -> Error {
+    eprintln!("Sign-in could not start: {detail}");
+    error
 }
 
 async fn logout(dir: &Path) -> Result<()> {
     let profile = Profile::open(dir, false)?;
     let Some(record) = profile.vault.load()? else {
+        profile.vault.0.delete()?;
         println!("Not signed in.");
         return Ok(());
     };
-    let revoked = match (record.account(), record.refresh_token.as_deref()) {
-        (Some(account), Some(refresh)) => Some(revoke(&account, refresh).await),
-        _ => None,
+    let revoked = match record.refresh_token.as_deref() {
+        Some(refresh) => Some(revoke(refresh).await),
+        None => None,
     };
-    // Local tokens are removed in any case. The installation id stays.
-    profile
-        .vault
-        .commit(&Record::signed_out(record.host_id.clone()))?;
+    // Local tokens are removed in any case.
+    profile.vault.0.delete()?;
     match revoked {
         Some(Ok(())) => println!("Signed out. Refresh token revoked and removed."),
         Some(Err(_)) => println!(
-            "Signed out locally. OpenAI did not confirm the revocation. You can disconnect Sona in the ChatGPT settings."
+            "Signed out locally. OpenAI did not confirm the revocation. You can disconnect the app in the ChatGPT settings."
         ),
         None => println!("Signed out."),
     }
@@ -382,10 +342,13 @@ mod tests {
         assert_eq!(o.dir, Some("/p".into()));
         assert!(parse(args(&["login", "--profile-dir", "/p"])).is_ok());
         for bad in [
+            &["login", "--device", "--profile-dir", "/p"][..],
             &[][..],
             &["login"],
             &["login", "--profile-dir"],
             &["login", "--model", "x", "--profile-dir", "/p"],
+            &["login", "--client-id", "x", "--profile-dir", "/p"],
+            &["login", "--codex-legacy", "--profile-dir", "/p"],
             &["correct", "--profile-dir", "/p"],
             &["status", "--profile-dir", "/a", "--profile-dir", "/b"],
             &["delete", "--profile-dir", "/p"],
@@ -411,34 +374,33 @@ mod tests {
     }
 
     #[test]
-    fn rotated_refresh_tokens_keep_the_registration() {
+    fn login_and_rotation_keep_the_account_id() {
         let vault = Vault(Arc::new(Memory::default()));
-        assert!(vault.save("r0").is_err(), "no record yet");
-        vault
-            .commit(&Record {
-                host_id: "urn:uuid:3f2504e0-4f89-41d3-9a0c-0305e82c3301".into(),
-                client_id: Some("oaiapp_1".into()),
-                subject: Some("user-1".into()),
-                refresh_token: Some("r1".into()),
-            })
-            .unwrap();
+        assert!(vault.save("r0").is_err(), "no login yet");
+        let account = OpenAiAccount {
+            account_id: Some("acc-1".into()),
+        };
+        vault.save_login(&account, "r1").unwrap();
         vault.save("r2").unwrap();
         let r = vault.load().unwrap().unwrap();
         assert_eq!(r.refresh_token.as_deref(), Some("r2"));
-        assert_eq!(
-            r.account(),
-            Some(OpenAiAccount {
-                client_id: "oaiapp_1".into(),
-                subject: "user-1".into()
-            })
-        );
-        assert!(r.host_id.starts_with("urn:uuid:"));
+        assert_eq!(r.account(), account);
+
+        let moved = OpenAiAccount {
+            account_id: Some("acc-2".into()),
+        };
+        vault.save_login(&moved, "r3").unwrap();
+        assert_eq!(vault.load().unwrap().unwrap().account(), moved);
     }
 
     #[test]
-    fn unknown_fields_are_rejected() {
+    fn records_of_the_registered_login_count_as_signed_out() {
         let vault = Vault(Arc::new(Memory::default()));
-        vault.0.write(br#"{"host_id":"h","extra":1}"#).unwrap();
-        assert_eq!(vault.load().err(), Some(Error::Storage));
+        vault
+            .0
+            .write(br#"{"host_id":"h","client_id":"oaiapp_1","subject":"u","refresh_token":"r"}"#)
+            .unwrap();
+        assert!(vault.load().unwrap().is_none());
+        assert!(vault.save("r2").is_err());
     }
 }

@@ -12,6 +12,8 @@ pub struct Seen {
     /// Header block in lower case.
     pub head: String,
     pub body: String,
+    /// The body as sent, e.g. zstd-compressed.
+    pub raw: Vec<u8>,
 }
 
 impl Seen {
@@ -73,7 +75,8 @@ pub async fn serve(replies: Vec<Reply>) -> (String, JoinHandle<Vec<Seen>>) {
             seen.push(Seen {
                 line: line.to_owned(),
                 head,
-                body: String::from_utf8(data).unwrap(),
+                body: String::from_utf8_lossy(&data).into_owned(),
+                raw: data,
             });
             let response = format!(
                 "HTTP/1.1 {} mock\r\nConnection: close\r\nx-request-id: req_test\r\nContent-Type: {}\r\nContent-Length: {}\r\n\r\n{}",

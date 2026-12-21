@@ -1,6 +1,6 @@
-//! Sign in with ChatGPT for open-source apps: public client, authorization code with
-//! PKCE (S256), loopback redirect and dynamic registration on the first sign-in.
-//! No client secret, no API key and no API billing.
+//! Sign in with ChatGPT (docs/OPENAI_LOGIN.md): the public Codex client in the browser
+//! with PKCE (S256) and a callback on localhost:1455/1457. No client secret, no API key,
+//! no API billing.
 use crate::{id_token, loopback::Loopback, AccessToken, TokenSource};
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use reqwest::{redirect::Policy, Client};
@@ -17,19 +17,17 @@ use std::{
 use tokio::sync::Mutex;
 use zeroize::Zeroizing;
 
-const AUTHORIZE: &str = "/api/accounts/authorize";
-const TOKEN: &str = "/api/accounts/oauth/token";
-const REVOKE: &str = "/api/accounts/oauth/revoke";
-const JWKS: &str = "/.well-known/jwks.json";
-pub(crate) const RESOURCE: &str = "https://api.openai.com/v1";
-const SCOPES: &str =
-    "openid profile email offline_access resource.invoke chatgpt.tokens.use.direct";
-const PLAN_SCOPE: &str = "chatgpt.tokens.use.direct";
-const REGISTER: &str = "dynamic_agent_client";
-const AGENT_NAME: &str = "Sona";
+pub(crate) const ISSUER: &str = "https://auth.openai.com";
+/// The public Codex client.
+pub const CLIENT_ID: &str = "app_EMoamEEZ73f0CkXaXp7hrann";
+pub(crate) const ORIGINATOR: &str = "sona";
+pub(crate) const USER_AGENT: &str = concat!("sona/", env!("CARGO_PKG_VERSION"));
+const SCOPES: &str = "openid profile email offline_access";
+const TOKEN: &str = "/oauth/token";
+const REVOKE: &str = "/oauth/revoke";
+const PKCE_CHARS: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~";
+const DEFAULT_EXPIRES_IN: u64 = 3600;
 const MAX_BODY: usize = 64 * 1024;
-
-/// Refresh-token errors after which the user has to sign in again.
 const SIGN_IN_AGAIN: [&str; 6] = [
     "invalid_grant",
     "invalid_refresh_token",
@@ -42,91 +40,83 @@ const SIGN_IN_AGAIN: [&str; 6] = [
 /// Synchronous, atomic save of a replacement refresh token. Keep it short and never log it.
 pub trait RefreshStore: Send + Sync + 'static {
     fn save(&self, refresh_token: &str) -> Result<()>;
+
+    /// Save a login together with its account. Also called when a refresh returns a
+    /// new account id. Stores that own the account metadata write both together.
+    fn save_login(&self, _account: &OpenAiAccount, refresh_token: &str) -> Result<()> {
+        self.save(refresh_token)
+    }
 }
 
-/// The registration OpenAI issued for one account. Not secret, but keep it private.
-/// Store it with the refresh token and reuse it for every later sign-in and refresh.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// What Sona keeps besides the tokens: the ChatGPT account id, if the tokens carry one.
+/// Not secret, but keep it private.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct OpenAiAccount {
-    pub client_id: String,
-    /// Stable account identity from the ID token (`sub`). Empty for a registration
-    /// whose first sign-in did not finish: then any account may complete it.
-    pub subject: String,
+    pub account_id: Option<String>,
 }
+
+const KIND: &str = "chatgpt";
 
 impl OpenAiAccount {
     pub fn to_json(&self) -> String {
-        json!({"client_id": self.client_id, "subject": self.subject}).to_string()
+        let mut value = json!({ "type": KIND });
+        if let Some(id) = &self.account_id {
+            value["account_id"] = json!(id);
+        }
+        value.to_string()
     }
 
+    /// A login saved by an older Sona (dynamic registration) is not accepted:
+    /// it returns Unauthorized, so the user signs in again.
     pub fn from_json(text: &str) -> Result<Self> {
         let v: Value = serde_json::from_str(text).map_err(|_| Error::Storage)?;
-        let account = Self {
-            client_id: v["client_id"].as_str().ok_or(Error::Storage)?.to_owned(),
-            subject: v["subject"].as_str().ok_or(Error::Storage)?.to_owned(),
-        };
-        if !valid_client(&account.client_id) {
-            return Err(Error::Storage);
+        if v["type"] != KIND {
+            return Err(Error::Unauthorized);
         }
-        Ok(account)
+        let account_id = match v.get("account_id") {
+            None => None,
+            Some(id) => Some(
+                id.as_str()
+                    .filter(|id| valid_account(id))
+                    .ok_or(Error::Storage)?
+                    .to_owned(),
+            ),
+        };
+        Ok(Self { account_id })
     }
 }
 
-/// A new installation identifier (`urn:uuid:` with a random UUIDv4).
-/// Create it once per installation and keep it.
-pub fn new_host_id() -> Result<String> {
-    let mut b = [0u8; 16];
-    SystemRandom::new()
-        .fill(&mut b)
-        .map_err(|_| Error::Worker)?;
-    b[6] = (b[6] & 0x0f) | 0x40;
-    b[8] = (b[8] & 0x3f) | 0x80;
-    let h: String = b.iter().map(|x| format!("{x:02x}")).collect();
-    Ok(format!(
-        "urn:uuid:{}-{}-{}-{}-{}",
-        &h[..8],
-        &h[8..12],
-        &h[12..16],
-        &h[16..20],
-        &h[20..]
-    ))
-}
-
-fn valid_host(id: &str) -> bool {
-    let uuid = id.strip_prefix("urn:uuid:").is_some_and(|u| {
-        u.len() == 36
-            && u.bytes().enumerate().all(|(i, c)| {
-                matches!(i, 8 | 13 | 18 | 23) == (c == b'-') && (c == b'-' || c.is_ascii_hexdigit())
-            })
-    });
-    let other = (id.starts_with("urn:ietf:params:oauth:jwk-thumbprint:")
-        || id.starts_with("did:key:"))
-        && id.len() <= 512
-        && id.bytes().all(|c| c.is_ascii_graphic());
-    uuid || other
-}
-
-fn valid_client(id: &str) -> bool {
-    id != REGISTER
-        && (1..=256).contains(&id.len())
-        && id
-            .bytes()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'_' | b'-'))
+/// The account id travels in an HTTP header.
+fn valid_account(id: &str) -> bool {
+    (1..=256).contains(&id.len()) && id.bytes().all(|c| c.is_ascii_graphic())
 }
 
 fn valid_secret(value: &str) -> bool {
     !value.is_empty() && value.len() <= 16384 && value.bytes().all(|c| c.is_ascii_graphic())
 }
 
-fn random(rng: &SystemRandom, len: usize) -> Result<String> {
-    let mut bytes = Zeroizing::new(vec![0u8; len]);
-    rng.fill(&mut bytes).map_err(|_| Error::Worker)?;
-    Ok(URL_SAFE_NO_PAD.encode(&bytes[..]))
+fn fill<const N: usize>(rng: &SystemRandom) -> Result<Zeroizing<[u8; N]>> {
+    let mut bytes = Zeroizing::new([0u8; N]);
+    rng.fill(&mut bytes[..]).map_err(|_| Error::Worker)?;
+    Ok(bytes)
 }
 
-fn http_client() -> Result<Client> {
+/// PKCE: 43 random bytes mapped onto the unreserved characters, S256 challenge.
+fn pkce(rng: &SystemRandom) -> Result<(Zeroizing<String>, String)> {
+    let verifier: Zeroizing<String> = Zeroizing::new(
+        fill::<43>(rng)?
+            .iter()
+            .map(|b| PKCE_CHARS[*b as usize % PKCE_CHARS.len()] as char)
+            .collect(),
+    );
+    let challenge = URL_SAFE_NO_PAD.encode(digest::digest(&digest::SHA256, verifier.as_bytes()));
+    Ok((verifier, challenge))
+}
+
+pub(crate) fn http_client() -> Result<Client> {
     Client::builder()
         .redirect(Policy::none())
+        .user_agent(USER_AGENT)
         .timeout(Duration::from_secs(8))
         .build()
         .map_err(|_| Error::Transport)
@@ -176,18 +166,20 @@ fn token_error(status: u16, body: &Value) -> Error {
     }
 }
 
+fn ok(status: u16) -> bool {
+    (200..300).contains(&status)
+}
+
+/// Access token with `expires_in`, 3600 seconds when the server omits it.
 fn access_token(reply: &Value, started: SystemTime) -> Result<AccessToken> {
-    if reply
-        .get("token_type")
-        .is_some_and(|t| !t.as_str().is_some_and(|s| s.eq_ignore_ascii_case("bearer")))
-    {
-        return Err(Error::Protocol);
-    }
     let access = reply["access_token"]
         .as_str()
         .filter(|s| valid_secret(s))
         .ok_or(Error::Protocol)?;
-    let ttl = reply["expires_in"].as_u64().ok_or(Error::Protocol)?;
+    let ttl = match reply.get("expires_in") {
+        None | Some(Value::Null) => DEFAULT_EXPIRES_IN,
+        Some(value) => value.as_u64().ok_or(Error::Protocol)?,
+    };
     let expiry = started
         .checked_add(Duration::from_secs(ttl))
         .filter(|t| *t > SystemTime::now())
@@ -195,48 +187,34 @@ fn access_token(reply: &Value, started: SystemTime) -> Result<AccessToken> {
     AccessToken::new(access, Some(expiry))
 }
 
-/// One browser sign-in. Open `authorization_url()` in the system browser
-/// (Custom Tabs on Android, never a WebView), then await `finish`.
-/// Dropping the value stops the listener.
-pub struct OpenAiOAuth {
-    loopback: Loopback,
-    verifier: Zeroizing<String>,
-    state: String,
-    nonce: String,
-    host_id: String,
-    previous: Option<OpenAiAccount>,
-    issuer: String,
-    report: SignInReport,
+/// The account id: from the id token first, then from the access token.
+fn account_id(reply: &Value) -> Option<String> {
+    ["id_token", "access_token"]
+        .iter()
+        .filter_map(|key| reply[*key].as_str())
+        .find_map(id_token::account_id)
+        .filter(|id| valid_account(id))
 }
 
 /// Why the last sign-in failed: step, HTTP status and OAuth error code.
-/// Never tokens, codes or server prose.
+/// Never tokens or codes.
 #[derive(Clone, Default)]
-pub struct SignInReport(Arc<StdMutex<(Option<String>, Option<String>)>>);
+pub struct SignInReport(Arc<StdMutex<Option<String>>>);
 
 impl SignInReport {
     pub fn last_failure(&self) -> Option<String> {
-        self.0.lock().ok()?.0.clone()
+        self.0.lock().ok()?.clone()
     }
-    /// The client id OpenAI issued in the callback, also when the sign-in failed later.
-    /// Keep it and pass it as `previous` (with an empty subject) for the next attempt,
-    /// so a retry does not register the app again.
-    pub fn issued_client(&self) -> Option<String> {
-        self.0.lock().ok()?.1.clone()
-    }
+
     fn set(&self, detail: String) {
         if let Ok(mut slot) = self.0.lock() {
-            slot.0 = Some(detail);
-        }
-    }
-    fn issued(&self, client_id: &str) {
-        if let Ok(mut slot) = self.0.lock() {
-            slot.1 = Some(client_id.to_owned());
+            *slot = Some(detail);
         }
     }
 }
 
-type Step<T> = std::result::Result<T, (Error, String)>;
+/// An error with the failed step for the report.
+pub type Step<T> = std::result::Result<T, (Error, String)>;
 
 fn step<T>(result: Result<T>, what: &str) -> Step<T> {
     result.map_err(|e| (e.clone(), format!("{what} · {e}")))
@@ -244,14 +222,15 @@ fn step<T>(result: Result<T>, what: &str) -> Step<T> {
 
 /// OAuth `error_description` of the token endpoint, shortened to plain ASCII.
 /// The exchange carries no dictation, so this text cannot echo it.
-fn description(body: &Value) -> String {
-    let text: String = body["error_description"]
-        .as_str()
-        .unwrap_or_default()
-        .chars()
+pub(crate) fn plain(text: &str) -> String {
+    text.chars()
         .filter(|c| c.is_ascii_graphic() || *c == ' ')
         .take(160)
-        .collect();
+        .collect()
+}
+
+fn description(body: &Value) -> String {
+    let text = plain(body["error_description"].as_str().unwrap_or_default());
     if text.is_empty() {
         String::new()
     } else {
@@ -265,75 +244,120 @@ fn code_of(body: &Value) -> String {
         .filter(|c| {
             c.len() <= 64
                 && c.bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'.')
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-' || b == b'.')
         })
         .unwrap_or("–")
         .to_owned()
 }
 
+/// Exchanges an authorization code at `/oauth/token` and saves the login.
+async fn exchange(
+    issuer: &str,
+    http: &Client,
+    code: &str,
+    redirect: &str,
+    verifier: &str,
+    store: impl RefreshStore,
+) -> Step<(OpenAiAccount, OpenAiSource)> {
+    let started = SystemTime::now();
+    let form = [
+        ("grant_type", "authorization_code"),
+        ("code", code),
+        ("redirect_uri", redirect),
+        ("client_id", CLIENT_ID),
+        ("code_verifier", verifier),
+    ];
+    let (status, reply) = step(
+        send(http.post(format!("{issuer}{TOKEN}")).form(&form)).await,
+        "token",
+    )?;
+    if !ok(status) {
+        return Err((
+            token_error(status, &reply),
+            format!("token · HTTP {status} · {}{}", code_of(&reply), description(&reply)),
+        ));
+    }
+    let access = step(access_token(&reply, started), "token · access_token")?;
+    let refresh = reply["refresh_token"]
+        .as_str()
+        .filter(|s| valid_secret(s))
+        .ok_or((Error::Protocol, "token · refresh_token missing".into()))?;
+    let account = OpenAiAccount {
+        account_id: account_id(&reply),
+    };
+    step(
+        store
+            .save_login(&account, refresh)
+            .map_err(|_| Error::Storage),
+        "store",
+    )?;
+    let mut source = step(
+        OpenAiSource::at(issuer, &account, refresh.to_owned(), store),
+        "store",
+    )?;
+    source.grant.get_mut().initial = Some(access);
+    Ok((account, source))
+}
+
+/// Browser sign-in. Open `authorization_url()` in the system browser,
+/// then await `finish`. Dropping the future closes the callback server.
+pub struct OpenAiOAuth {
+    issuer: String,
+    http: Client,
+    loopback: Loopback,
+    verifier: Zeroizing<String>,
+    challenge: String,
+    state: String,
+    report: SignInReport,
+}
+
 impl OpenAiOAuth {
-    /// `previous` is the saved registration of the account to sign in again, if any.
-    pub async fn start(host_id: &str, previous: Option<OpenAiAccount>) -> Result<Self> {
-        Self::start_at(id_token::ISSUER, host_id, previous).await
+    /// Binds the callback server on port 1455, else 1457. The error carries the reason.
+    pub async fn start() -> Step<Self> {
+        Self::start_at(ISSUER, Loopback::codex().await).await
     }
 
-    async fn start_at(
-        issuer: &str,
-        host_id: &str,
-        previous: Option<OpenAiAccount>,
-    ) -> Result<Self> {
-        if !valid_host(host_id) {
-            return Err(Error::Storage);
-        }
+    async fn start_at(issuer: &str, loopback: Step<Loopback>) -> Step<Self> {
+        let loopback = loopback?;
         let rng = SystemRandom::new();
+        let (verifier, challenge) = step(pkce(&rng), "pkce")?;
+        let state = URL_SAFE_NO_PAD.encode(&step(fill::<32>(&rng), "state")?[..]);
         Ok(Self {
-            loopback: Loopback::bind().await?,
-            verifier: Zeroizing::new(random(&rng, 64)?),
-            state: random(&rng, 32)?,
-            nonce: random(&rng, 32)?,
-            host_id: host_id.to_owned(),
-            previous,
             issuer: issuer.to_owned(),
+            http: step(http_client(), "http")?,
+            loopback,
+            verifier,
+            challenge,
+            state,
             report: SignInReport::default(),
         })
     }
 
-    /// Stays readable after `finish` consumed the sign-in.
+    /// Records why `finish` failed. Take it before calling `finish`.
     pub fn diagnostics(&self) -> SignInReport {
         self.report.clone()
     }
 
+    /// The authorization URL with its parameters in a fixed order.
     pub fn authorization_url(&self) -> String {
-        let challenge =
-            URL_SAFE_NO_PAD.encode(digest::digest(&digest::SHA256, self.verifier.as_bytes()));
-        let redirect = self.loopback.redirect_uri();
-        let mut url = reqwest::Url::parse(&format!("{}{AUTHORIZE}", self.issuer))
+        let mut url = reqwest::Url::parse(&format!("{}/oauth/authorize", self.issuer))
             .expect("issuer is a valid URL");
-        {
-            let mut q = url.query_pairs_mut();
-            match &self.previous {
-                Some(account) => q.append_pair("client_id", &account.client_id),
-                None => q
-                    .append_pair("client_id", REGISTER)
-                    .append_pair("agent_name_hint", AGENT_NAME),
-            };
-            q.extend_pairs([
-                ("ext_agent_host_id", self.host_id.as_str()),
-                ("response_type", "code"),
-                ("redirect_uri", &redirect),
-                ("scope", SCOPES),
-                ("resource", RESOURCE),
-                ("state", &self.state),
-                ("nonce", &self.nonce),
-                ("code_challenge", &challenge),
-                ("code_challenge_method", "S256"),
-            ]);
-        }
+        url.query_pairs_mut().extend_pairs([
+            ("response_type", "code"),
+            ("client_id", CLIENT_ID),
+            ("redirect_uri", self.loopback.redirect_uri().as_str()),
+            ("scope", SCOPES),
+            ("code_challenge", self.challenge.as_str()),
+            ("code_challenge_method", "S256"),
+            ("id_token_add_organizations", "true"),
+            ("codex_cli_simplified_flow", "true"),
+            ("state", self.state.as_str()),
+            ("originator", ORIGINATOR),
+        ]);
         url.into()
     }
 
-    /// Waits for the browser, redeems the code and checks the ID token and the plan scope.
-    /// The refresh token is saved before this returns.
+    /// Waits for the browser, exchanges the code and saves the login.
     pub async fn finish(self, store: impl RefreshStore) -> Result<(OpenAiAccount, OpenAiSource)> {
         let report = self.report.clone();
         self.complete(store).await.map_err(|(error, detail)| {
@@ -343,104 +367,24 @@ impl OpenAiOAuth {
     }
 
     async fn complete(self, store: impl RefreshStore) -> Step<(OpenAiAccount, OpenAiSource)> {
-        let query = step(self.loopback.wait(&self.state).await, "callback")?;
-        if let Some(error) = query.get("error") {
-            let error = code_of(&json!({ "error": error }));
-            return Err((Error::Unauthorized, format!("callback · error={error}")));
-        }
-        let code = query
-            .get("code")
-            .filter(|c| valid_secret(c))
-            .ok_or((Error::Protocol, "callback · code missing".into()))?;
-        let previous = self.previous.as_ref().map(|a| a.client_id.as_str());
-        let client_id = match (query.get("client_id").map(String::as_str), previous) {
-            (Some(issued), Some(saved)) if issued != saved => {
-                return Err((Error::Conflict, "callback · other client_id".into()))
-            }
-            (Some(issued), _) => issued,
-            (None, Some(saved)) => saved,
-            (None, None) => return Err((Error::Protocol, "callback · client_id missing".into())),
-        };
-        if !valid_client(client_id) {
-            return Err((Error::Protocol, "callback · client_id invalid".into()));
-        }
-        self.report.issued(client_id);
-
-        let http = step(http_client(), "client")?;
+        let code = Zeroizing::new(self.loopback.wait(&self.state).await?);
         let redirect = self.loopback.redirect_uri();
-        let started = SystemTime::now();
-        let received = std::time::Instant::now();
-        let (status, reply) = step(
-            send(http.post(format!("{}{TOKEN}", self.issuer)).form(&[
-                ("grant_type", "authorization_code"),
-                ("client_id", client_id),
-                ("code", code),
-                ("code_verifier", self.verifier.as_str()),
-                ("redirect_uri", &redirect),
-                ("resource", RESOURCE),
-            ]))
-            .await,
-            "token",
-        )?;
-        if status != 200 {
-            return Err((
-                token_error(status, &reply),
-                format!(
-                    "token · HTTP {status} · {}{} · {} ms",
-                    code_of(&reply),
-                    description(&reply),
-                    received.elapsed().as_millis()
-                ),
-            ));
-        }
-        let granted = reply["scope"].as_str().unwrap_or_default();
-        if !granted.split_whitespace().any(|s| s == PLAN_SCOPE) {
-            // Plan usage was not granted. Never fall back to another billing path.
-            return Err((Error::Rejected(403), "token · plan scope missing".into()));
-        }
-        let id_token = reply["id_token"]
-            .as_str()
-            .ok_or((Error::Protocol, "token · id_token missing".into()))?;
-        let (jwks_status, jwks) = step(
-            send(http.get(format!("{}{JWKS}", self.issuer))).await,
-            "jwks",
-        )?;
-        if jwks_status != 200 {
-            return Err((
-                Error::Rejected(jwks_status),
-                format!("jwks · HTTP {jwks_status}"),
-            ));
-        }
-        let identity = id_token::verify(id_token, &jwks, client_id, &self.nonce)
-            .map_err(|(e, what)| (e, what.to_owned()))?;
-        if let Some(account) = &self.previous {
-            if !account.subject.is_empty() && account.subject != identity.subject {
-                return Err((Error::Conflict, "id_token · other account".into()));
-            }
-        }
-        let access = step(access_token(&reply, started), "token · access_token")?;
-        let refresh = reply["refresh_token"]
-            .as_str()
-            .filter(|s| valid_secret(s))
-            .ok_or((Error::Protocol, "token · refresh_token missing".into()))?;
-        step(store.save(refresh).map_err(|_| Error::Storage), "store")?;
-
-        let account = OpenAiAccount {
-            client_id: client_id.to_owned(),
-            subject: identity.subject,
-        };
-        let mut source = step(
-            OpenAiSource::at(&self.issuer, &account, refresh.to_owned(), store),
-            "source",
-        )?;
-        source.grant.get_mut().initial = Some(access);
-        Ok((account, source))
+        exchange(
+            &self.issuer,
+            &self.http,
+            &code,
+            &redirect,
+            &self.verifier,
+            store,
+        )
+        .await
     }
 }
 
 struct Grant {
     initial: Option<AccessToken>,
     refresh: Zeroizing<String>,
+    account: OpenAiAccount,
     /// A rotated refresh token that could not be saved yet.
     unsaved: bool,
 }
@@ -449,15 +393,15 @@ struct Grant {
 /// successful refresh replaces the refresh token.
 pub struct OpenAiSource {
     http: Client,
-    client_id: String,
     endpoint: String,
+    account_id: StdMutex<Option<String>>,
     grant: Mutex<Grant>,
     store: Box<dyn RefreshStore>,
 }
 
 impl OpenAiSource {
     pub fn new(account: &OpenAiAccount, refresh: String, store: impl RefreshStore) -> Result<Self> {
-        Self::at(id_token::ISSUER, account, refresh, store)
+        Self::at(ISSUER, account, refresh, store)
     }
 
     fn at(
@@ -467,16 +411,20 @@ impl OpenAiSource {
         store: impl RefreshStore,
     ) -> Result<Self> {
         let refresh = Zeroizing::new(refresh);
-        if !valid_client(&account.client_id) || !valid_secret(&refresh) {
+        if !valid_secret(&refresh) {
             return Err(Error::Unauthorized);
+        }
+        if account.account_id.as_deref().is_some_and(|id| !valid_account(id)) {
+            return Err(Error::Storage);
         }
         Ok(Self {
             http: http_client()?,
-            client_id: account.client_id.clone(),
             endpoint: format!("{issuer}{TOKEN}"),
+            account_id: StdMutex::new(account.account_id.clone()),
             grant: Mutex::new(Grant {
                 initial: None,
                 refresh,
+                account: account.clone(),
                 unsaved: false,
             }),
             store: Box::new(store),
@@ -486,6 +434,14 @@ impl OpenAiSource {
 
 #[async_trait]
 impl TokenSource for OpenAiSource {
+    fn chatgpt(&self) -> bool {
+        true
+    }
+
+    fn account_id(&self) -> Option<String> {
+        self.account_id.lock().ok()?.clone()
+    }
+
     async fn fresh(&self) -> Result<AccessToken> {
         let mut grant = self.grant.lock().await;
         if let Some(first) = grant.initial.take().filter(AccessToken::usable) {
@@ -493,59 +449,67 @@ impl TokenSource for OpenAiSource {
         }
         if grant.unsaved {
             self.store
-                .save(&grant.refresh)
+                .save_login(&grant.account, &grant.refresh)
                 .map_err(|_| Error::Storage)?;
             grant.unsaved = false;
         }
         let started = SystemTime::now();
-        let (status, reply) = send(self.http.post(&self.endpoint).form(&[
+        let form = [
             ("grant_type", "refresh_token"),
-            ("client_id", self.client_id.as_str()),
             ("refresh_token", grant.refresh.as_str()),
-            ("resource", RESOURCE),
-        ]))
-        .await?;
-        if status != 200 {
+            ("client_id", CLIENT_ID),
+        ];
+        let (status, reply) = send(self.http.post(&self.endpoint).form(&form)).await?;
+        if !ok(status) {
             return Err(token_error(status, &reply));
         }
+        // Keep the previous account id when the new tokens carry none.
+        let account = OpenAiAccount {
+            account_id: account_id(&reply).or_else(|| grant.account.account_id.clone()),
+        };
         // Keep a rotated token even if another field is invalid: the old one is spent.
         // No await point between receiving the response and committing the grant.
-        if let Some(new) = reply.get("refresh_token") {
-            let new = new
-                .as_str()
-                .filter(|s| valid_secret(s))
-                .ok_or(Error::Protocol)?;
-            if new != grant.refresh.as_str() {
-                grant.refresh = Zeroizing::new(new.to_owned());
-                if self.store.save(new).is_err() {
-                    grant.unsaved = true;
-                    return Err(Error::Storage);
-                }
+        let rotated = match reply.get("refresh_token") {
+            Some(new) => {
+                let new = new
+                    .as_str()
+                    .filter(|s| valid_secret(s))
+                    .ok_or(Error::Protocol)?;
+                (new != grant.refresh.as_str()).then(|| new.to_owned())
+            }
+            None => None,
+        };
+        let moved = account != grant.account;
+        if rotated.is_some() || moved {
+            if let Some(new) = rotated {
+                grant.refresh = Zeroizing::new(new);
+            }
+            grant.account = account.clone();
+            if let Ok(mut id) = self.account_id.lock() {
+                id.clone_from(&account.account_id);
+            }
+            let saved = if moved {
+                self.store.save_login(&account, &grant.refresh)
+            } else {
+                self.store.save(&grant.refresh)
+            };
+            if saved.is_err() {
+                grant.unsaved = true;
+                return Err(Error::Storage);
             }
         }
         access_token(&reply, started)
     }
 }
 
-/// Revokes the refresh token on sign-out. An empty 200 counts as success, also for a
-/// token that is already invalid. Retries transient failures. Clear local tokens
-/// in any case and tell the user if this returns an error.
-pub async fn revoke(account: &OpenAiAccount, refresh: &str) -> Result<()> {
-    revoke_at(
-        id_token::ISSUER,
-        account,
-        refresh,
-        Duration::from_millis(500),
-    )
-    .await
+/// Revokes the refresh token on sign-out. An empty 200
+/// counts as success, also for a token that is already invalid. Retries transient
+/// failures. Clear local tokens in any case and tell the user if this returns an error.
+pub async fn revoke(refresh: &str) -> Result<()> {
+    revoke_at(ISSUER, refresh, Duration::from_millis(500)).await
 }
 
-async fn revoke_at(
-    issuer: &str,
-    account: &OpenAiAccount,
-    refresh: &str,
-    pause: Duration,
-) -> Result<()> {
+async fn revoke_at(issuer: &str, refresh: &str, pause: Duration) -> Result<()> {
     let http = http_client()?;
     let mut last = Error::Transport;
     for attempt in 0..3 {
@@ -555,7 +519,7 @@ async fn revoke_at(
         let request = http.post(format!("{issuer}{REVOKE}")).form(&[
             ("token", refresh),
             ("token_type_hint", "refresh_token"),
-            ("client_id", account.client_id.as_str()),
+            ("client_id", CLIENT_ID),
         ]);
         match send(request).await {
             Ok((200, _)) => return Ok(()),

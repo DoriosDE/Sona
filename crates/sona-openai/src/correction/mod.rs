@@ -1,9 +1,9 @@
 //! Dictation correction with an OpenAI model over the user's ChatGPT plan.
 //! Only the confirmed final text is sent. No audio, no automatic model switch and
 //! never a fallback to another billing path.
-use crate::{auth::Token, oauth::RESOURCE, OpenAiClient};
+use crate::{auth::Token, OpenAiClient};
 use reqwest::{
-    header::{HeaderValue, ACCEPT, AUTHORIZATION, CONTENT_TYPE},
+    header::{HeaderValue, ACCEPT, AUTHORIZATION, CONTENT_ENCODING, CONTENT_TYPE},
     redirect::Policy,
     Client, Method, Response,
 };
@@ -19,6 +19,21 @@ const MAX_INPUT: usize = 20_000;
 const MAX_STREAM: usize = 512 * 1024;
 const MAX_LIST: usize = 1024 * 1024;
 const MAX_ERROR_BODY: usize = 16 * 1024;
+const CODEX_BASE: &str = "https://chatgpt.com/backend-api/codex";
+/// `/models` lists only models the given Codex CLI version supports. Sona's own
+/// version returns an empty list. Current Codex CLI release as of 2026-12-17.
+const CODEX_CLIENT_VERSION: &str = "0.179.0";
+
+/// Base URL for API-key style tokens. ChatGPT sign-ins go to `CODEX_BASE` instead.
+pub(crate) const RESOURCE: &str = "https://api.openai.com/v1";
+
+fn backend(client: &OpenAiClient) -> &'static str {
+    if client.auth.chatgpt() {
+        CODEX_BASE
+    } else {
+        RESOURCE
+    }
+}
 
 /// A model the plan offers, in the server's order.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -117,13 +132,15 @@ impl OpenAiCorrector {
         client: &OpenAiClient,
     ) -> std::result::Result<Vec<OpenAiModel>, (Error, String)> {
         let info = Note::default();
-        models_at(client, RESOURCE, &info).await.map_err(|e| {
-            let detail = info.lock().ok().and_then(|i| i.error.clone());
-            (
-                e.clone(),
-                format!("models · {}", detail.unwrap_or_else(|| e.to_string())),
-            )
-        })
+        models_at(client, backend(client), &info)
+            .await
+            .map_err(|e| {
+                let detail = info.lock().ok().and_then(|i| i.error.clone());
+                (
+                    e.clone(),
+                    format!("models · {}", detail.unwrap_or_else(|| e.to_string())),
+                )
+            })
     }
 
     /// `model` is a slug from `models()` or a stored selection. There is no default.
@@ -131,11 +148,12 @@ impl OpenAiCorrector {
         if !valid_slug(&model) {
             return Err(Error::ModelUnavailable);
         }
+        let base = backend(&client).into();
         Ok(Self {
             client,
             prompt: sona_core::correction_system_prompt(&prompt),
             http: http_client()?,
-            base: RESOURCE.into(),
+            base,
             info: Arc::new(Mutex::new(Info {
                 model: model.clone(),
                 ..Info::default()
@@ -172,7 +190,11 @@ impl OpenAiCorrector {
 
 async fn models_at(client: &OpenAiClient, base: &str, info: &Note) -> Result<Vec<OpenAiModel>> {
     let http = http_client()?;
-    let url = format!("{base}/models");
+    let url = if client.auth.chatgpt() {
+        format!("{base}/models?client_version={CODEX_CLIENT_VERSION}")
+    } else {
+        format!("{base}/models")
+    };
     let response = open(
         client,
         &http,
@@ -195,6 +217,9 @@ async fn models_at(client: &OpenAiClient, base: &str, info: &Note) -> Result<Vec
         if item["visibility"] != "list" || models.iter().any(|m| m.slug == slug) {
             continue;
         }
+        if client.auth.chatgpt() && !codex_eligible(slug) {
+            continue;
+        }
         let display_name = item["display_name"]
             .as_str()
             .map(str::trim)
@@ -206,6 +231,25 @@ async fn models_at(client: &OpenAiClient, base: &str, info: &Note) -> Result<Vec
         });
     }
     Ok(models)
+}
+
+/// Models ChatGPT-plan tokens may use: `gpt-<major>[.<minor>]` above 5.5,
+/// except the exact slug `gpt-5.6`.
+fn codex_eligible(slug: &str) -> bool {
+    const DISALLOWED: [&str; 1] = ["gpt-5.6"];
+    let Some(rest) = slug.strip_prefix("gpt-") else {
+        return false;
+    };
+    let digits = |s: &str| s.bytes().take_while(u8::is_ascii_digit).count();
+    let n = digits(rest);
+    let Ok(major) = rest[..n].parse::<u64>() else {
+        return false;
+    };
+    let minor = match rest[n..].strip_prefix('.') {
+        Some(tail) if digits(tail) > 0 => tail[..digits(tail)].parse::<u64>().unwrap_or(u64::MAX),
+        _ => 0,
+    };
+    !DISALLOWED.contains(&slug) && (major > 5 || (major == 5 && minor > 5))
 }
 
 fn access(result: std::result::Result<(), &Error>) -> ServiceAccess {
@@ -274,8 +318,24 @@ async fn open(
 ) -> Result<Response> {
     let auth = &client.auth;
     let token: Token = auth.acquire(None).await?;
-    let attempt =
-        |header: HeaderValue| attempt(http, method.clone(), url, body, header, accept, info);
+    let attempt = |header: HeaderValue| {
+        let mut request = http
+            .request(method.clone(), url)
+            .header(AUTHORIZATION, header);
+        let chatgpt = auth.chatgpt();
+        if chatgpt {
+            request = request
+                .header("originator", crate::oauth::ORIGINATOR)
+                .header("x-codex-beta-features", "remote_compaction_v2");
+            if let Some(id) = auth.account_id() {
+                request = request.header("chatgpt-account-id", id);
+            }
+            if body.is_some() {
+                request = request.header("session-id", client.session.as_str());
+            }
+        }
+        attempt(request, body, chatgpt, accept, info)
+    };
     match attempt(token.header.clone()).await {
         Err(Error::Unauthorized) if auth.can_renew() => {
             let fresh = auth.acquire(Some(&token)).await?;
@@ -294,11 +354,9 @@ async fn open(
 }
 
 async fn attempt(
-    http: &Client,
-    method: Method,
-    url: &str,
+    request: reqwest::RequestBuilder,
     body: Option<&Value>,
-    authorization: HeaderValue,
+    zstd: bool,
     accept: &'static str,
     info: &Note,
 ) -> Result<Response> {
@@ -308,16 +366,23 @@ async fn attempt(
         i.error = None;
         i.request_id = Some(request_id.clone());
     }
-    let mut request = http
-        .request(method, url)
-        .header(AUTHORIZATION, authorization)
-        .header(ACCEPT, accept)
-        .header(
-            "x-client-request-id",
-            HeaderValue::from_str(&request_id).map_err(|_| Error::Protocol)?,
-        );
+    let mut request = request.header(ACCEPT, accept).header(
+        "x-client-request-id",
+        HeaderValue::from_str(&request_id).map_err(|_| Error::Protocol)?,
+    );
     if let Some(body) = body {
-        request = request.header(CONTENT_TYPE, "application/json").json(body);
+        let json = serde_json::to_vec(body).map_err(|_| Error::Protocol)?;
+        request = request.header(CONTENT_TYPE, "application/json");
+        request = if zstd {
+            // The ChatGPT backend decodes zstd bodies.
+            let packed = ruzstd::encoding::compress_to_vec(
+                json.as_slice(),
+                ruzstd::encoding::CompressionLevel::Fastest,
+            );
+            request.header(CONTENT_ENCODING, "zstd").body(packed)
+        } else {
+            request.body(json)
+        };
     }
     let response = request.send().await.map_err(|e| {
         note(
@@ -570,7 +635,7 @@ fn network_error(error: reqwest::Error) -> Error {
 }
 
 /// Random request ID for correlation, unrelated to credentials or client identity.
-fn new_request_id() -> Result<String> {
+pub(crate) fn new_request_id() -> Result<String> {
     use ring::rand::{SecureRandom, SystemRandom};
     let mut b = [0u8; 16];
     SystemRandom::new()

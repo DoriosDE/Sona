@@ -63,6 +63,16 @@ impl AccessToken {
 /// A call can be abandoned after eight seconds and must be safe to cancel.
 #[async_trait]
 pub trait TokenSource: Send + Sync + 'static {
+    /// Tokens of a ChatGPT sign-in: requests go to the Codex backend.
+    fn chatgpt(&self) -> bool {
+        false
+    }
+
+    /// The ChatGPT account id for `chatgpt-account-id`. May change after a refresh.
+    fn account_id(&self) -> Option<String> {
+        None
+    }
+
     async fn fresh(&self) -> Result<AccessToken>;
 }
 
@@ -75,6 +85,14 @@ pub(crate) struct OpenAiAuth {
 }
 
 impl OpenAiAuth {
+    pub(crate) fn chatgpt(&self) -> bool {
+        self.source.as_ref().is_some_and(|s| s.chatgpt())
+    }
+
+    pub(crate) fn account_id(&self) -> Option<String> {
+        self.source.as_ref()?.account_id()
+    }
+
     pub(crate) fn fixed(token: AccessToken) -> Self {
         Self {
             source: None,

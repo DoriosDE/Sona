@@ -10,12 +10,17 @@ use tokio::sync::watch;
 pub struct OpenAiClient {
     pub(crate) auth: OpenAiAuth,
     correction: Option<watch::Sender<ServiceAccess>>,
+    #[cfg(feature = "correction")]
+    /// `session-id` for model requests. ChatGPT routes its prompt cache on it.
+    pub(crate) session: String,
 }
 
 impl OpenAiClient {
     fn from_auth(auth: OpenAiAuth) -> Self {
         Self {
             auth,
+            #[cfg(feature = "correction")]
+            session: crate::correction::new_request_id().unwrap_or_default(),
             correction: cfg!(feature = "correction")
                 .then(|| watch::channel(ServiceAccess::Unknown).0),
         }

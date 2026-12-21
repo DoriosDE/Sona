@@ -39,6 +39,82 @@ fn completed() -> Value {
 }
 
 #[tokio::test]
+async fn chatgpt_sends_codex_headers_zstd_and_filters_models() {
+    struct ChatGpt(Option<&'static str>);
+    #[async_trait]
+    impl TokenSource for ChatGpt {
+        fn chatgpt(&self) -> bool {
+            true
+        }
+        fn account_id(&self) -> Option<String> {
+            self.0.map(str::to_owned)
+        }
+        async fn fresh(&self) -> Result<AccessToken> {
+            AccessToken::new("synthetic", None)
+        }
+    }
+    let client = Arc::new(OpenAiClient::with_source(Arc::new(ChatGpt(Some("workspace-1")))));
+    assert_eq!(backend(&client), CODEX_BASE);
+    assert_eq!(backend(&fixed()), RESOURCE);
+    let (base, task) = serve(vec![
+        reply(
+            200,
+            json!({"models":[
+                {"slug":"gpt-5.5","visibility":"list"},
+                {"slug":"gpt-5.6","visibility":"list"},
+                {"slug":"gpt-5.7","visibility":"list"},
+                {"slug":"gpt-6","visibility":"list"},
+                {"slug":"o3","visibility":"list"}]}),
+        ),
+        sse(&[delta(FIXED), completed()]),
+    ])
+    .await;
+    let models = models_at(&client, &base, &Note::default()).await.unwrap();
+    let slugs: Vec<_> = models.iter().map(|m| m.slug.as_str()).collect();
+    assert_eq!(slugs, ["gpt-5.7", "gpt-6"]);
+    assert_eq!(
+        corrector(client.clone(), &base).correct(RAW, "de").await.unwrap(),
+        FIXED
+    );
+    let seen = task.await.unwrap();
+    assert!(seen[0].line.starts_with("GET /models?client_version=0.179.0 "));
+    assert!(seen[1].line.starts_with("POST /responses "));
+    for request in &seen {
+        assert!(request.head.contains("chatgpt-account-id: workspace-1"));
+        assert!(request.head.contains("originator: sona"));
+        assert!(request.head.contains("x-codex-beta-features: remote_compaction_v2"));
+    }
+    assert!(!seen[0].head.contains("session-id"));
+    assert!(seen[1].head.contains(&format!("session-id: {}", client.session)));
+    assert!(seen[1].head.contains("content-encoding: zstd"));
+    let mut plain = Vec::new();
+    std::io::Read::read_to_end(
+        &mut ruzstd::decoding::StreamingDecoder::new(seen[1].raw.as_slice()).unwrap(),
+        &mut plain,
+    )
+    .unwrap();
+    let body: Value = serde_json::from_slice(&plain).unwrap();
+    assert_eq!(body["input"][0]["content"][0]["text"], RAW);
+
+    // Without an account id the header is left out, the backend stays the same.
+    let anonymous = Arc::new(OpenAiClient::with_source(Arc::new(ChatGpt(None))));
+    assert_eq!(backend(&anonymous), CODEX_BASE);
+    let (base, task) = serve(vec![reply(200, json!({"models":[]}))]).await;
+    models_at(&anonymous, &base, &Note::default()).await.unwrap();
+    assert!(!task.await.unwrap()[0].head.contains("chatgpt-account-id"));
+}
+
+#[test]
+fn codex_eligible_models() {
+    for slug in ["gpt-5.7", "gpt-5.10", "gpt-6", "gpt-6-mini", "gpt-5.7-codex"] {
+        assert!(codex_eligible(slug), "{slug}");
+    }
+    for slug in ["gpt-5.6", "gpt-5.5", "gpt-5", "gpt-4.1", "o3", "gpt-", "gpt-x"] {
+        assert!(!codex_eligible(slug), "{slug}");
+    }
+}
+
+#[tokio::test]
 async fn streams_only_the_text_and_returns_the_correction() {
     let (base, task) = serve(vec![sse(&[
         json!({"type":"response.created"}),
@@ -58,6 +134,7 @@ async fn streams_only_the_text_and_returns_the_correction() {
     let seen = task.await.unwrap();
     assert!(seen[0].line.starts_with("POST /responses "));
     assert!(seen[0].head.contains("authorization: bearer synthetic"));
+    assert!(!seen[0].head.contains("chatgpt-account-id"));
     assert!(seen[0].head.contains("accept: text/event-stream"));
     let body = seen[0].json();
     assert_eq!(body["model"], "gpt-test");

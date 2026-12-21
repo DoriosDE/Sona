@@ -47,6 +47,8 @@ Nach Stopp gehen der bestätigte Text und die Anweisungen an Claude. Bei Fehlern
 
 ### Korrektur mit OpenAI über das ChatGPT-Abo (Testbuild für v0.3.0)
 
+**Umbau offen.** Der Rust-Kern meldet sich inzwischen mit dem öffentlichen Codex-Client an ([Anmeldung](../docs/OPENAI_LOGIN.md)), Rückruf über `http://localhost:1455/auth/callback`. Die Kotlin-Seite ist darauf noch nicht umgestellt. Die folgenden Schritte beschreiben den bisherigen Stand der App.
+
 **Experimentell.** Statt Claude kann ein OpenAI-Modell korrigieren. Sona nutzt dafür dein ChatGPT-Abo, ohne API-Key und ohne API-Abrechnung. Audio geht nie an OpenAI. Es korrigiert immer nur der gewählte Anbieter, ohne automatischen Wechsel.
 
 1. In der Einrichtung unter „Diktatkorrektur“ „OpenAI · ChatGPT-Abo“ wählen und „Mit ChatGPT anmelden“ antippen.
