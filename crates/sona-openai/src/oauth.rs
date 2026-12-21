@@ -274,7 +274,11 @@ async fn exchange(
     if !ok(status) {
         return Err((
             token_error(status, &reply),
-            format!("token · HTTP {status} · {}{}", code_of(&reply), description(&reply)),
+            format!(
+                "token · HTTP {status} · {}{}",
+                code_of(&reply),
+                description(&reply)
+            ),
         ));
     }
     let access = step(access_token(&reply, started), "token · access_token")?;
@@ -414,7 +418,11 @@ impl OpenAiSource {
         if !valid_secret(&refresh) {
             return Err(Error::Unauthorized);
         }
-        if account.account_id.as_deref().is_some_and(|id| !valid_account(id)) {
+        if account
+            .account_id
+            .as_deref()
+            .is_some_and(|id| !valid_account(id))
+        {
             return Err(Error::Storage);
         }
         Ok(Self {

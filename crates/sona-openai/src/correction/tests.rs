@@ -53,7 +53,9 @@ async fn chatgpt_sends_codex_headers_zstd_and_filters_models() {
             AccessToken::new("synthetic", None)
         }
     }
-    let client = Arc::new(OpenAiClient::with_source(Arc::new(ChatGpt(Some("workspace-1")))));
+    let client = Arc::new(OpenAiClient::with_source(Arc::new(ChatGpt(Some(
+        "workspace-1",
+    )))));
     assert_eq!(backend(&client), CODEX_BASE);
     assert_eq!(backend(&fixed()), RESOURCE);
     let (base, task) = serve(vec![
@@ -73,19 +75,28 @@ async fn chatgpt_sends_codex_headers_zstd_and_filters_models() {
     let slugs: Vec<_> = models.iter().map(|m| m.slug.as_str()).collect();
     assert_eq!(slugs, ["gpt-5.7", "gpt-6"]);
     assert_eq!(
-        corrector(client.clone(), &base).correct(RAW, "de").await.unwrap(),
+        corrector(client.clone(), &base)
+            .correct(RAW, "de")
+            .await
+            .unwrap(),
         FIXED
     );
     let seen = task.await.unwrap();
-    assert!(seen[0].line.starts_with("GET /models?client_version=0.179.0 "));
+    assert!(seen[0]
+        .line
+        .starts_with("GET /models?client_version=0.179.0 "));
     assert!(seen[1].line.starts_with("POST /responses "));
     for request in &seen {
         assert!(request.head.contains("chatgpt-account-id: workspace-1"));
         assert!(request.head.contains("originator: sona"));
-        assert!(request.head.contains("x-codex-beta-features: remote_compaction_v2"));
+        assert!(request
+            .head
+            .contains("x-codex-beta-features: remote_compaction_v2"));
     }
     assert!(!seen[0].head.contains("session-id"));
-    assert!(seen[1].head.contains(&format!("session-id: {}", client.session)));
+    assert!(seen[1]
+        .head
+        .contains(&format!("session-id: {}", client.session)));
     assert!(seen[1].head.contains("content-encoding: zstd"));
     let mut plain = Vec::new();
     std::io::Read::read_to_end(
@@ -100,7 +111,9 @@ async fn chatgpt_sends_codex_headers_zstd_and_filters_models() {
     let anonymous = Arc::new(OpenAiClient::with_source(Arc::new(ChatGpt(None))));
     assert_eq!(backend(&anonymous), CODEX_BASE);
     let (base, task) = serve(vec![reply(200, json!({"models":[]}))]).await;
-    models_at(&anonymous, &base, &Note::default()).await.unwrap();
+    models_at(&anonymous, &base, &Note::default())
+        .await
+        .unwrap();
     assert!(!task.await.unwrap()[0].head.contains("chatgpt-account-id"));
 }
 
@@ -117,8 +130,11 @@ impl TokenSource for Plan {
 
 fn unpacked(raw: &[u8]) -> Value {
     let mut plain = Vec::new();
-    std::io::Read::read_to_end(&mut ruzstd::decoding::StreamingDecoder::new(raw).unwrap(), &mut plain)
-        .unwrap();
+    std::io::Read::read_to_end(
+        &mut ruzstd::decoding::StreamingDecoder::new(raw).unwrap(),
+        &mut plain,
+    )
+    .unwrap();
     serde_json::from_slice(&plain).unwrap()
 }
 
@@ -180,7 +196,11 @@ async fn corrections_reuse_the_connection_of_the_account() {
         // Dictations are seconds apart; the drained connection is back in the pool by then.
         tokio::time::sleep(Duration::from_millis(200)).await;
     }
-    assert_eq!(task.await.unwrap(), 1, "one TCP connection for both corrections");
+    assert_eq!(
+        task.await.unwrap(),
+        1,
+        "one TCP connection for both corrections"
+    );
 }
 
 #[test]
@@ -229,7 +249,10 @@ fn the_lowest_supported_effort_wins() {
     let item = json!({"supported_reasoning_levels":[
         {"effort":"medium"},{"effort":"low"},{"effort":"unknown"},{"effort":"high"}]});
     assert_eq!(lowest_effort(&item).as_deref(), Some("low"));
-    assert_eq!(lowest_effort(&json!({"supported_reasoning_levels":[]})), None);
+    assert_eq!(
+        lowest_effort(&json!({"supported_reasoning_levels":[]})),
+        None
+    );
     assert_eq!(lowest_effort(&json!({})), None);
 }
 
@@ -252,9 +275,18 @@ async fn chatgpt_sends_the_lowest_effort_after_listing_once() {
     assert_eq!(c.correct(RAW, "de").await.unwrap(), FIXED);
     let report = c.diagnostics().report();
     assert!(report.contains("Reasoning low"));
-    assert!(report.contains("Modellliste ") && !report.contains("nicht geladen"), "{report}");
-    assert!(!report.contains("Erster Text –") && !report.contains("Gesamt –"), "{report}");
-    assert!(report.contains("Letzter Text –"), "no output_text.done in the stream: {report}");
+    assert!(
+        report.contains("Modellliste ") && !report.contains("nicht geladen"),
+        "{report}"
+    );
+    assert!(
+        !report.contains("Erster Text –") && !report.contains("Gesamt –"),
+        "{report}"
+    );
+    assert!(
+        report.contains("Letzter Text –"),
+        "no output_text.done in the stream: {report}"
+    );
     assert_eq!(c.correct(RAW, "de").await.unwrap(), FIXED);
     let seen = task.await.unwrap();
     assert!(seen[0].line.starts_with("GET /models"));
@@ -302,10 +334,18 @@ async fn the_end_of_the_text_is_timed() {
 
 #[test]
 fn codex_eligible_models() {
-    for slug in ["gpt-5.7", "gpt-5.10", "gpt-6", "gpt-6-mini", "gpt-5.7-codex"] {
+    for slug in [
+        "gpt-5.7",
+        "gpt-5.10",
+        "gpt-6",
+        "gpt-6-mini",
+        "gpt-5.7-codex",
+    ] {
         assert!(codex_eligible(slug), "{slug}");
     }
-    for slug in ["gpt-5.6", "gpt-5.5", "gpt-5", "gpt-4.1", "o3", "gpt-", "gpt-x"] {
+    for slug in [
+        "gpt-5.6", "gpt-5.5", "gpt-5", "gpt-4.1", "o3", "gpt-", "gpt-x",
+    ] {
         assert!(!codex_eligible(slug), "{slug}");
     }
 }

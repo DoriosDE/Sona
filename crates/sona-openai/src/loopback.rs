@@ -100,7 +100,10 @@ enum Bind {
 }
 
 fn bind_failed(port: u16) -> (Error, String) {
-    (Error::Transport, format!("callback · port {port} not available"))
+    (
+        Error::Transport,
+        format!("callback · port {port} not available"),
+    )
 }
 
 async fn bind(port: u16) -> std::result::Result<Loopback, Bind> {
@@ -161,14 +164,21 @@ async fn serve(mut socket: TcpStream, state: String, found: mpsc::Sender<Outcome
         Err((Error::Unauthorized, format!("callback · {}", plain(error))))
     } else {
         match query.get("code").filter(|c| !c.is_empty()) {
-            None => Err((Error::Protocol, "callback · Missing authorization code".into())),
+            None => Err((
+                Error::Protocol,
+                "callback · Missing authorization code".into(),
+            )),
             Some(_) if query.get(STATE) != Some(&state) => {
                 Err((Error::Protocol, "callback · Invalid OAuth state".into()))
             }
             Some(code) => Ok(code.clone()),
         }
     };
-    let page = if outcome.is_ok() { (200, DONE) } else { (400, FAILED) };
+    let page = if outcome.is_ok() {
+        (200, DONE)
+    } else {
+        (400, FAILED)
+    };
     respond(&mut socket, page.0, page.1).await;
     let _ = found.try_send(outcome);
 }
@@ -330,7 +340,10 @@ mod tests {
     async fn both_ports_busy_reports_both_ports() {
         let a = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let b = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let (pa, pb) = (a.local_addr().unwrap().port(), b.local_addr().unwrap().port());
+        let (pa, pb) = (
+            a.local_addr().unwrap().port(),
+            b.local_addr().unwrap().port(),
+        );
         let (_, detail) = Loopback::open(pa, pb).await.err().unwrap();
         assert!(detail.starts_with(&format!(
             "OpenAI browser login needs local port {pa} or {pb}, but both are already in use."

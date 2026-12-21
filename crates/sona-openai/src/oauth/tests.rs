@@ -105,7 +105,10 @@ async fn authorization_url_has_the_fixed_parameters() {
     assert_eq!(oauth.verifier.len(), 43);
     assert!(oauth.verifier.bytes().all(|b| PKCE_CHARS.contains(&b)));
     let digest = digest::digest(&digest::SHA256, oauth.verifier.as_bytes());
-    assert_eq!(value("code_challenge"), URL_SAFE_NO_PAD.encode(digest.as_ref()));
+    assert_eq!(
+        value("code_challenge"),
+        URL_SAFE_NO_PAD.encode(digest.as_ref())
+    );
 }
 
 #[tokio::test]
@@ -125,7 +128,9 @@ async fn browser_sign_in_exchanges_the_code_and_saves_the_login() {
     let store = Saved::default();
     let finish = tokio::spawn(oauth.finish(store.clone()));
     assert!(browser(&redirect, "/").await.starts_with("HTTP/1.1 404"));
-    assert!(browser(&redirect, "/cancel").await.starts_with("HTTP/1.1 404"));
+    assert!(browser(&redirect, "/cancel")
+        .await
+        .starts_with("HTTP/1.1 404"));
     let page = browser(&redirect, &format!("/auth/callback?code=abc&state={state}")).await;
     assert!(page.starts_with("HTTP/1.1 200"));
     let (account, source) = finish.await.unwrap().ok().unwrap();
@@ -133,19 +138,33 @@ async fn browser_sign_in_exchanges_the_code_and_saves_the_login() {
     assert!(source.chatgpt());
     assert_eq!(source.account_id().as_deref(), Some("acc-1"));
     assert_eq!(store.all(), ["login acc-1 refresh-1"]);
-    let access = tokens(json!({}), json!({}))["access_token"].as_str().unwrap().to_owned();
-    assert_eq!(source.fresh().await.unwrap().header, format!("Bearer {access}"));
+    let access = tokens(json!({}), json!({}))["access_token"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert_eq!(
+        source.fresh().await.unwrap().header,
+        format!("Bearer {access}")
+    );
 
     let seen: Vec<Seen> = task.await.unwrap();
     assert!(seen[0].line.starts_with("POST /oauth/token "));
-    assert!(seen[0].head.contains(&format!("user-agent: sona/{}", env!("CARGO_PKG_VERSION"))));
+    assert!(seen[0]
+        .head
+        .contains(&format!("user-agent: sona/{}", env!("CARGO_PKG_VERSION"))));
     let order: Vec<_> = query(&format!("http://x/?{}", seen[0].body))
         .into_iter()
         .map(|(k, _)| k)
         .collect();
     assert_eq!(
         order,
-        ["grant_type", "code", "redirect_uri", "client_id", "code_verifier"]
+        [
+            "grant_type",
+            "code",
+            "redirect_uri",
+            "client_id",
+            "code_verifier"
+        ]
     );
     assert_eq!(seen[0].form("grant_type").unwrap(), "authorization_code");
     assert_eq!(seen[0].form("code").unwrap(), "abc");
@@ -270,9 +289,15 @@ fn account_json_round_trips_and_rejects_old_registrations() {
             account_id: Some("acc-1".into()),
         },
     ] {
-        assert_eq!(OpenAiAccount::from_json(&account.to_json()).unwrap(), account);
+        assert_eq!(
+            OpenAiAccount::from_json(&account.to_json()).unwrap(),
+            account
+        );
     }
     let old = r#"{"client_id":"app_x","subject":"user-1"}"#;
-    assert_eq!(OpenAiAccount::from_json(old).unwrap_err(), Error::Unauthorized);
+    assert_eq!(
+        OpenAiAccount::from_json(old).unwrap_err(),
+        Error::Unauthorized
+    );
     assert_eq!(OpenAiAccount::from_json("{").unwrap_err(), Error::Storage);
 }

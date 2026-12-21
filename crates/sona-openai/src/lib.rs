@@ -20,6 +20,5 @@ pub use client::OpenAiClient;
 #[cfg(feature = "correction")]
 pub use correction::{CorrectionReport, OpenAiCorrector, OpenAiModel};
 pub use oauth::{
-    revoke, OpenAiAccount, OpenAiOAuth, OpenAiSource, RefreshStore,
-    SignInReport, Step, CLIENT_ID,
+    revoke, OpenAiAccount, OpenAiOAuth, OpenAiSource, RefreshStore, SignInReport, Step, CLIENT_ID,
 };
