@@ -9,8 +9,7 @@ use jni::{
 };
 use sona_core::{Error, Result};
 use sona_openai::{
-    revoke, OpenAiAccount, OpenAiClient, OpenAiCorrector, OpenAiOAuth, OpenAiSource,
-    RefreshStore,
+    revoke, OpenAiAccount, OpenAiClient, OpenAiCorrector, OpenAiOAuth, OpenAiSource, RefreshStore,
 };
 use std::{sync::Arc, time::Duration};
 use zeroize::Zeroizing;

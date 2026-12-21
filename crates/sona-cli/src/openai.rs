@@ -8,8 +8,7 @@ use serde::{Deserialize, Serialize};
 use sona_anthropic::SecureStorage;
 use sona_core::{Correction, Error, Outcome, Result};
 use sona_openai::{
-    revoke, OpenAiAccount, OpenAiClient, OpenAiCorrector, OpenAiOAuth,
-    OpenAiSource, RefreshStore,
+    revoke, OpenAiAccount, OpenAiClient, OpenAiCorrector, OpenAiOAuth, OpenAiSource, RefreshStore,
 };
 use std::{
     fs::File,
@@ -207,7 +206,10 @@ pub async fn run(args: impl Iterator<Item = String>) -> Result<()> {
 
 async fn login(dir: &Path) -> Result<()> {
     let profile = Profile::open(dir, true)?;
-    let signed_in = profile.vault.load()?.is_some_and(|r| r.refresh_token.is_some());
+    let signed_in = profile
+        .vault
+        .load()?
+        .is_some_and(|r| r.refresh_token.is_some());
     if signed_in {
         eprintln!("This profile is already signed in. Run logout first to switch accounts.");
         return Err(Error::Conflict);
