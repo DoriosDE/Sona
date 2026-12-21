@@ -1,10 +1,10 @@
 //! JNI entry points for OpenAI over the user's ChatGPT plan. Text correction only.
-//! Sign-in waits for the browser on 127.0.0.1 inside the app process. Kotlin polls the
+//! Sign-in waits for the browser on localhost:1455 (or 1457) inside the app process. Kotlin polls the
 //! result, so the serial worker that the keyboard shares is never blocked.
 use super::{call, Engine};
 use jni::{
     objects::{GlobalRef, JByteArray, JObject, JString, JValue},
-    sys::{jboolean, jstring},
+    sys::jstring,
     JNIEnv, JavaVM,
 };
 use sona_core::{Error, Result};
@@ -21,7 +21,9 @@ const MODELS_TIMEOUT: Duration = Duration::from_secs(10);
 
 pub(crate) type Login = tokio::task::JoinHandle<Result<(OpenAiAccount, OpenAiSource)>>;
 
-/// Java holds the Keystore key. Called on a Tokio worker for every new refresh token.
+/// Java holds the Keystore key. Called on a Tokio worker for every new refresh token:
+/// `save(account, token)` with the account JSON after a sign-in or a changed account id,
+/// and an empty account for a plain rotation.
 struct Rotation {
     vm: JavaVM,
     target: GlobalRef,
@@ -102,36 +104,17 @@ impl Engine {
     }
 }
 
-#[no_mangle]
-pub extern "system" fn Java_de_sona_ime_Bridge_openaiHostId(env: JNIEnv, _: JObject) -> jstring {
-    // The sign-in has no installation id. Kept for the Kotlin side.
-    call(env, |_, _| Ok(String::new()))
-}
-
-#[no_mangle]
-pub extern "system" fn Java_de_sona_ime_Bridge_openaiCodexAvailable(
-    _: JNIEnv,
-    _: JObject,
-) -> jboolean {
-    true.into()
-}
-
 /// Returns the authorization URL and starts waiting for the browser in the background.
-/// Codex browser sign-in. `host_id`, `previous` and `codex` are ignored.
 #[no_mangle]
 pub extern "system" fn Java_de_sona_ime_Bridge_openaiLoginStart(
     env: JNIEnv,
     _: JObject,
-    host_id: JString,
-    previous: JString,
     target: JObject,
-    codex: jboolean,
 ) -> jstring {
     call(env, |engine, env| {
         if let Some(old) = engine.openai_login.take() {
             old.abort();
         }
-        let _ = (host_id, previous, codex);
         let store = rotation(env, target)?;
         let oauth = match engine.rt.block_on(OpenAiOAuth::start()) {
             Ok(oauth) => oauth,
@@ -236,11 +219,9 @@ pub extern "system" fn Java_de_sona_ime_Bridge_openaiModels(env: JNIEnv, _: JObj
 pub extern "system" fn Java_de_sona_ime_Bridge_openaiRevoke(
     env: JNIEnv,
     _: JObject,
-    account: JString,
     refresh: JByteArray,
 ) -> jstring {
     call(env, |engine, env| {
-        let _ = account;
         let token = Zeroizing::new(
             env.convert_byte_array(&refresh)
                 .map_err(|_| Error::Storage)?,
@@ -261,13 +242,4 @@ pub extern "system" fn Java_de_sona_ime_Bridge_openaiReport(env: JNIEnv, _: JObj
             .or_else(|| engine.openai_report.as_ref().and_then(|r| r.last_failure()))
             .unwrap_or_default())
     })
-}
-
-/// Without dynamic registration there is no issued client id. Kept for the Kotlin side.
-#[no_mangle]
-pub extern "system" fn Java_de_sona_ime_Bridge_openaiLoginClient(
-    env: JNIEnv,
-    _: JObject,
-) -> jstring {
-    call(env, |_, _| Ok(String::new()))
 }

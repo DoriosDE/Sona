@@ -13,7 +13,7 @@ import android.os.IBinder
 /**
  * Keeps Sona running while the browser shows the ChatGPT sign-in.
  * Without it Android freezes the app in the background and blocks its network. The browser's
- * redirect to 127.0.0.1 then never gets an answer and the page loads endlessly.
+ * redirect to localhost:1455 then never gets an answer and the page loads endlessly.
  * A short service: Android ends it after about three minutes at the latest.
  */
 class SignInService : Service() {

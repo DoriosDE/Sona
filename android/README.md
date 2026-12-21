@@ -47,16 +47,16 @@ Nach Stopp gehen der bestätigte Text und die Anweisungen an Claude. Bei Fehlern
 
 ### Korrektur mit OpenAI über das ChatGPT-Abo (Testbuild für v0.3.0)
 
-**Umbau offen.** Der Rust-Kern meldet sich inzwischen mit dem öffentlichen Codex-Client an ([Anmeldung](../docs/OPENAI_LOGIN.md)), Rückruf über `http://localhost:1455/auth/callback`. Die Kotlin-Seite ist darauf noch nicht umgestellt. Die folgenden Schritte beschreiben den bisherigen Stand der App.
+Sona meldet sich mit dem öffentlichen Codex-Client an, wie die Codex CLI ([Anmeldung](../docs/OPENAI_LOGIN.md)). Eine frühere Anmeldung über die Registrierung gilt als abgemeldet; Sona löscht sie lokal, danach einmal neu anmelden.
 
 **Experimentell.** Statt Claude kann ein OpenAI-Modell korrigieren. Sona nutzt dafür dein ChatGPT-Abo, ohne API-Key und ohne API-Abrechnung. Audio geht nie an OpenAI. Es korrigiert immer nur der gewählte Anbieter, ohne automatischen Wechsel.
 
 1. In der Einrichtung unter „Diktatkorrektur“ „OpenAI · ChatGPT-Abo“ wählen und „Mit ChatGPT anmelden“ antippen.
-2. Die Anmeldeseite öffnet sich im Systembrowser. Nach der Anmeldung leitet der Browser an `http://127.0.0.1:<Port>/auth/callback` zurück. Diese Adresse beantwortet Sona selbst auf dem Gerät. Damit Android Sona im Hintergrund nicht einfriert, läuft während der Anmeldung ein kurzer Vordergrunddienst mit der Benachrichtigung „Sona wartet auf ChatGPT“. Android beendet ihn nach etwa drei Minuten. Der Browser meldet „Sona ist angemeldet“. Danach zu Sona zurückwechseln.
+2. Die Anmeldeseite öffnet sich im Systembrowser. Nach der Anmeldung leitet der Browser an `http://localhost:1455/auth/callback` zurück (Ausweichport 1457). Diese Adresse beantwortet Sona selbst auf dem Gerät. Damit Android Sona im Hintergrund nicht einfriert, läuft während der Anmeldung ein kurzer Vordergrunddienst mit der Benachrichtigung „Sona wartet auf ChatGPT“. Android beendet ihn nach etwa drei Minuten. Der Browser meldet „Sona ist angemeldet“. Danach zu Sona zurückwechseln.
 3. Nach der Anmeldung „Modell wählen“ antippen. Die Liste stammt aus deinem Abo.
 4. Dann die Korrektur einschalten. Status, Diagnose und die Rückkehr zum Original funktionieren wie bei Claude.
 
-Dieser Rückweg über 127.0.0.1 ist für Android-Apps nicht offiziell dokumentiert. Mehrere veröffentlichte Android-Apps nutzen ihn. Bei Plus teilt sich Sona das Fünf-Stunden-Kontingent mit allen Apps, die das Abo nutzen. Kontolimits zeigt die Korrekturdiagnose an.
+Dieser Rückweg über localhost ist für Android-Apps nicht offiziell dokumentiert. Mehrere veröffentlichte Android-Apps nutzen ihn. Bei Plus teilt sich Sona das Fünf-Stunden-Kontingent mit allen Apps, die das Abo nutzen. Kontolimits zeigt die Korrekturdiagnose an.
 
 Kontokennung und Refresh-Token liegen getrennt vom Claude-Zugang in `noBackupFilesDir/openai.v1`, verschlüsselt mit einem eigenen AES-GCM-Schlüssel im Android Keystore. Die Installationskennung liegt in den App-Einstellungen und bleibt nach der Abmeldung erhalten. „Von ChatGPT abmelden“ widerruft den Zugang bei OpenAI und löscht Schlüssel, Datei und Modellwahl. Zum Wechsel des ChatGPT-Kontos zuerst abmelden.
 

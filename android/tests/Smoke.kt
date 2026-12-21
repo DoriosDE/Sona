@@ -11,7 +11,7 @@ class Probe {
     external fun rotate(): String
     external fun correct(text:String,delayMs:Int,fail:Boolean): String
     var openaiSaved=false
-    fun save(bytes:ByteArray):Boolean {
+    fun save(login:String,bytes:ByteArray):Boolean {
         bytes.fill(0)
         openaiSaved=true
         return accept
@@ -116,37 +116,30 @@ fun main(args: Array<String>) {
     check(Bridge.correctParameters().isEmpty())
     check(Bridge.correctReport().isEmpty())
     println("JNI correction poll, model loss, busy, take original and no login, empty report OK")
-    val pair=Envelope.pair("{\"client_id\":\"oaiapp_1\",\"subject\":\"u\"}","rt-1".toByteArray())
-    val (account,refresh)=Envelope.unpair(Envelope.open(Envelope.seal(pair,key,"de.sona.ime.openai.v1"),key,"de.sona.ime.openai.v1"))
-    check(account.contains("oaiapp_1") && refresh.contentEquals("rt-1".toByteArray()))
+    val account="{\"type\":\"chatgpt\",\"account_id\":\"acc-1\"}"
+    val pair=Envelope.pair(account,"rt-1".toByteArray())
+    val (saved,refresh)=Envelope.unpair(Envelope.open(Envelope.seal(pair,key,"de.sona.ime.openai.v1"),key,"de.sona.ime.openai.v1"))
+    check(saved==account && refresh.contentEquals("rt-1".toByteArray()))
     check(Envelope.unpair(Envelope.pair("","rt-0".toByteArray())).first.isEmpty())
     check(runCatching{Envelope.open(Envelope.seal(pair,key,"de.sona.ime.openai.v1"),key)}.isFailure)
     println("OpenAI envelope pair, label binding OK")
-    val host=Bridge.openaiHostId()
-    check(Regex("urn:uuid:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}").matches(host))
-    check(runCatching{Bridge.openaiLoginStart("not-a-host","",probe)}.isFailure)
-    val signIn=Bridge.openaiLoginStart(host,"",probe)
-    check(signIn.startsWith("https://auth.openai.com/api/accounts/authorize?"))
-    check(signIn.contains("client_id=dynamic_agent_client") && signIn.contains("agent_name_hint=Sona"))
-    check(signIn.contains("redirect_uri=http%3A%2F%2F127.0.0.1%3A") && signIn.contains("chatgpt.tokens.use.direct"))
-    check(!signIn.contains("code_verifier"))
+    val signIn=Bridge.openaiLoginStart(probe)
+    check(signIn.startsWith("https://auth.openai.com/oauth/authorize?response_type=code&client_id=app_EMoamEEZ73f0CkXaXp7hrann&"))
+    check(signIn.contains("redirect_uri=http%3A%2F%2Flocalhost%3A1455%2Fauth%2Fcallback") || signIn.contains("redirect_uri=http%3A%2F%2Flocalhost%3A1457%2Fauth%2Fcallback"))
+    check(signIn.endsWith("&originator=sona") && !signIn.contains("code_verifier") && !signIn.contains("nonce"))
     check(Bridge.openaiLoginPoll().isEmpty())
-    val returning=Bridge.openaiLoginStart(host,"{\"client_id\":\"oaiapp_1\",\"subject\":\"u\"}",probe)
-    check(returning.contains("client_id=oaiapp_1") && !returning.contains("agent_name_hint"))
     Bridge.openaiLoginCancel()
     check(runCatching{Bridge.openaiLoginPoll()}.isFailure)
-    check(Bridge.openaiReport().isEmpty() && Bridge.openaiLoginClient().isEmpty())
-    val pending=Bridge.openaiLoginStart(host,"{\"client_id\":\"oaiapp_pending\",\"subject\":\"\"}",probe)
-    check(pending.contains("client_id=oaiapp_pending") && !pending.contains("agent_name_hint"))
-    Bridge.openaiLoginCancel()
+    check(Bridge.openaiReport().isEmpty())
     check(runCatching{Bridge.openaiConfigure("{}","rt".toByteArray(),probe)}.isFailure)
+    check(runCatching{Bridge.openaiConfigure("{\"client_id\":\"oaiapp_1\",\"subject\":\"u\"}","rt-1".toByteArray(),probe)}.isFailure)
     check(runCatching{Bridge.openaiModels()}.isFailure)
-    Bridge.openaiConfigure("{\"client_id\":\"oaiapp_1\",\"subject\":\"u\"}","rt-1".toByteArray(),probe)
+    Bridge.openaiConfigure(account,"rt-1".toByteArray(),probe)
     check(runCatching{Bridge.correctStart("openai","bad slug","",raw,"de")}.isFailure)
     Bridge.openaiForget()
     check(runCatching{Bridge.openaiModels()}.isFailure)
     check(!probe.openaiSaved)
-    println("JNI OpenAI sign-in URL, returning account, cancel, configure and forget OK")
+    println("JNI OpenAI sign-in URL, cancel, legacy account, configure and forget OK")
     if (args.size == 2) {
         Bridge.start(args[0])
         val audio = ByteBuffer.wrap(File(args[1]).readBytes()).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()

@@ -22,14 +22,12 @@ internal object Bridge {
     external fun correctCancel(): String
     external fun correctParameters(): String
     external fun correctReport(): String
-    external fun openaiHostId(): String
-    external fun openaiLoginStart(hostId: String, previous: String, rotation: Any): String
+    external fun openaiLoginStart(rotation: Any): String
     external fun openaiLoginPoll(): String
     external fun openaiLoginCancel(): String
     external fun openaiConfigure(account: String, refresh: ByteArray, rotation: Any): String
     external fun openaiForget(): String
     external fun openaiModels(): String
-    external fun openaiRevoke(account: String, refresh: ByteArray): String
+    external fun openaiRevoke(refresh: ByteArray): String
     external fun openaiReport(): String
-    external fun openaiLoginClient(): String
 }

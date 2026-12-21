@@ -27,7 +27,7 @@ internal class Providers(private val host:Activity):LinearLayout(host) {
     private var openaiPolling=false
     private val openaiLogin=host.action("Mit ChatGPT anmelden",ink,Color.WHITE){
         AlertDialog.Builder(host).setTitle("Mit ChatGPT anmelden?")
-            .setMessage("Sona nutzt dein ChatGPT-Abo für die Textkorrektur, ohne API-Key und ohne API-Abrechnung. Die Anmeldung öffnet sich im Browser. Danach leitet der Browser an Sona auf diesem Gerät zurück (127.0.0.1). Dieser Weg ist für Android-Apps nicht offiziell dokumentiert. Bei Plus teilt sich Sona das Fünf-Stunden-Kontingent mit anderen Apps, die das Abo nutzen.")
+            .setMessage("Sona nutzt dein ChatGPT-Abo für die Textkorrektur, ohne API-Key und ohne API-Abrechnung. Die Anmeldung öffnet sich im Browser. Danach leitet der Browser an Sona auf diesem Gerät zurück (localhost, Port 1455). Sona meldet sich dabei wie die Codex CLI an. Dieser Weg ist für Android-Apps nicht offiziell dokumentiert. Bei Plus teilt sich Sona das Fünf-Stunden-Kontingent mit anderen Apps, die das Abo nutzen.")
             .setNegativeButton("Zurück",null).setPositiveButton("Browser öffnen"){_,_->signInOpenAi()}.show()
     }
     private val openaiModel=host.action("Modell wählen",ink,Color.WHITE){chooseModel()}
@@ -266,7 +266,7 @@ internal class Providers(private val host:Activity):LinearLayout(host) {
             host.runOnUiThread {
                 if(host.isDestroyed || host.isFinishing){Account.worker.execute{OpenAi.cancelLogin()};return@runOnUiThread}
                 try {
-                    // Keeps Sona reachable on 127.0.0.1 while the browser is in front.
+                    // Keeps Sona reachable on localhost:1455 while the browser is in front.
                     SignInService.start(host)
                     browse(uri)
                     openaiPolling=true
