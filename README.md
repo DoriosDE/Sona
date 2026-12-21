@@ -198,10 +198,10 @@ cargo run --locked -p sona-cli -- openai logout --profile-dir "$HOME/.sona-opena
 
 1. `login` zeigt einen Link zu `auth.openai.com`. Ihn im Browser auf demselben Rechner öffnen und mit ChatGPT anmelden. Sona empfängt die Antwort über `http://localhost:1455/auth/callback` und weicht auf Port 1457 aus. Ist 1455 belegt, bittet Sona eine dort laufende Anmeldung per `/cancel`, den Port freizugeben. Sona wartet bis zu fünf Minuten.
 2. Im Schlüsselspeicher des Betriebssystems liegen das Refresh-Token und die ChatGPT-Konto-ID aus dem Token. Die Signatur des Tokens prüft Sona nicht, es kommt direkt vom Token-Endpunkt.
-3. Modellliste und Korrektur laufen über `https://chatgpt.com/backend-api/codex` mit den Headern `originator: sona`, `chatgpt-account-id` und `session-id`. Der Request-Body ist zstd-komprimiert. Angeboten werden nur `gpt-`-Modelle mit einer Version über 5.5 angeboten, außer `gpt-5.6`.
+3. Modellliste und Korrektur laufen über `https://chatgpt.com/backend-api/codex` mit den Headern `originator: sona`, `chatgpt-account-id` und `session-id`. Der Request-Body ist zstd-komprimiert. Angeboten werden nur `gpt-`-Modelle mit einer Version über 5.5, außer `gpt-5.6`. `openai correct` gibt den korrigierten Text auf stdout und die Diagnose (Reasoning-Stufe, Token, Zeiten) auf stderr aus.
 4. `logout` widerruft das Refresh-Token und löscht den lokalen Zugang. Anmeldungen einer älteren Sona-Version (dynamische Registrierung) gelten als abgemeldet.
 
-Die Android-App ist noch nicht auf diesen Weg umgestellt.
+Die Android-App nutzt denselben Weg, siehe [android/README.md](android/README.md).
 
 ## Prüfung und Plattformen
 

@@ -100,6 +100,10 @@ Gilt für Tokens aus dieser Anmeldung:
 - `max_output_tokens` und andere Felder, die das Backend ablehnt, werden nicht gesendet.
 - `/models?client_version=0.179.0`: Das Backend listet nur Modelle, die diese Codex-CLI-Version unterstützt. Mit Sonas eigener Version kommt eine leere Liste.
 - Angeboten werden nur `gpt-<major>[.<minor>]`-Modelle mit Version über 5.5, außer `gpt-5.6`.
+- Sona zeigt nur Einträge mit `visibility: "list"`. Ausgeblendete Modelle (`hide`) nimmt das Backend zwar an, sie werden aber nicht angeboten.
+- `reasoning: {"effort": …}` mit der niedrigsten Stufe aus `supported_reasoning_levels` des Modells, `text: {"verbosity": "low"}` nur bei `support_verbosity: true`. Fehlen die Angaben, sendet Sona keines der Felder, dann gilt der Standard des Servers.
+- Diese Werte speichert die App zusammen mit der Modellwahl. Fehlen sie, lädt Sona die Modellliste vor der ersten Korrektur einer Sitzung einmal nach (höchstens drei Sekunden).
+- Ein HTTP-Client je `OpenAiClient` für Modellliste und Korrektur. Nach `response.completed` liest Sona den Stream im Hintergrund zu Ende (höchstens fünf Sekunden), damit die Verbindung für die nächste Korrektur offen bleibt.
 
 ## Bekannte Grenzen
 
