@@ -189,7 +189,7 @@ pub extern "system" fn Java_de_sona_ime_Bridge_openaiForget(env: JNIEnv, _: JObj
     })
 }
 
-/// One line per model: slug, tab, display name.
+/// One line per model: slug, tab, display name, tab, settings for `correctStart`.
 #[no_mangle]
 pub extern "system" fn Java_de_sona_ime_Bridge_openaiModels(env: JNIEnv, _: JObject) -> jstring {
     call(env, |engine, _| {
@@ -208,7 +208,10 @@ pub extern "system" fn Java_de_sona_ime_Bridge_openaiModels(env: JNIEnv, _: JObj
         })?;
         Ok(models
             .iter()
-            .map(|m| format!("{}\t{}", m.slug, m.display_name.replace(['\t', '\n'], " ")))
+            .map(|m| {
+                let name = m.display_name.replace(['\t', '\n'], " ");
+                format!("{}\t{name}\t{}", m.slug, m.settings())
+            })
             .collect::<Vec<_>>()
             .join("\n"))
     })

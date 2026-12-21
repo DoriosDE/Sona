@@ -307,6 +307,7 @@ async fn correct(o: &Options, dir: &Path) -> Result<()> {
             }
             outcome => {
                 println!("{}", outcome.text());
+                eprintln!("{}", corrector.diagnostics().report());
                 Ok(())
             }
         },

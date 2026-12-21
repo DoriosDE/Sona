@@ -17,7 +17,7 @@ internal object Bridge {
     external fun end(commit: Boolean): String
     external fun defaultPrompt(): String
     /** provider: "anthropic" or "openai". model: OpenAI slug, empty for Anthropic. */
-    external fun correctStart(provider: String, model: String, prompt: String, text: String, language: String): String
+    external fun correctStart(provider: String, model: String, settings: String, prompt: String, text: String, language: String): String
     external fun correctPoll(): String
     external fun correctCancel(): String
     external fun correctParameters(): String

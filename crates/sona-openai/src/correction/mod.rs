@@ -11,7 +11,7 @@ use serde_json::{json, Value};
 use sona_core::{async_trait, Corrector, Error, Result, ServiceAccess, CORRECTION_TIMEOUT};
 use std::{
     sync::{Arc, Mutex},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 /// Upper bound for one dictation. Longer input keeps the original.
@@ -42,7 +42,39 @@ pub struct OpenAiModel {
     pub slug: String,
     /// Show this to the user.
     pub display_name: String,
+    /// Lowest reasoning effort the model supports. `None` leaves the server default.
+    pub reasoning_effort: Option<String>,
+    /// The model accepts `text.verbosity`.
+    pub verbosity: bool,
 }
+
+impl OpenAiModel {
+    /// Request settings to keep with the model choice: `<effort>|<0|1>`. Passing them to
+    /// `with_settings` spares the model list before the first correction of a session.
+    pub fn settings(&self) -> String {
+        format!(
+            "{}|{}",
+            self.reasoning_effort.as_deref().unwrap_or(""),
+            u8::from(self.verbosity)
+        )
+    }
+}
+
+/// Reasoning efforts from fastest to slowest.
+const EFFORTS: [&str; 6] = ["none", "minimal", "low", "medium", "high", "xhigh"];
+
+/// Lowest entry of the Codex field `supported_reasoning_levels`.
+fn lowest_effort(item: &Value) -> Option<String> {
+    item["supported_reasoning_levels"]
+        .as_array()?
+        .iter()
+        .filter_map(|level| EFFORTS.iter().position(|e| level["effort"] == *e))
+        .min()
+        .map(|i| EFFORTS[i].to_owned())
+}
+
+/// Bound for the model list fetched before the first correction of a session.
+const TUNING_TIMEOUT: Duration = Duration::from_secs(3);
 
 /// Diagnostics of the last request. Never dictation, prompt, server prose or credentials.
 #[derive(Default)]
@@ -54,6 +86,21 @@ struct Info {
     server_id: Option<String>,
     input_bytes: usize,
     usage: String,
+    effort: Option<String>,
+    /// Model list fetched before this correction.
+    listing: Option<Duration>,
+    /// Start of the `/responses` request.
+    sent: Option<Instant>,
+    /// From `sent` to the first text delta.
+    first_text: Option<Duration>,
+    /// From `sent` to `response.output_text.done`.
+    last_text: Option<Duration>,
+    /// From `sent` to the end of the stream or the failure.
+    total: Option<Duration>,
+}
+
+fn ms(d: Option<Duration>) -> String {
+    d.map_or_else(|| "–".into(), |d| format!("{} ms", d.as_millis()))
 }
 type Note = Mutex<Info>;
 
@@ -83,9 +130,14 @@ impl CorrectionReport {
             &info.usage
         };
         format!(
-            "OpenAI {} · HTTP {status}\nResponses API · Streaming · store false\nDiktat {} Bytes\n{usage}\nAnfrage {}\nServer {}",
+            "OpenAI {} · HTTP {status}\nResponses API · Streaming · store false · Reasoning {}\nDiktat {} Bytes\n{usage}\nModellliste {} · Erster Text {} · Letzter Text {} · Gesamt {}\nAnfrage {}\nServer {}",
             info.model,
+            info.effort.as_deref().unwrap_or("Standard"),
             info.input_bytes,
+            info.listing.map_or_else(|| "nicht geladen".into(), |d| ms(Some(d))),
+            ms(info.first_text),
+            ms(info.last_text),
+            ms(info.total),
             info.request_id.as_deref().unwrap_or("–"),
             info.server_id.as_deref().unwrap_or("–"),
         )
@@ -99,9 +151,12 @@ pub struct OpenAiCorrector {
     http: Client,
     base: String,
     info: Arc<Note>,
+    /// Settings kept with the model choice. `None` takes them from the model list.
+    preset: Option<OpenAiModel>,
 }
 
-fn http_client() -> Result<Client> {
+/// Built once per `OpenAiClient`, so later requests reuse an open connection.
+pub(crate) fn http_client() -> Result<Client> {
     Client::builder()
         .redirect(Policy::none())
         .timeout(CORRECTION_TIMEOUT)
@@ -150,16 +205,41 @@ impl OpenAiCorrector {
         }
         let base = backend(&client).into();
         Ok(Self {
+            http: client.http()?,
             client,
             prompt: sona_core::correction_system_prompt(&prompt),
-            http: http_client()?,
             base,
             info: Arc::new(Mutex::new(Info {
                 model: model.clone(),
                 ..Info::default()
             })),
             model,
+            preset: None,
         })
+    }
+
+    /// Settings from `OpenAiModel::settings`, stored with the model choice. An empty or
+    /// invalid value leaves the model list as the source.
+    pub fn with_settings(mut self, settings: &str) -> Self {
+        self.preset = settings.split_once('|').and_then(|(effort, verbosity)| {
+            let verbosity = match verbosity {
+                "0" => false,
+                "1" => true,
+                _ => return None,
+            };
+            let reasoning_effort = match effort {
+                "" => None,
+                e if EFFORTS.contains(&e) => Some(e.to_owned()),
+                _ => return None,
+            };
+            Some(OpenAiModel {
+                slug: self.model.clone(),
+                display_name: String::new(),
+                reasoning_effort,
+                verbosity,
+            })
+        });
+        self
     }
 
     pub fn model(&self) -> &str {
@@ -176,39 +256,52 @@ impl OpenAiCorrector {
 
     /// System instructions go in `instructions`; system-role input items are rejected.
     /// Fields the plan flow refuses, such as max_output_tokens or temperature, are omitted.
-    fn body(&self, text: &str) -> Value {
-        json!({
+    /// The lowest reasoning effort and low verbosity keep the latency down; both are sent
+    /// only when the model list says the model supports them.
+    fn body(&self, text: &str, tuning: Option<&OpenAiModel>) -> Value {
+        let mut body = json!({
             "model": self.model,
             "instructions": self.prompt,
             "input": [{"type": "message", "role": "user",
                 "content": [{"type": "input_text", "text": text}]}],
             "stream": true,
             "store": false,
-        })
+        });
+        if let Some(effort) = tuning.and_then(|m| m.reasoning_effort.as_deref()) {
+            body["reasoning"] = json!({"effort": effort});
+        }
+        if tuning.is_some_and(|m| m.verbosity) {
+            body["text"] = json!({"verbosity": "low"});
+        }
+        body
+    }
+
+    /// The model's entry from the account's model list. Fetches the list once if no
+    /// listing happened yet; a failure leaves the server defaults.
+    async fn tuning(&self) -> Option<OpenAiModel> {
+        if !self.client.auth.chatgpt() {
+            return None;
+        }
+        if self.preset.is_some() {
+            return self.preset.clone();
+        }
+        if !self.client.listed() {
+            let start = Instant::now();
+            let _ = tokio::time::timeout(
+                TUNING_TIMEOUT,
+                models_at(&self.client, &self.base, &Note::default()),
+            )
+            .await;
+            if let Ok(mut info) = self.info.lock() {
+                info.listing = Some(start.elapsed());
+            }
+        }
+        self.client.listed_model(&self.model)
     }
 }
 
 async fn models_at(client: &OpenAiClient, base: &str, info: &Note) -> Result<Vec<OpenAiModel>> {
-    let http = http_client()?;
-    let url = if client.auth.chatgpt() {
-        format!("{base}/models?client_version={CODEX_CLIENT_VERSION}")
-    } else {
-        format!("{base}/models")
-    };
-    let response = open(
-        client,
-        &http,
-        Method::GET,
-        &url,
-        None,
-        "application/json",
-        info,
-    )
-    .await;
-    // Recorded for listing as well, so the settings show a refused plan right away.
-    client.record_correction(access(response.as_ref().map(|_| ())));
-    let bytes = read_limited(response?, MAX_LIST).await?;
-    let list: Value = serde_json::from_slice(&bytes).map_err(|_| Error::Protocol)?;
+    let list = fetch_list(client, base, info).await?;
     let mut models: Vec<OpenAiModel> = Vec::new();
     for item in list["models"].as_array().ok_or(Error::Protocol)? {
         let Some(slug) = item["slug"].as_str().filter(|s| valid_slug(s)) else {
@@ -228,9 +321,36 @@ async fn models_at(client: &OpenAiClient, base: &str, info: &Note) -> Result<Vec
         models.push(OpenAiModel {
             slug: slug.to_owned(),
             display_name: display_name.to_owned(),
+            reasoning_effort: lowest_effort(item),
+            verbosity: item["support_verbosity"] == true,
         });
     }
+    client.remember_models(&models);
     Ok(models)
+}
+
+/// The backend's model list as JSON.
+async fn fetch_list(client: &OpenAiClient, base: &str, info: &Note) -> Result<Value> {
+    let http = client.http()?;
+    let url = if client.auth.chatgpt() {
+        format!("{base}/models?client_version={CODEX_CLIENT_VERSION}")
+    } else {
+        format!("{base}/models")
+    };
+    let response = open(
+        client,
+        &http,
+        Method::GET,
+        &url,
+        None,
+        "application/json",
+        info,
+    )
+    .await;
+    // Recorded for listing as well, so the settings show a refused plan right away.
+    client.record_correction(access(response.as_ref().map(|_| ())));
+    let bytes = read_limited(response?, MAX_LIST).await?;
+    serde_json::from_slice(&bytes).map_err(|_| Error::Protocol)
 }
 
 /// Models ChatGPT-plan tokens may use: `gpt-<major>[.<minor>]` above 5.5,
@@ -279,7 +399,12 @@ impl Corrector for OpenAiCorrector {
             note(&self.info, "input too long".into());
             return Err(Error::Protocol);
         }
-        let body = self.body(text);
+        let tuning = self.tuning().await;
+        let body = self.body(text, tuning.as_ref());
+        if let Ok(mut info) = self.info.lock() {
+            info.effort = tuning.and_then(|m| m.reasoning_effort);
+            info.sent = Some(Instant::now());
+        }
         let url = format!("{}/responses", self.base);
         let result = match open(
             &self.client,
@@ -295,6 +420,9 @@ impl Corrector for OpenAiCorrector {
             Ok(response) => read_stream(response, &self.info).await,
             Err(e) => Err(e),
         };
+        if let Ok(mut info) = self.info.lock() {
+            info.total = info.sent.map(|t| t.elapsed());
+        }
         self.client
             .record_correction(access(result.as_ref().map(|_| ())));
         if let Err(e) = &result {
@@ -492,6 +620,7 @@ async fn read_stream(mut response: Response, info: &Note) -> Result<String> {
             return Err(Error::Protocol);
         }
         if let Some(done) = parser.feed(&chunk, info) {
+            tokio::spawn(drain(response, total));
             return done;
         }
     }
@@ -500,6 +629,20 @@ async fn read_stream(mut response: Response, info: &Note) -> Result<String> {
     }
     note(info, "stream ended before response.completed".into());
     Err(Error::Incomplete)
+}
+
+/// Reads the stream to its end so the connection returns to the pool. The result is
+/// already out; a stream that does not end in time only loses the connection.
+async fn drain(mut response: Response, mut total: usize) {
+    let _ = tokio::time::timeout(Duration::from_secs(5), async {
+        while let Ok(Some(chunk)) = response.chunk().await {
+            total += chunk.len();
+            if total > MAX_STREAM {
+                break;
+            }
+        }
+    })
+    .await;
 }
 
 #[derive(Default)]
@@ -546,8 +689,21 @@ impl Stream {
         };
         match event["type"].as_str().unwrap_or_default() {
             "response.output_text.delta" => {
+                if let Ok(mut i) = info.lock() {
+                    if i.first_text.is_none() {
+                        i.first_text = i.sent.map(|t| t.elapsed());
+                    }
+                }
                 self.text
                     .push_str(event["delta"].as_str().unwrap_or_default());
+                None
+            }
+            "response.output_text.done" => {
+                if let Ok(mut i) = info.lock() {
+                    if i.last_text.is_none() {
+                        i.last_text = i.sent.map(|t| t.elapsed());
+                    }
+                }
                 None
             }
             "response.completed" => {
@@ -613,6 +769,11 @@ fn usage(v: &Value) -> String {
     let parts: Vec<String> = [("input_tokens", "Eingabe"), ("output_tokens", "Ausgabe")]
         .into_iter()
         .filter_map(|(field, label)| v[field].as_u64().map(|n| format!("{label} {n}")))
+        .chain(
+            v["input_tokens_details"]["cached_tokens"]
+                .as_u64()
+                .map(|n| format!("Cache {n}")),
+        )
         .chain(
             v["output_tokens_details"]["reasoning_tokens"]
                 .as_u64()

@@ -20,6 +20,9 @@ internal object OpenAi {
     private val LEGACY=arrayOf("openaiHost","openaiClient")
     private const val MODEL="openaiModel"
     private const val MODEL_NAME="openaiModelName"
+    private const val SETTINGS="openaiModelSettings"
+    /** Best balance of speed and result with the default prompt, measured in December 2026. */
+    const val RECOMMENDED="gpt-6.1-terra"
     private var epoch=0L
     private var configured=false
 
@@ -42,8 +45,11 @@ internal object OpenAi {
 
     fun model(c:Context)=c.prefs.getString(MODEL,null).orEmpty()
     fun modelName(c:Context)=c.prefs.getString(MODEL_NAME,null).orEmpty().ifEmpty{model(c)}
-    fun selectModel(c:Context,slug:String,name:String)=
-        c.prefs.edit().putString(MODEL,slug).putString(MODEL_NAME,name).apply()
+    /** Request settings of the chosen model from Rust, opaque here. Empty before this build. */
+    fun settings(c:Context)=c.prefs.getString(SETTINGS,null).orEmpty()
+    fun selectModel(c:Context,model:Model)=
+        c.prefs.edit().putString(MODEL,model.slug).putString(MODEL_NAME,model.name)
+            .putString(SETTINGS,model.settings).apply()
 
     /**
      * Account JSON and refresh token, or null without a saved sign-in. A sign-in of the former
@@ -123,12 +129,14 @@ internal object OpenAi {
 
     fun cancelLogin(){Bridge.openaiLoginCancel()}
 
-    /** One line per model: slug, tab, display name. */
-    fun models(c:Context):List<Pair<String,String>> {
+    class Model(val slug:String,val name:String,val settings:String)
+
+    /** One line per model: slug, tab, display name, tab, settings. */
+    fun models(c:Context):List<Model> {
         restore(c)
         return Bridge.openaiModels().lines().filter{it.isNotBlank()}.map{
-            val (slug,name)=it.split('\t',limit=2).let{p->p[0] to p.getOrElse(1){p[0]}}
-            slug to name
+            val p=it.split('\t',limit=3)
+            Model(p[0],p.getOrElse(1){p[0]},p.getOrElse(2){""})
         }
     }
 
@@ -149,7 +157,7 @@ internal object OpenAi {
         val f=file(c)
         f.delete()
         check(!ks.containsAlias(alias) && !f.exists()){"storage"}
-        c.prefs.edit().remove(MODEL).remove(MODEL_NAME).apply()
+        c.prefs.edit().remove(MODEL).remove(MODEL_NAME).remove(SETTINGS).apply()
         return when(revoked){
             true->"Von ChatGPT abgemeldet. Zugang widerrufen und gelöscht."
             false->"Lokal abgemeldet. OpenAI hat den Widerruf nicht bestätigt. Sona lässt sich auch in den ChatGPT-Einstellungen trennen."

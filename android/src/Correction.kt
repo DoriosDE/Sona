@@ -31,13 +31,13 @@ internal object Corrections {
         when(reviser(c)){
             Reviser.ANTHROPIC -> {
                 Account.restore(c)
-                Bridge.correctStart("anthropic","",prompt(c),text,language)
+                Bridge.correctStart("anthropic","","",prompt(c),text,language)
             }
             Reviser.OPENAI -> {
                 val model=OpenAi.model(c)
                 check(model.isNotEmpty()){"model"}
                 OpenAi.restore(c)
-                Bridge.correctStart("openai",model,prompt(c),text,language)
+                Bridge.correctStart("openai",model,OpenAi.settings(c),prompt(c),text,language)
             }
         }
     }

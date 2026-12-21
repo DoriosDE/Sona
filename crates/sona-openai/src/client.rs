@@ -13,6 +13,12 @@ pub struct OpenAiClient {
     #[cfg(feature = "correction")]
     /// `session-id` for model requests. ChatGPT routes its prompt cache on it.
     pub(crate) session: String,
+    #[cfg(feature = "correction")]
+    /// Last model list of this account, for the per-model request settings.
+    models: std::sync::Mutex<Option<Vec<crate::OpenAiModel>>>,
+    #[cfg(feature = "correction")]
+    /// HTTP client with the connection pool of this account.
+    http: std::sync::OnceLock<reqwest::Client>,
 }
 
 impl OpenAiClient {
@@ -21,6 +27,10 @@ impl OpenAiClient {
             auth,
             #[cfg(feature = "correction")]
             session: crate::correction::new_request_id().unwrap_or_default(),
+            #[cfg(feature = "correction")]
+            models: Default::default(),
+            #[cfg(feature = "correction")]
+            http: Default::default(),
             correction: cfg!(feature = "correction")
                 .then(|| watch::channel(ServiceAccess::Unknown).0),
         }
@@ -55,6 +65,35 @@ impl OpenAiClient {
                 }
             }),
         }
+    }
+
+    /// Shared by correction and model list. Later requests reuse an open connection
+    /// instead of a new TCP and TLS handshake.
+    #[cfg(feature = "correction")]
+    pub(crate) fn http(&self) -> Result<reqwest::Client> {
+        if let Some(http) = self.http.get() {
+            return Ok(http.clone());
+        }
+        let http = crate::correction::http_client()?;
+        Ok(self.http.get_or_init(|| http).clone())
+    }
+
+    #[cfg(feature = "correction")]
+    pub(crate) fn remember_models(&self, models: &[crate::OpenAiModel]) {
+        if let Ok(mut cached) = self.models.lock() {
+            *cached = Some(models.to_vec());
+        }
+    }
+
+    #[cfg(feature = "correction")]
+    pub(crate) fn listed(&self) -> bool {
+        self.models.lock().is_ok_and(|m| m.is_some())
+    }
+
+    #[cfg(feature = "correction")]
+    pub(crate) fn listed_model(&self, slug: &str) -> Option<crate::OpenAiModel> {
+        let cached = self.models.lock().ok()?;
+        cached.as_ref()?.iter().find(|m| m.slug == slug).cloned()
     }
 
     #[cfg(feature = "correction")]

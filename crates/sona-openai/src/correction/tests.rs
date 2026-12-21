@@ -104,6 +104,202 @@ async fn chatgpt_sends_codex_headers_zstd_and_filters_models() {
     assert!(!task.await.unwrap()[0].head.contains("chatgpt-account-id"));
 }
 
+struct Plan;
+#[async_trait]
+impl TokenSource for Plan {
+    fn chatgpt(&self) -> bool {
+        true
+    }
+    async fn fresh(&self) -> Result<AccessToken> {
+        AccessToken::new("synthetic", None)
+    }
+}
+
+fn unpacked(raw: &[u8]) -> Value {
+    let mut plain = Vec::new();
+    std::io::Read::read_to_end(&mut ruzstd::decoding::StreamingDecoder::new(raw).unwrap(), &mut plain)
+        .unwrap();
+    serde_json::from_slice(&plain).unwrap()
+}
+
+/// Keep-alive server with chunked SSE like the Codex backend. Counts TCP connections.
+async fn keep_alive(requests: usize) -> (String, tokio::task::JoinHandle<usize>) {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let task = tokio::spawn(async move {
+        let (mut connections, mut served) = (0, 0);
+        while served < requests {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            connections += 1;
+            while served < requests {
+                let mut head = vec![];
+                while !head.ends_with(b"\r\n\r\n") {
+                    match socket.read_u8().await {
+                        Ok(b) => head.push(b),
+                        Err(_) => break,
+                    }
+                }
+                if head.is_empty() {
+                    break;
+                }
+                let head = String::from_utf8_lossy(&head).to_lowercase();
+                let len: usize = head
+                    .lines()
+                    .find_map(|l| l.strip_prefix("content-length: "))
+                    .map_or(0, |n| n.trim().parse().unwrap());
+                let mut body = vec![0; len];
+                socket.read_exact(&mut body).await.unwrap();
+                let events: String = [delta(FIXED), completed()]
+                    .iter()
+                    .map(|e| format!("data: {e}\n\n"))
+                    .collect();
+                let reply = format!(
+                    "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\ntransfer-encoding: chunked\r\n\r\n{:x}\r\n{events}\r\n",
+                    events.len()
+                );
+                socket.write_all(reply.as_bytes()).await.unwrap();
+                // The final chunk comes late, as when the server closes the stream after the last event.
+                tokio::time::sleep(Duration::from_millis(50)).await;
+                socket.write_all(b"0\r\n\r\n").await.unwrap();
+                served += 1;
+            }
+        }
+        connections
+    });
+    (base, task)
+}
+
+#[tokio::test]
+async fn corrections_reuse_the_connection_of_the_account() {
+    let (base, task) = keep_alive(2).await;
+    let client = fixed();
+    for _ in 0..2 {
+        let c = corrector(client.clone(), &base);
+        assert_eq!(c.correct(RAW, "de").await.unwrap(), FIXED);
+        // Dictations are seconds apart; the drained connection is back in the pool by then.
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
+    assert_eq!(task.await.unwrap(), 1, "one TCP connection for both corrections");
+}
+
+#[test]
+fn stored_settings_round_trip_and_invalid_ones_are_ignored() {
+    let model = OpenAiModel {
+        slug: "gpt-5.7".into(),
+        display_name: "x".into(),
+        reasoning_effort: Some("low".into()),
+        verbosity: true,
+    };
+    assert_eq!(model.settings(), "low|1");
+    let preset = |s: &str| {
+        OpenAiCorrector::new(fixed(), "gpt-5.7".into(), String::new())
+            .unwrap()
+            .with_settings(s)
+            .preset
+            .map(|m| (m.reasoning_effort, m.verbosity))
+    };
+    assert_eq!(preset("low|1"), Some((Some("low".into()), true)));
+    assert_eq!(preset("|0"), Some((None, false)));
+    for invalid in ["", "low", "fast|1", "low|2", "low|1|x"] {
+        assert_eq!(preset(invalid), None, "{invalid}");
+    }
+}
+
+#[tokio::test]
+async fn stored_settings_skip_the_model_list() {
+    let client = Arc::new(OpenAiClient::with_source(Arc::new(Plan)));
+    let (base, task) = serve(vec![sse(&[delta(FIXED), completed()])]).await;
+    let mut c = OpenAiCorrector::new(client, "gpt-5.7".into(), String::new())
+        .unwrap()
+        .with_settings("minimal|0");
+    c.base = base;
+    assert_eq!(c.correct(RAW, "de").await.unwrap(), FIXED);
+    let report = c.diagnostics().report();
+    assert!(report.contains("Reasoning minimal") && report.contains("Modellliste nicht geladen"));
+    let seen = task.await.unwrap();
+    assert!(seen[0].line.starts_with("POST /responses "));
+    let body = unpacked(&seen[0].raw);
+    assert_eq!(body["reasoning"], json!({"effort":"minimal"}));
+    assert!(body.get("text").is_none());
+}
+
+#[test]
+fn the_lowest_supported_effort_wins() {
+    let item = json!({"supported_reasoning_levels":[
+        {"effort":"medium"},{"effort":"low"},{"effort":"unknown"},{"effort":"high"}]});
+    assert_eq!(lowest_effort(&item).as_deref(), Some("low"));
+    assert_eq!(lowest_effort(&json!({"supported_reasoning_levels":[]})), None);
+    assert_eq!(lowest_effort(&json!({})), None);
+}
+
+#[tokio::test]
+async fn chatgpt_sends_the_lowest_effort_after_listing_once() {
+    let client = Arc::new(OpenAiClient::with_source(Arc::new(Plan)));
+    let (base, task) = serve(vec![
+        reply(
+            200,
+            json!({"models":[{"slug":"gpt-5.7","visibility":"list","support_verbosity":true,
+                "default_reasoning_level":"medium",
+                "supported_reasoning_levels":[{"effort":"medium"},{"effort":"low"}]}]}),
+        ),
+        sse(&[delta(FIXED), completed()]),
+        sse(&[delta(FIXED), completed()]),
+    ])
+    .await;
+    let mut c = OpenAiCorrector::new(client, "gpt-5.7".into(), String::new()).unwrap();
+    c.base = base;
+    assert_eq!(c.correct(RAW, "de").await.unwrap(), FIXED);
+    let report = c.diagnostics().report();
+    assert!(report.contains("Reasoning low"));
+    assert!(report.contains("Modellliste ") && !report.contains("nicht geladen"), "{report}");
+    assert!(!report.contains("Erster Text –") && !report.contains("Gesamt –"), "{report}");
+    assert!(report.contains("Letzter Text –"), "no output_text.done in the stream: {report}");
+    assert_eq!(c.correct(RAW, "de").await.unwrap(), FIXED);
+    let seen = task.await.unwrap();
+    assert!(seen[0].line.starts_with("GET /models"));
+    for request in &seen[1..] {
+        assert!(request.line.starts_with("POST /responses "));
+        let body = unpacked(&request.raw);
+        assert_eq!(body["reasoning"], json!({"effort":"low"}));
+        assert_eq!(body["text"], json!({"verbosity":"low"}));
+    }
+}
+
+#[tokio::test]
+async fn an_unlisted_model_keeps_the_server_defaults() {
+    let client = Arc::new(OpenAiClient::with_source(Arc::new(Plan)));
+    let (base, task) = serve(vec![
+        reply(200, json!({"models":[]})),
+        sse(&[delta(FIXED), completed()]),
+        sse(&[delta(FIXED), completed()]),
+    ])
+    .await;
+    let mut c = OpenAiCorrector::new(client, "gpt-5.7".into(), String::new()).unwrap();
+    c.base = base;
+    c.correct(RAW, "de").await.unwrap();
+    c.correct(RAW, "de").await.unwrap();
+    let seen = task.await.unwrap();
+    assert_eq!(seen.len(), 3, "listed once");
+    let body = unpacked(&seen[2].raw);
+    assert!(body.get("reasoning").is_none() && body.get("text").is_none());
+}
+
+#[tokio::test]
+async fn the_end_of_the_text_is_timed() {
+    let (base, task) = serve(vec![sse(&[
+        delta(FIXED),
+        json!({"type":"response.output_text.done","text":FIXED}),
+        completed(),
+    ])])
+    .await;
+    let c = corrector(fixed(), &base);
+    assert_eq!(c.correct(RAW, "de").await.unwrap(), FIXED);
+    let report = c.diagnostics().report();
+    assert!(!report.contains("Letzter Text –"), "{report}");
+    task.await.unwrap();
+}
+
 #[test]
 fn codex_eligible_models() {
     for slug in ["gpt-5.7", "gpt-5.10", "gpt-6", "gpt-6-mini", "gpt-5.7-codex"] {
@@ -153,9 +349,14 @@ async fn streams_only_the_text_and_returns_the_correction() {
         "metadata",
         "user",
         "previous_response_id",
+        "reasoning",
+        "text",
     ] {
         assert!(body.get(refused).is_none(), "{refused}");
     }
+    let report = c.diagnostics().report();
+    assert!(report.contains("Reasoning Standard"));
+    assert!(report.contains("Modellliste nicht geladen"), "{report}");
     let report = c.diagnostics().report();
     assert!(report.contains("gpt-test") && report.contains("HTTP 200"));
     assert!(report.contains("Eingabe 120") && report.contains("Ausgabe 12"));
@@ -313,11 +514,15 @@ async fn models_lists_only_visible_entries_in_server_order() {
         [
             OpenAiModel {
                 slug: "gpt-b".into(),
-                display_name: "Second".into()
+                display_name: "Second".into(),
+                reasoning_effort: None,
+                verbosity: false,
             },
             OpenAiModel {
                 slug: "gpt-a".into(),
-                display_name: "gpt-a".into()
+                display_name: "gpt-a".into(),
+                reasoning_effort: None,
+                verbosity: false,
             }
         ]
     );

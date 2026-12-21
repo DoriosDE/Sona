@@ -17,12 +17,14 @@ internal class Providers(private val host:Activity):LinearLayout(host) {
     private val choices=LinearLayout(host)
     private val description=host.label("",15,slate)
     private val account=LinearLayout(host)
+    private val accountBody=LinearLayout(host)
     private val voice=LinearLayout(host)
     private val info=host.label("",14,slate)
     private val correction=CheckBox(host)
     private val correctionText=host.label("",15,slate)
     private val revisers=LinearLayout(host)
     private val openai=LinearLayout(host)
+    private val openaiBody=LinearLayout(host)
     private val openaiInfo=host.label("",14,slate)
     private var openaiPolling=false
     private val openaiLogin=host.action("Mit ChatGPT anmelden",ink,Color.WHITE){
@@ -118,16 +120,24 @@ internal class Providers(private val host:Activity):LinearLayout(host) {
                 render()
             },Params(0,-1,1f).apply{if(index>0)leftMargin=host.dp(5)})
         }
-        openai.orientation=VERTICAL
+        openaiBody.orientation=VERTICAL
         openaiInfo.setTextIsSelectable(true)
-        openai.addView(openaiInfo,Params(-1,-2).apply{topMargin=host.dp(10)})
+        openaiBody.addView(openaiInfo,Params(-1,-2).apply{topMargin=host.dp(4)})
         listOf(openaiLogin,openaiCancel,openaiModel).forEach {
-            openai.addView(it,Params(-1,host.dp(50)).apply{topMargin=host.dp(8)})
+            openaiBody.addView(it,Params(-1,host.dp(50)).apply{topMargin=host.dp(8)})
         }
-        openai.addView(openaiLogout,Params(-1,host.dp(48)).apply{topMargin=host.dp(8)})
+        openaiBody.addView(openaiLogout,Params(-1,host.dp(48)).apply{topMargin=host.dp(8)})
         openaiCancel.visibility=View.GONE
+        fold(openai,"Anmeldung bei ChatGPT","foldOpenAi",openaiBody)
         openai.visibility=View.GONE
         addView(openai)
+        addView(account)
+        accountBody.orientation=VERTICAL
+        accountBody.addView(info,Params(-1,-2).apply{topMargin=host.dp(4)})
+        listOf(login,paste,cancel).forEach {
+            accountBody.addView(it,Params(-1,host.dp(50)).apply{topMargin=host.dp(8)})
+        }
+        accountBody.addView(edit,Params(-1,host.dp(48)).apply{topMargin=host.dp(10)})
         correction.setTextColor(ink)
         correction.setOnCheckedChangeListener{_,on->
             if(on==Corrections.enabled(host))return@setOnCheckedChangeListener
@@ -141,12 +151,6 @@ internal class Providers(private val host:Activity):LinearLayout(host) {
                 .setMessage(Corrections.lastReport.ifEmpty{"Seit dem Start der App wurde noch keine Korrektur abgeschlossen."})
                 .setPositiveButton("Schließen",null).show()
         },Params(-1,host.dp(48)).apply{topMargin=host.dp(6)})
-        account.orientation=VERTICAL
-        account.addView(info,Params(-1,-2).apply{topMargin=host.dp(10)})
-        listOf(login,paste,cancel).forEach {
-            account.addView(it,Params(-1,host.dp(50)).apply{topMargin=host.dp(8)})
-        }
-        account.addView(edit,Params(-1,host.dp(48)).apply{topMargin=host.dp(10)})
         voice.orientation=VERTICAL
         voice.addView(verify,Params(-1,host.dp(48)).apply{topMargin=host.dp(6)})
         val report=host.action("Letzte Diagnose anzeigen",slate,Color.WHITE){
@@ -167,11 +171,34 @@ internal class Providers(private val host:Activity):LinearLayout(host) {
         })
         voice.addView(host.label("Ab dem nächsten Diktat. Nur Nachrichtentypen, Anzahl und Zeiten im Arbeitsspeicher. Ausschalten löscht den Bericht.",13,slate))
         voice.addView(report,Params(-1,host.dp(50)).apply{topMargin=host.dp(6)})
-        account.addView(voice)
-        account.addView(clear,Params(-1,host.dp(48)).apply{topMargin=host.dp(6)})
+        accountBody.addView(voice)
+        accountBody.addView(clear,Params(-1,host.dp(48)).apply{topMargin=host.dp(6)})
+        fold(account,"Anmeldung bei Claude","foldClaude",accountBody)
         account.visibility=View.GONE
-        addView(account)
         render()
+    }
+
+    /** Puts [body] under a header that folds it. The state is kept per [key]. */
+    private fun fold(box:LinearLayout,title:String,key:String,body:View){
+        box.orientation=VERTICAL
+        val header=host.label("",16).apply{
+            typeface=Typeface.DEFAULT_BOLD
+            minHeight=host.dp(48)
+            isClickable=true
+        }
+        fun show(open:Boolean){
+            body.visibility=if(open)View.VISIBLE else View.GONE
+            header.text=(if(open)"▾  " else "▸  ")+title
+            header.contentDescription=title+if(open)", ausgeklappt" else ", eingeklappt"
+        }
+        header.setOnClickListener{
+            val open=body.visibility!=View.VISIBLE
+            host.prefs.edit().putBoolean(key,!open).apply()
+            show(open)
+        }
+        show(!host.prefs.getBoolean(key,false))
+        box.addView(header,Params(-1,-2).apply{topMargin=host.dp(10)})
+        box.addView(body)
     }
 
     private fun select(option:Mode){
@@ -319,8 +346,10 @@ internal class Providers(private val host:Activity):LinearLayout(host) {
                 if(models.isEmpty()){openaiInfo.text="Das Abo bietet Sona derzeit kein Modell an.";return@runOnUiThread}
                 openaiInfo.text="Modell auswählen …"
                 AlertDialog.Builder(host).setTitle("OpenAI-Modell")
-                    .setItems(models.map{it.second}.toTypedArray()){_,which->
-                        OpenAi.selectModel(host,models[which].first,models[which].second)
+                    .setItems(models.map{
+                        if(it.slug==OpenAi.RECOMMENDED)it.name+" · empfohlen" else it.name
+                    }.toTypedArray()){_,which->
+                        OpenAi.selectModel(host,models[which])
                         openaiTask {OpenAi.status(host)}
                     }
                     .setNegativeButton("Abbrechen"){_,_->openaiTask {OpenAi.status(host)}}

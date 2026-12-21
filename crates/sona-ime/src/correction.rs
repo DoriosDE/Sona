@@ -89,6 +89,7 @@ pub extern "system" fn Java_de_sona_ime_Bridge_correctStart(
     _: JObject,
     provider: JString,
     model: JString,
+    settings: JString,
     prompt: JString,
     text: JString,
     language: JString,
@@ -102,6 +103,10 @@ pub extern "system" fn Java_de_sona_ime_Bridge_correctStart(
             .map_err(|_| Error::Protocol)?
             .into();
         let model: String = env.get_string(&model).map_err(|_| Error::Protocol)?.into();
+        let settings: String = env
+            .get_string(&settings)
+            .map_err(|_| Error::Protocol)?
+            .into();
         let prompt: String = env.get_string(&prompt).map_err(|_| Error::Protocol)?.into();
         let text: String = env.get_string(&text).map_err(|_| Error::Protocol)?.into();
         let language: String = env
@@ -117,7 +122,9 @@ pub extern "system" fn Java_de_sona_ime_Bridge_correctStart(
                 (c, report)
             }
             "openai" => {
-                let c = Arc::new(OpenAiCorrector::new(engine.openai()?, model, prompt)?);
+                let c = Arc::new(
+                    OpenAiCorrector::new(engine.openai()?, model, prompt)?.with_settings(&settings),
+                );
                 let report = Report::OpenAi(c.diagnostics());
                 (c, report)
             }
