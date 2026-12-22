@@ -71,7 +71,7 @@ Die Einträge beschreiben den Entwicklungsverlauf. Die Zuordnung früherer Beoba
 
 ## v0.1.11 – Android-Systemsprache für Anthropic
 
-Tastatur und Verbindungstest verwenden die primäre Systemsprache. Während der Aufnahme und im Diagnosebericht erscheint der gewählte Sprachcode. Der [Gerätetest](android/README.md) für den Sprachwechsel steht aus.
+Tastatur und Verbindungstest verwenden die primäre Systemsprache. Während der Aufnahme und im Diagnosebericht erscheint der gewählte Sprachcode. Der [Gerätetest](apps/android/README.md) für den Sprachwechsel steht aus.
 
 ## v0.1.10 – Native Anthropic-Vorschau und Diagnose
 

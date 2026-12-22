@@ -81,11 +81,11 @@ Die Korrektur ist standardmäßig aus und unabhängig von der Spracherkennung. S
 3. Nach „Stopp“ zeigt die Tastatur den erkannten Text und „Korrigiere mit“ samt Modell, z. B. „Claude Haiku 4.5“. „Original“ fügt sofort den erkannten Text ein, „Abbruch“ verwirft das Diktat. Danach wird eine spätere Antwort verworfen.
 4. Der korrigierte Text wird direkt eingefügt. Solange der Cursor direkt hinter dem eingefügten Text steht, ersetzt „Original“ ihn durch den erkannten Text. Sona verfolgt dafür nur die Cursorposition und liest keinen Feldinhalt. Nach einer Cursorbewegung, einem Feldwechsel oder dem nächsten Diktat ist das Original nicht mehr wiederherstellbar.
 
-Nach Stopp gehen der bestätigte Text und die Anweisung an den Anbieter des gewählten Modells. Bei Fehlern oder nach zehn Sekunden wird das Original eingefügt. Ein nicht mehr verfügbares Modell deaktiviert die Korrektur. Auf der Seite „Diagnose“ stehen die Laufzeit und, soweit gemeldet, die Tokenzahlen. Siehe [Diktatkorrektur](../docs/DICTATION_CORRECTION.md).
+Nach Stopp gehen der bestätigte Text und die Anweisung an den Anbieter des gewählten Modells. Bei Fehlern oder nach zehn Sekunden wird das Original eingefügt. Ein nicht mehr verfügbares Modell deaktiviert die Korrektur. Auf der Seite „Diagnose“ stehen die Laufzeit und, soweit gemeldet, die Tokenzahlen. Siehe [Diktatkorrektur](../../docs/DICTATION_CORRECTION.md).
 
 ### Korrektur mit OpenAI
 
-Sona meldet sich mit dem öffentlichen Codex-Client an, wie die Codex CLI ([Anmeldung](../docs/OPENAI_LOGIN.md)). Eine frühere Anmeldung über die Registrierung gilt als abgemeldet; Sona löscht sie lokal, danach einmal neu anmelden.
+Sona meldet sich mit dem öffentlichen Codex-Client an, wie die Codex CLI ([Anmeldung](../../docs/OPENAI_LOGIN.md)). Eine frühere Anmeldung über die Registrierung gilt als abgemeldet; Sona löscht sie lokal, danach einmal neu anmelden.
 
 **Experimentell.** Statt Claude Haiku 4.5 kann ein OpenAI-Modell korrigieren. Sona nutzt dafür dein ChatGPT-Abo, ohne API-Key und ohne API-Abrechnung. Die Korrektur überträgt nur Text, nie Audio. Es korrigiert immer nur der gewählte Anbieter, ohne automatischen Wechsel.
 
@@ -104,7 +104,7 @@ Kontokennung und Refresh-Token liegen getrennt vom Anthropic-Zugang in `noBackup
 
 ### Spracherkennung mit OpenAI
 
-Experimentell. Unter „Konten“ bei OpenAI anmelden, dann auf der Seite „Spracherkennung“ „OpenAI · ChatGPT-Subscription“ antippen und die Übertragung bestätigen. Ein Korrekturmodell ist dafür nicht nötig. Sona sendet die Aufnahme an `gpt-live-transcribe`, in der Android-Systemsprache. OpenAI hat diesen Zugang für Apps nicht freigegeben, er kann jederzeit entfallen. Laut OpenAI wird die Audioeingabe nicht abgerechnet. Technische Details: [OPENAI_LOGIN.md](../docs/OPENAI_LOGIN.md#live-transkription-experimentell).
+Experimentell. Unter „Konten“ bei OpenAI anmelden, dann auf der Seite „Spracherkennung“ „OpenAI · ChatGPT-Subscription“ antippen und die Übertragung bestätigen. Ein Korrekturmodell ist dafür nicht nötig. Sona sendet die Aufnahme an `gpt-live-transcribe`, in der Android-Systemsprache. OpenAI hat diesen Zugang für Apps nicht freigegeben, er kann jederzeit entfallen. Laut OpenAI wird die Audioeingabe nicht abgerechnet. Technische Details: [OPENAI_LOGIN.md](../../docs/OPENAI_LOGIN.md#live-transkription-experimentell).
 
 ## Spracherkennung mit Anthropic einrichten
 
@@ -130,6 +130,8 @@ Rust erneuert den Zugang bei Bedarf beim Verbindungsaufbau und berücksichtigt d
 
 `AudioRecord` liefert PCM16, mono, 16 kHz und bis zu 320 Samples pro Block. Eine serielle Arbeitsschleife in Kotlin ruft die JNI-Methoden in `Bridge.kt` auf. Die native Engine hält die Tokio-Runtime und das Modell für die Dauer des Arbeits-Threads. Das gemeinsame Rust-Paket `sona-vosk` nutzt den bestehenden Vertrag von `sona-core`. Rust bildet Teilergebnisse, bestätigt Abschnitte und beendet oder verwirft die Sitzung. Eine überfüllte Warteschlange bricht das Diktat ab. Android prüft zum Schluss den aktiven Auftrag und die Identität der Eingabeverbindung, bevor es den Text einmalig mit `commitText` einfügt.
 
+Der [Anthropic-Provider](../../crates/sona-anthropic/src/stt/transport.rs) fordert `use_conversation_engine=true` und `stt_provider=deepgram-nova3` an. Er sendet `encoding=linear16`, `channels=1`, `sample_rate=16000`, `endpointing_ms=300` und `utterance_end_ms=1000`. Wie der Server diese Werte auswertet, ist nicht geprüft.
+
 Nach erfolgreichem Einfügen hält Sona die Zeiten des letzten Diktats bis zum Prozessende im Arbeitsspeicher. In der Sona-App stehen sie auf der Seite „Diagnose“. „Erste Vorschau“ misst vom Aufnahmestart bis zum ersten empfangenen Zwischenstand. „Stopp bis Text“ misst bis zur Rückkehr von `commitText`. Die erste Modellinitialisierung und das Zeichnen des Textes in der Ziel-App sind nicht enthalten. Bei sehr kurzen Aufnahmen kann der erste Zwischenstand fehlen.
 
 ## Abnahme auf echter Hardware
@@ -144,6 +146,7 @@ Nach erfolgreichem Einfügen hält Sona die Zeiten des letzten Diktats bis zum P
 | Abbruch, dann Neustart | Kein alter Text im neuen Diktat |
 | Während der Aufnahme Feld oder Tastatur wechseln | Kein nachträgliches Einfügen, Mikrofon wird freigegeben |
 | Keine Freigabe oder Passwortfeld | Start gesperrt |
+| Systemsprache wechseln, dann diktieren | Tastatur und Verbindungstest verwenden den neuen Sprachcode |
 | Mehrere Diktate | Zeiten für Vorschau und Abschluss vergleichen |
 | Korrektur einschalten, App neu starten | Korrektur bleibt aktiv, keine Modellauswahl |
 | Mit Korrektur „wir treffen uns äh am dienstag nein am mittwoch um 14 uhr“ diktieren | Mittwoch, 14 Uhr bleibt erhalten. Nur eine Einfügung |
@@ -160,12 +163,12 @@ Unter Linux x86-64 werden Rust 1.100, ein JDK 21, das Android SDK mit Plattform 
 ```sh
 rustup target add aarch64-linux-android x86_64-linux-android
 export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.3.13750724"
-bash android/build.sh
-bash android/smoke.sh
+bash apps/android/build.sh
+bash apps/android/smoke.sh
 ```
 
 Der Build lädt die in `artifacts.sha256` festgelegten Komponenten einschließlich Kotlin, D8, Vosk 0.3.75 und `vosk-model-small-de-0.15` herunter. Er prüft ihre Hashes, baut die beiden Rust-Bibliotheken und erzeugt `target/apk/Sona-v0.2.0.apk`. Die Android-Integration verwendet direkt die SDK-Werkzeuge ohne Gradle. Die Testsignatur wird lokal im Cache unter `target/android-cache` erstellt. Sie ist nur für Testinstallationen gedacht. Ein Neubau mit einem anderen Schlüssel erfordert vor der Installation das Entfernen der vorherigen Testversion. Dabei gehen die App-Einstellungen verloren.
 
-Der JNI-Test läuft mit der lokalen JVM und dem Mock. Für den optionalen Sprachtest den absoluten Dateipfad zur passenden Host-Bibliothek in `SONA_VOSK_LIBRARY` setzen und `bash android/smoke.sh /pfad/zum/entpackten/modell /pfad/test.pcm` ausführen. Nur synthetische oder nicht vertrauliche Testdaten verwenden, denn dieser Test gibt den erkannten Text im Terminal aus.
+Der JNI-Test läuft mit der lokalen JVM und dem Mock. Für den optionalen Sprachtest den absoluten Dateipfad zur passenden Host-Bibliothek in `SONA_VOSK_LIBRARY` setzen und `bash apps/android/smoke.sh /pfad/zum/entpackten/modell /pfad/test.pcm` ausführen. Nur synthetische oder nicht vertrauliche Testdaten verwenden, denn dieser Test gibt den erkannten Text im Terminal aus.
 
 Lizenzhinweise stehen in NOTICE.txt und LICENSE.txt. Das Modell enthält zusätzlich die ursprünglichen Dateien README und COPYING.

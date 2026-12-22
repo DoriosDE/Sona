@@ -2,7 +2,7 @@
 
 ## Festgelegter Umfang für v0.2.0
 
-Die [Android-Tastatur](../android/README.md#diktatkorrektur) kann den bestätigten Text nach dem Stopp korrigieren. Der Schalter ist standardmäßig aus. Die Einstellung gilt unabhängig vom gewählten Spracherkenner. Auch bei Vosk verlässt der Text das Gerät, sobald die Cloud-Korrektur aktiv ist.
+Die [Android-Tastatur](../apps/android/README.md#diktatkorrektur) kann den bestätigten Text nach dem Stopp korrigieren. Der Schalter ist standardmäßig aus. Die Einstellung gilt unabhängig vom gewählten Spracherkenner. Auch bei Vosk verlässt der Text das Gerät, sobald die Cloud-Korrektur aktiv ist.
 
 ### Anweisung und Datenschutz
 

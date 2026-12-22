@@ -7,7 +7,7 @@ cd "$(dirname "$0")/.."
 : "${SONA_TEST_PCM:?Set SONA_TEST_PCM to a speech recording in mono s16le at 16 kHz}"
 cargo test --locked -p sona-vosk --test offline -- --ignored
 cli=$(cargo run --locked --quiet -p sona-cli -- vosk de < "$SONA_TEST_PCM")
-jni=$(bash android/smoke.sh "$SONA_VOSK_MODEL" "$SONA_TEST_PCM" | sed -n 's/^Offline preview=true, text=//p')
+jni=$(bash apps/android/smoke.sh "$SONA_VOSK_MODEL" "$SONA_TEST_PCM" | sed -n 's/^Offline preview=true, text=//p')
 if [[ -z "$cli" || "$cli" != "$jni" ]]; then
     echo "Missing preview or different final results" >&2
     exit 1
