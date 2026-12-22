@@ -15,4 +15,5 @@ serde_json.workspace = true
 rpassword = "7"
 sona-anthropic = { workspace = true, features = ["stt", "correction"] }
 sona-openai = { workspace = true, features = ["stt", "correction"] }
+time = { version = "0.3", features = ["formatting"] }
 zeroize = "1"

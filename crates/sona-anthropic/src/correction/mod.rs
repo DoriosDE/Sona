@@ -49,8 +49,8 @@ pub struct AnthropicCorrector {
 
 /// Retain only diagnostic data after the correction worker finishes.
 #[derive(Clone)]
-pub struct CorrectionReport(Arc<Note>);
-impl CorrectionReport {
+pub struct AnthropicCorrectionReport(Arc<Note>);
+impl AnthropicCorrectionReport {
     pub fn last_failure(&self) -> Option<String> {
         self.0.lock().ok()?.error.clone()
     }
@@ -99,9 +99,6 @@ pub(crate) fn http_client() -> Result<Client> {
 
 impl AnthropicCorrector {
     pub const MODEL_ID: &'static str = MODEL;
-    pub fn default_prompt() -> &'static str {
-        sona_core::DEFAULT_CORRECTION_PROMPT
-    }
 
     pub fn new(client: Arc<AnthropicClient>, prompt: String) -> Result<Self> {
         Ok(Self {
@@ -112,8 +109,8 @@ impl AnthropicCorrector {
             failure: Arc::default(),
         })
     }
-    pub fn diagnostics(&self) -> CorrectionReport {
-        CorrectionReport(self.failure.clone())
+    pub fn diagnostics(&self) -> AnthropicCorrectionReport {
+        AnthropicCorrectionReport(self.failure.clone())
     }
     pub fn last_failure(&self) -> Option<String> {
         self.diagnostics().last_failure()

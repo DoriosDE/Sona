@@ -1818,8 +1818,10 @@ dependencies = [
  "reqwest",
  "ring",
  "rustls",
+ "serde",
  "serde_json",
  "sona-core",
+ "sona-mock",
  "tokio",
  "tokio-tungstenite",
  "webpki-roots 1.0.12",
@@ -1838,6 +1840,7 @@ dependencies = [
  "sona-mock",
  "sona-openai",
  "sona-vosk",
+ "time",
  "tokio",
  "zeroize",
 ]
@@ -1857,12 +1860,8 @@ version = "0.3.4"
 dependencies = [
  "keyring",
  "ring",
- "serde",
- "serde_json",
- "sona-anthropic",
  "sona-core",
- "sona-openai",
- "time",
+ "sona-mock",
  "zeroize",
 ]
 
@@ -1886,8 +1885,10 @@ dependencies = [
  "ring",
  "rustls",
  "ruzstd",
+ "serde",
  "serde_json",
  "sona-core",
+ "sona-mock",
  "tokio",
  "tokio-tungstenite",
  "webpki-roots 1.0.12",

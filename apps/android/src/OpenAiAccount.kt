@@ -11,13 +11,11 @@ import javax.crypto.SecretKey
 
 /**
  * Sign in with ChatGPT for correction and speech recognition (public Codex client, see docs/OPENAI_LOGIN.md).
- * Separate Keystore key and file from the Claude login. Every Bridge call runs on [Account.worker].
+ * Separate Keystore key and file from the Claude login. Every Bridge call runs on [Engine.worker].
  */
-internal object OpenAi {
+internal object OpenAiAccount {
     const val alias="de.sona.ime.openai.v1"
     private const val provider="AndroidKeyStore"
-    /** Preferences of the former registered sign-in, removed on the first start. */
-    private val LEGACY=arrayOf("openaiHost","openaiClient")
     private const val MODEL="openaiModel"
     private const val MODEL_NAME="openaiModelName"
     private const val SETTINGS="openaiModelSettings"
@@ -51,20 +49,11 @@ internal object OpenAi {
         c.prefs.edit().putString(MODEL,model.slug).putString(MODEL_NAME,model.name)
             .putString(SETTINGS,model.settings).apply()
 
-    /**
-     * Account JSON and refresh token, or null without a saved sign-in. A sign-in of the former
-     * registered login (account with `client_id`) is deleted locally, without revoking it,
-     * so the user signs in again.
-     */
+    /** Account JSON and refresh token, or null without a saved sign-in. */
     private fun read(c:Context):Pair<String,ByteArray>? {
-        if(LEGACY.any{c.prefs.contains(it)})c.prefs.edit().apply{LEGACY.forEach{remove(it)}}.apply()
         if(!file(c).exists())return null
         val plain=try{Envelope.open(file(c).readFully(),key(false),alias)}catch(_:Exception){error("storage")}
-        val pair=try {Envelope.unpair(plain)} finally {plain.fill(0)}
-        if(!pair.first.contains("\"client_id\""))return pair
-        pair.second.fill(0)
-        file(c).delete()
-        return null
+        return try {Envelope.unpair(plain)} finally {plain.fill(0)}
     }
 
     private fun write(c:Context,account:String,token:ByteArray){
@@ -83,7 +72,7 @@ internal object OpenAi {
     /** Called from Rust on a Tokio worker. A sign-out or newer sign-in makes it stale. */
     class Rotation(private val context:Context,private val generation:Long){
         /** `login` is the account JSON after a sign-in or a changed account id, else empty. */
-        fun save(login:String,token:ByteArray):Boolean = synchronized(OpenAi){
+        fun save(login:String,token:ByteArray):Boolean = synchronized(OpenAiAccount){
             try {
                 if(generation!=epoch) false
                 else {
@@ -115,11 +104,11 @@ internal object OpenAi {
         return Bridge.openaiLoginStart(Rotation(c.applicationContext,epoch))
     }
 
-    /** True once the sign-in finished. Account and refresh token were saved during the exchange. */
+    /** True once the sign-in finished. AnthropicAccount and refresh token were saved during the exchange. */
     @Synchronized fun pollLogin(c:Context):Boolean {
         if(Bridge.openaiLoginPoll().isEmpty())return false
         configured=true
-        c.noteAccess(Reviser.OPENAI,null)
+        c.noteAccess(CloudProvider.OPENAI,null)
         return true
     }
 
@@ -139,7 +128,7 @@ internal object OpenAi {
     /** Revokes at OpenAI if possible and always removes the local sign-in. */
     @Synchronized fun logout(c:Context):String {
         epoch++
-        c.noteAccess(Reviser.OPENAI,null)
+        c.noteAccess(CloudProvider.OPENAI,null)
         configured=false
         val saved=try{read(c)}catch(_:Exception){null}
         val revoked=saved?.let{(account,token)->

@@ -1,7 +1,7 @@
 //! Callback server for the browser sign-in: port 1455, else 1457,
 //! redirect to `http://localhost:<port>/auth/callback`. Listens on 127.0.0.1, which
 //! works on desktop and inside an Android app process alike.
-use crate::oauth::{plain, Step};
+use crate::oauth::{plain, SignInResult};
 use sona_core::Error;
 use std::{collections::HashMap, io::ErrorKind, time::Duration};
 use tokio::{
@@ -32,13 +32,13 @@ pub(crate) struct Loopback {
 type Outcome = std::result::Result<String, (Error, String)>;
 
 impl Loopback {
-    pub(crate) async fn codex() -> Step<Self> {
+    pub(crate) async fn codex() -> SignInResult<Self> {
         Self::open(CALLBACK_PORT, FALLBACK_PORT).await
     }
 
     /// On a busy primary port ask a running sign-in there to stop
     /// (`GET /cancel`), then retry it, then fall back. Other bind errors fail at once.
-    pub(crate) async fn open(primary: u16, fallback: u16) -> Step<Self> {
+    pub(crate) async fn open(primary: u16, fallback: u16) -> SignInResult<Self> {
         let busy = |_| {
             (
                 Error::Transport,
@@ -74,7 +74,7 @@ impl Loopback {
     /// a missing code or a different state ends the sign-in.
     /// Other paths get 404. Connections are served concurrently: browsers often open
     /// idle speculative connections first, and one of those must not hold up the redirect.
-    pub(crate) async fn wait(&self, state: &str) -> Step<String> {
+    pub(crate) async fn wait(&self, state: &str) -> SignInResult<String> {
         let (found, mut result) = mpsc::channel::<Outcome>(1);
         let mut tasks = tokio::task::JoinSet::new();
         loop {

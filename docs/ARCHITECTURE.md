@@ -2,7 +2,7 @@
 
 ## Ordner
 
-Ausführbare Anwendungen liegen unter `apps/`, gemeinsame Rust-Bibliotheken unter `crates/`. Dazu gehört auch `crates/sona-android`, die JNI-Bibliothek der Android-App. `crates/sona-credentials` speichert Anmeldungen für CLI und Desktop-App im Schlüsselspeicher des Betriebssystems und sperrt jedes Profil für einen Prozess. Android verwendet stattdessen den Keystore.
+Ausführbare Anwendungen liegen unter `apps/`, gemeinsame Rust-Bibliotheken unter `crates/`. Dazu gehört auch `crates/sona-android`, die JNI-Bibliothek der Android-App. `crates/sona-credentials` speichert Anmeldungen für CLI und Desktop-App im Schlüsselspeicher des Betriebssystems und sperrt jedes Profil für einen Prozess. Das Crate kennt keine Anbieter: Es setzt `SecretStore` aus `sona-core` um. Format und Name des Eintrags gehören zu `AnthropicLogin` und `OpenAiLogin` in den Anbieter-Crates. Android verwendet stattdessen den Keystore.
 
 ## Gemeinsamer Rust-Kern
 
@@ -17,7 +17,6 @@ Ausführbare Anwendungen liegen unter `apps/`, gemeinsame Rust-Bibliotheken unte
 | `Cargo.toml`, `src/lib.rs` | Features, optionale Abhängigkeiten und öffentliche Schnittstellen | Gemeinsam |
 | `src/auth.rs`, `src/oauth.rs` | Anmeldung, Tokenverwaltung und Erneuerung | Gemeinsam, soweit benötigt |
 | `src/client.rs` | Netzwerkzugriff des Anbieters | Gemeinsam, soweit benötigt |
-| `src/capabilities.rs` | Unterstützte Dienste, Modelle und Zugangsstatus je Funktion | Gemeinsam |
 | `src/diagnostics.rs` | Verbindungsstatus und Laufzeiten ohne Zugangsdaten oder Diktatinhalte | Gemeinsam; derzeit nur `stt` |
 | `src/stt/mod.rs` | STT-Schnittstelle und Sitzungsablauf | `stt` |
 | `src/stt/audio.rs` | Audioformat und erforderliche Abtastratenkonvertierung | `stt` |

@@ -37,6 +37,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends gnome-keyring dbus-daemon
+          # Cargo und rustup liegen im alten HOME.
+          export CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}" RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}"
           export HOME="$(mktemp -d)"
           export XDG_RUNTIME_DIR="$HOME/run" XDG_DATA_HOME="$HOME/data" XDG_CONFIG_HOME="$HOME/config"
           mkdir -m700 "$XDG_RUNTIME_DIR" "$XDG_DATA_HOME" "$XDG_CONFIG_HOME"
@@ -44,12 +46,9 @@ jobs:
           printf '%s' 'ephemeral-test' | gnome-keyring-daemon --unlock --components=secrets
           gnome-keyring-daemon --start --components=secrets
           umask 077
+          cargo test --locked -p sona-credentials --test keychain -- --ignored
           dir="$HOME/profile"
           mkdir "$dir"
-          echo '{"client_id":"test","refresh_token":"fake-only"}' > "$dir/oauth.json"
-          target/debug/sona-cli migrate --oauth-dir "$dir"
-          test ! -e "$dir/oauth.json"
-          target/debug/sona-cli status --oauth-dir "$dir" | grep -q 'Refresh token stored'
           target/debug/sona-cli logout --oauth-dir "$dir"
           target/debug/sona-cli status --oauth-dir "$dir" | grep -q 'No stored login'
           target/debug/sona-cli openai status --profile-dir "$dir" | grep -q 'Not signed in'

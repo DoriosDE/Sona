@@ -1,6 +1,6 @@
 use super::*;
 use crate::{AccessToken, OpenAiClient, TokenSource};
-use sona_core::{async_trait, Provider, Session};
+use sona_core::{async_trait, Session, Transcriber};
 use std::sync::{
     atomic::{AtomicUsize, Ordering},
     Arc, Mutex,
@@ -10,7 +10,7 @@ use tokio_tungstenite::{accept_async, client_async, tungstenite::http::Response}
 
 struct Loopback(Mutex<Option<DuplexStream>>, Arc<OpenAiStt>);
 #[async_trait]
-impl Provider for Loopback {
+impl Transcriber for Loopback {
     fn id(&self) -> &'static str {
         "loopback"
     }

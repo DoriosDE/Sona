@@ -12,7 +12,7 @@ use audio::Microphone;
 use hotkey::Action;
 use platform::{Inserted, Window, ACTIVE};
 use serde::Serialize;
-use sona_core::{Error, Phase, Provider, Session, Snapshot};
+use sona_core::{Error, Phase, Session, Snapshot, Transcriber};
 use std::sync::{atomic::Ordering, Arc};
 use std::time::Duration;
 use tauri::menu::{Menu, MenuItem};
@@ -84,7 +84,7 @@ fn preview(s: &Snapshot) -> String {
 /// Records until stop. None if the dictation was dropped.
 async fn record(
     overlay: &Overlay,
-    provider: Arc<dyn Provider>,
+    provider: Arc<dyn Transcriber>,
     actions: &mut UnboundedReceiver<Action>,
 ) -> Option<Result<String, Code>> {
     // The session queues the audio while the provider connects, so the first syllable is kept.
@@ -143,7 +143,7 @@ async fn record(
 
 async fn run(
     overlay: Overlay,
-    provider: Result<Arc<dyn Provider>, Code>,
+    provider: Result<Arc<dyn Transcriber>, Code>,
     mut actions: UnboundedReceiver<Action>,
 ) {
     let mut next = None;

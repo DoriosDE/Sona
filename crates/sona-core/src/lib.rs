@@ -1,11 +1,15 @@
 //! Platform-neutral dictation sessions. A session owns exactly one provider task.
 //! Start inside a Tokio runtime. Input: mono signed 16-bit samples at 16 kHz.
 #![forbid(unsafe_code)]
+mod account;
+pub use account::{AuthStatus, Capabilities, ServiceAccess};
 pub use async_trait::async_trait;
+pub use secret::SecretStore;
 mod correction;
+mod secret;
 pub use correction::{
-    correction_system_prompt, Correction, Corrector, Outcome, ScriptedCorrector,
-    CAVEMAN_CORRECTION_PROMPT, CORRECTION_TIMEOUT, DEFAULT_CORRECTION_PROMPT,
+    correction_system_prompt, Correction, Corrector, Outcome, CAVEMAN_CORRECTION_PROMPT,
+    CORRECTION_TIMEOUT, DEFAULT_CORRECTION_PROMPT,
 };
 use std::{sync::Arc, time::Duration};
 use thiserror::Error;
@@ -20,17 +24,6 @@ pub const FRAME_SAMPLES: usize = 320; // 20 ms, last frame may be shorter
 /// 15 seconds. Hosts record while the provider still connects, which may take 12 seconds.
 const QUEUE: usize = 750;
 pub type Result<T> = std::result::Result<T, Error>;
-
-/// Last observed access to one service. A login alone does not grant access.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum ServiceAccess {
-    #[default]
-    Unknown,
-    Available,
-    Unauthorized,
-    Forbidden,
-    Unavailable,
-}
 
 #[derive(Debug, Error, Clone, PartialEq, Eq)]
 pub enum Error {
@@ -48,10 +41,8 @@ pub enum Error {
     Unauthorized,
     #[error("secure credential storage unavailable, locked or invalid")]
     Storage,
-    #[error("legacy oauth.json present, use migrate or logout first")]
-    LegacyGrant,
-    #[error("stored login and legacy file differ, migration stopped")]
-    Conflict,
+    #[error("already signed in, sign out first")]
+    AlreadySignedIn,
     #[error("OAuth profile is already in use")]
     ProfileBusy,
     #[error("server refused the request (HTTP {0})")]
@@ -111,7 +102,7 @@ impl Updates {
 
 /// A provider is reusable. All utterance-specific state belongs inside run().
 #[async_trait]
-pub trait Provider: Send + Sync + 'static {
+pub trait Transcriber: Send + Sync + 'static {
     fn id(&self) -> &'static str;
     async fn run(&self, stream: &mut Stream) -> Result<()>;
 }
@@ -178,7 +169,7 @@ pub struct Session {
     task: JoinHandle<Result<String>>,
 }
 impl Session {
-    pub fn start(provider: Arc<dyn Provider>, language: &str) -> Result<Self> {
+    pub fn start(provider: Arc<dyn Transcriber>, language: &str) -> Result<Self> {
         let language = language
             .split(['-', '_'])
             .next()
@@ -302,7 +293,7 @@ mod tests {
     use super::*;
     struct Stuck;
     #[async_trait]
-    impl Provider for Stuck {
+    impl Transcriber for Stuck {
         fn id(&self) -> &'static str {
             "stuck"
         }
@@ -320,7 +311,7 @@ mod tests {
 
     struct Early;
     #[async_trait]
-    impl Provider for Early {
+    impl Transcriber for Early {
         fn id(&self) -> &'static str {
             "early"
         }

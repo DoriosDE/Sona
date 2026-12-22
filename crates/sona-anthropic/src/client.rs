@@ -1,6 +1,6 @@
 //! Shared account state. Reuse one client per account across services.
-use crate::{auth::AnthropicAuth, AccessToken, AnthropicCapabilities, AuthStatus, TokenSource};
-use sona_core::{Result, ServiceAccess};
+use crate::{auth::AnthropicAuth, AccessToken, TokenSource};
+use sona_core::{AuthStatus, Capabilities, Result, ServiceAccess};
 use std::sync::Arc;
 use tokio::sync::watch;
 
@@ -51,7 +51,7 @@ impl AnthropicClient {
         }
     }
 
-    pub fn capabilities(&self) -> AnthropicCapabilities {
+    pub fn capabilities(&self) -> Capabilities {
         let signed_out = *self.auth_status().borrow() == AuthStatus::SignInRequired;
         let access = |state: &watch::Sender<ServiceAccess>| {
             if signed_out {
@@ -60,7 +60,7 @@ impl AnthropicClient {
                 *state.borrow()
             }
         };
-        AnthropicCapabilities {
+        Capabilities {
             stt: self.stt.as_ref().map(access),
             correction: self.correction.as_ref().map(access),
         }

@@ -2,8 +2,8 @@
 //! correction of typed text. The refresh token lives in the system credential store.
 use crate::correct::{EXAMPLE, MAX_INPUT};
 use sona_core::{Correction, Error, Outcome, Result};
-use sona_credentials::openai::Profile;
-use sona_openai::{revoke, OpenAiCorrector, OpenAiOAuth, OpenAiStt};
+use sona_credentials::Profile;
+use sona_openai::{OpenAiCorrector, OpenAiLogin, OpenAiOAuth, OpenAiStt};
 use std::{
     io::{self, Read},
     path::{Path, PathBuf},
@@ -74,20 +74,19 @@ pub async fn run(args: impl Iterator<Item = String>) -> Result<()> {
     match o.command.as_str() {
         "login" => login(&dir).await,
         "status" => {
-            let profile = Profile::open(&dir, false)?;
-            let text = match profile.load()? {
-                Some(r) if r.refresh_token.is_some() => format!(
+            let text = match open(&dir, false)?.account()? {
+                Some(account) => format!(
                     "Signed in with ChatGPT (account {}). Refresh token stored. Remote validity not checked.",
-                    r.account_id.as_deref().unwrap_or("unknown")
+                    account.account_id.as_deref().unwrap_or("unknown")
                 ),
-                _ => "Not signed in.".to_owned(),
+                None => "Not signed in.".to_owned(),
             };
             println!("{text}");
             Ok(())
         }
         "logout" => logout(&dir).await,
         "models" => {
-            let client = Profile::open(&dir, false)?.client()?;
+            let client = open(&dir, false)?.client()?;
             let models = OpenAiCorrector::models(&client).await?;
             if models.is_empty() {
                 eprintln!("The plan offers no models for this app.");
@@ -103,12 +102,15 @@ pub async fn run(args: impl Iterator<Item = String>) -> Result<()> {
     }
 }
 
+fn open(dir: &Path, create: bool) -> Result<OpenAiLogin> {
+    Profile::open(dir, OpenAiLogin::SERVICE, create).map(OpenAiLogin::new)
+}
+
 async fn login(dir: &Path) -> Result<()> {
-    let profile = Profile::open(dir, true)?;
-    let signed_in = profile.load()?.is_some_and(|r| r.refresh_token.is_some());
-    if signed_in {
+    let login = open(dir, true)?;
+    if login.account()?.is_some() {
         eprintln!("This profile is already signed in. Run logout first to switch accounts.");
-        return Err(Error::Conflict);
+        return Err(Error::AlreadySignedIn);
     }
     let oauth = OpenAiOAuth::start().await.map_err(failed)?;
     eprintln!(
@@ -118,7 +120,7 @@ async fn login(dir: &Path) -> Result<()> {
     );
     let report = oauth.diagnostics();
     let result = tokio::select! {
-        result = tokio::time::timeout(SIGN_IN_TIMEOUT, oauth.finish(profile.store())) => {
+        result = tokio::time::timeout(SIGN_IN_TIMEOUT, oauth.finish(login)) => {
             result.map_err(|_| Error::Timeout).and_then(|r| r)
         }
         _ = tokio::signal::ctrl_c() => Err(Error::Cancelled),
@@ -150,31 +152,19 @@ fn failed((error, detail): (Error, String)) -> Error {
 }
 
 async fn logout(dir: &Path) -> Result<()> {
-    let profile = Profile::open(dir, false)?;
-    let Some(record) = profile.load()? else {
-        profile.delete()?;
-        println!("Not signed in.");
-        return Ok(());
-    };
-    let revoked = match record.refresh_token.as_deref() {
-        Some(refresh) => Some(revoke(refresh).await),
-        None => None,
-    };
-    // Local tokens are removed in any case.
-    profile.delete()?;
-    match revoked {
+    match open(dir, false)?.sign_out().await? {
         Some(Ok(())) => println!("Signed out. Refresh token revoked and removed."),
         Some(Err(_)) => println!(
             "Signed out locally. OpenAI did not confirm the revocation. You can disconnect the app in the ChatGPT settings."
         ),
-        None => println!("Signed out."),
+        None => println!("Not signed in."),
     }
     Ok(())
 }
 
 async fn stt(o: &Options, dir: &Path) -> Result<()> {
     let language = o.language.as_deref().unwrap_or("de");
-    let client = Arc::new(Profile::open(dir, false)?.client()?);
+    let client = Arc::new(open(dir, false)?.client()?);
     let provider = Arc::new(OpenAiStt::with_client(client));
     let result = crate::dictate("openai", language, provider.clone()).await;
     eprintln!("{}", provider.report());
@@ -183,7 +173,7 @@ async fn stt(o: &Options, dir: &Path) -> Result<()> {
 
 async fn correct(o: &Options, dir: &Path) -> Result<()> {
     let language = o.language.as_deref().unwrap_or("de").to_ascii_lowercase();
-    let client = Arc::new(Profile::open(dir, false)?.client()?);
+    let client = Arc::new(open(dir, false)?.client()?);
     let model = o.model.clone().expect("checked by parse");
     let corrector = Arc::new(OpenAiCorrector::new(client, model, String::new())?);
     let mut text = String::new();

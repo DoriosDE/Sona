@@ -1,11 +1,14 @@
-//! JNI entry points for the explicit cloud mode. Never expose a credential to the UI.
+//! JNI entry points for Anthropic: sign-in and experimental live transcription.
+//! Never expose a credential to the UI.
 use super::{call, Engine};
 use jni::{
     objects::{GlobalRef, JByteArray, JObject, JString, JValue},
     sys::jstring,
     JNIEnv, JavaVM,
 };
-use sona_anthropic::{AnthropicClient, AnthropicOAuth, AnthropicStt, OAuthSource, RefreshStore};
+use sona_anthropic::{
+    AnthropicClient, AnthropicOAuth, AnthropicSource, AnthropicStt, RefreshStore,
+};
 use sona_core::{Error, Result};
 use std::{
     sync::Arc,
@@ -50,27 +53,27 @@ impl RefreshStore for Rotation {
 }
 
 impl Engine {
-    fn voice(&self) -> Result<Arc<AnthropicStt>> {
-        self.cloud.clone().ok_or(Error::Unauthorized)
+    fn anthropic_voice(&self) -> Result<Arc<AnthropicStt>> {
+        self.anthropic_voice.clone().ok_or(Error::Unauthorized)
     }
     /// One account serves speech recognition and correction independently.
-    fn sign_in(&mut self, client: AnthropicClient) {
+    fn anthropic_sign_in(&mut self, client: AnthropicClient) {
         let client = Arc::new(client);
-        self.cloud = Some(Arc::new(AnthropicStt::with_client(client.clone())));
-        self.account = Some(client);
+        self.anthropic_voice = Some(Arc::new(AnthropicStt::with_client(client.clone())));
+        self.anthropic = Some(client);
     }
-    pub(crate) fn sign_out(&mut self) {
+    pub(crate) fn anthropic_sign_out(&mut self) {
         self.cancel_correction();
-        self.login = None;
-        self.trace = None;
-        self.cloud = None;
-        self.account = None;
+        self.anthropic_login = None;
+        self.anthropic_trace = None;
+        self.anthropic_voice = None;
+        self.anthropic = None;
         self.last_corrector = None;
     }
 }
 
 #[no_mangle]
-pub extern "system" fn Java_de_sona_ime_Bridge_configure(
+pub extern "system" fn Java_de_sona_ime_Bridge_anthropicConfigure(
     env: JNIEnv,
     _: JObject,
     client: JString,
@@ -97,19 +100,19 @@ pub extern "system" fn Java_de_sona_ime_Bridge_configure(
                 vm: env.get_java_vm().map_err(|_| Error::Storage)?,
                 target: env.new_global_ref(target).map_err(|_| Error::Storage)?,
             };
-            let source = OAuthSource::new(client, value.to_owned(), store)?;
+            let source = AnthropicSource::new(client, value.to_owned(), store)?;
             AnthropicClient::with_on_demand_source(Arc::new(source))
         };
-        engine.sign_in(account);
+        engine.anthropic_sign_in(account);
         Ok(String::new())
     })
 }
 
 /// Renews an expired token before the user starts. Returns at once, sends no audio.
 #[no_mangle]
-pub extern "system" fn Java_de_sona_ime_Bridge_cloudWarmUp(env: JNIEnv, _: JObject) -> jstring {
+pub extern "system" fn Java_de_sona_ime_Bridge_anthropicWarmUp(env: JNIEnv, _: JObject) -> jstring {
     call(env, |engine, _| {
-        if let Some(account) = &engine.account {
+        if let Some(account) = &engine.anthropic {
             let _guard = engine.rt.enter();
             account.warm_up();
         }
@@ -118,7 +121,7 @@ pub extern "system" fn Java_de_sona_ime_Bridge_cloudWarmUp(env: JNIEnv, _: JObje
 }
 
 #[no_mangle]
-pub extern "system" fn Java_de_sona_ime_Bridge_cloudStart(
+pub extern "system" fn Java_de_sona_ime_Bridge_anthropicStart(
     env: JNIEnv,
     _: JObject,
     diagnostic: jni::sys::jboolean,
@@ -130,32 +133,32 @@ pub extern "system" fn Java_de_sona_ime_Bridge_cloudStart(
         if engine.active.is_some() {
             return Err(Error::Busy);
         }
-        engine.trace = None;
-        let voice = engine.voice()?;
+        engine.anthropic_trace = None;
+        let voice = engine.anthropic_voice()?;
         if diagnostic == 0 {
             engine.begin(voice, lang)?;
             return Ok(lang.into());
         }
         let trace = Arc::new(sona_anthropic::AnthropicDiagnostics::default());
         engine.begin(voice.observed(trace.clone()), lang)?;
-        engine.trace = Some(trace);
+        engine.anthropic_trace = Some(trace);
         Ok(lang.into())
     })
 }
 #[no_mangle]
-pub extern "system" fn Java_de_sona_ime_Bridge_takeReport(env: JNIEnv, _: JObject) -> jstring {
+pub extern "system" fn Java_de_sona_ime_Bridge_anthropicReport(env: JNIEnv, _: JObject) -> jstring {
     call(env, |engine, _| {
-        Ok(engine.trace.take().map(|d| d.report()).unwrap_or_default())
+        Ok(engine
+            .anthropic_trace
+            .take()
+            .map(|d| d.report())
+            .unwrap_or_default())
     })
 }
 #[no_mangle]
-pub extern "system" fn Java_de_sona_ime_Bridge_ready(env: JNIEnv, _: JObject) -> jstring {
-    call(env, |engine, _| engine.ready())
-}
-#[no_mangle]
-pub extern "system" fn Java_de_sona_ime_Bridge_forget(env: JNIEnv, _: JObject) -> jstring {
+pub extern "system" fn Java_de_sona_ime_Bridge_anthropicForget(env: JNIEnv, _: JObject) -> jstring {
     call(env, |engine, _| {
-        engine.sign_out();
+        engine.anthropic_sign_out();
         Ok(String::new())
     })
 }
@@ -184,31 +187,37 @@ pub extern "system" fn Java_de_sona_ime_Probe_rotate(env: JNIEnv, target: JObjec
 }
 
 impl Engine {
-    fn expire_login(&mut self) {
+    fn expire_anthropic_login(&mut self) {
         if self
-            .login
+            .anthropic_login
             .as_ref()
             .is_some_and(|(_, time)| time.elapsed() >= std::time::Duration::from_secs(600))
         {
-            self.login = None;
+            self.anthropic_login = None;
         }
     }
 }
 
 #[no_mangle]
-pub extern "system" fn Java_de_sona_ime_Bridge_loginStart(env: JNIEnv, _: JObject) -> jstring {
+pub extern "system" fn Java_de_sona_ime_Bridge_anthropicLoginStart(
+    env: JNIEnv,
+    _: JObject,
+) -> jstring {
     call(env, |engine, _| {
         let login = AnthropicOAuth::start()?;
         let url = login.authorization_url();
-        engine.login = Some((login, std::time::Instant::now()));
+        engine.anthropic_login = Some((login, std::time::Instant::now()));
         Ok(url)
     })
 }
 #[no_mangle]
-pub extern "system" fn Java_de_sona_ime_Bridge_loginClient(env: JNIEnv, _: JObject) -> jstring {
+pub extern "system" fn Java_de_sona_ime_Bridge_anthropicLoginClient(
+    env: JNIEnv,
+    _: JObject,
+) -> jstring {
     call(env, |engine, _| {
-        engine.expire_login();
-        Ok(if engine.login.is_some() {
+        engine.expire_anthropic_login();
+        Ok(if engine.anthropic_login.is_some() {
             AnthropicOAuth::CLIENT_ID.into()
         } else {
             String::new()
@@ -216,14 +225,17 @@ pub extern "system" fn Java_de_sona_ime_Bridge_loginClient(env: JNIEnv, _: JObje
     })
 }
 #[no_mangle]
-pub extern "system" fn Java_de_sona_ime_Bridge_loginCancel(env: JNIEnv, _: JObject) -> jstring {
+pub extern "system" fn Java_de_sona_ime_Bridge_anthropicLoginCancel(
+    env: JNIEnv,
+    _: JObject,
+) -> jstring {
     call(env, |engine, _| {
-        engine.login = None;
+        engine.anthropic_login = None;
         Ok(String::new())
     })
 }
 #[no_mangle]
-pub extern "system" fn Java_de_sona_ime_Bridge_loginFinish(
+pub extern "system" fn Java_de_sona_ime_Bridge_anthropicLoginFinish(
     env: JNIEnv,
     _: JObject,
     bytes: JByteArray,
@@ -233,8 +245,8 @@ pub extern "system" fn Java_de_sona_ime_Bridge_loginFinish(
         if engine.active.is_some() {
             return Err(Error::Busy);
         }
-        engine.expire_login();
-        let (login, _) = engine.login.take().ok_or(Error::Unauthorized)?;
+        engine.expire_anthropic_login();
+        let (login, _) = engine.anthropic_login.take().ok_or(Error::Unauthorized)?;
         if target.is_null() {
             return Err(Error::Storage);
         }
@@ -248,7 +260,7 @@ pub extern "system" fn Java_de_sona_ime_Bridge_loginFinish(
             target: env.new_global_ref(target).map_err(|_| Error::Storage)?,
         };
         let source = engine.rt.block_on(login.finish_source(code, store))?;
-        engine.sign_in(AnthropicClient::with_on_demand_source(Arc::new(source)));
+        engine.anthropic_sign_in(AnthropicClient::with_on_demand_source(Arc::new(source)));
         Ok(String::new())
     })
 }

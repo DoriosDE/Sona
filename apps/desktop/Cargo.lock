@@ -3689,6 +3689,7 @@ dependencies = [
  "reqwest 0.12.28",
  "ring",
  "rustls",
+ "serde",
  "serde_json",
  "sona-core",
  "tokio",
@@ -3712,12 +3713,7 @@ version = "0.3.4"
 dependencies = [
  "keyring",
  "ring",
- "serde",
- "serde_json",
- "sona-anthropic",
  "sona-core",
- "sona-openai",
- "time",
  "zeroize",
 ]
 
@@ -3758,6 +3754,7 @@ dependencies = [
  "reqwest 0.12.28",
  "ring",
  "rustls",
+ "serde",
  "serde_json",
  "sona-core",
  "tokio",

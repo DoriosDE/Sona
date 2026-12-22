@@ -1,5 +1,5 @@
 //! A single serial JNI worker owns the engine. No native handles escape to Kotlin.
-mod cloud;
+mod anthropic;
 mod correction;
 mod openai;
 use jni::{
@@ -7,8 +7,8 @@ use jni::{
     sys::{jint, jstring},
     JNIEnv,
 };
-use sona_core::{Error, Phase, Provider, Result, Session, Updates, FRAME_SAMPLES};
-use sona_vosk::{ModelSpec, Vosk};
+use sona_core::{Error, Phase, Result, Session, Transcriber, Updates, FRAME_SAMPLES};
+use sona_vosk::{ModelSpec, VoskStt};
 use std::{
     cell::RefCell,
     panic::{catch_unwind, AssertUnwindSafe},
@@ -18,18 +18,18 @@ use tokio::runtime::{Builder, Runtime};
 
 struct Engine {
     active: Option<(Session, Updates)>,
-    trace: Option<Arc<sona_anthropic::AnthropicDiagnostics>>,
-    login: Option<(sona_anthropic::AnthropicOAuth, std::time::Instant)>,
-    account: Option<Arc<sona_anthropic::AnthropicClient>>,
-    cloud: Option<Arc<sona_anthropic::AnthropicStt>>,
+    anthropic_trace: Option<Arc<sona_anthropic::AnthropicDiagnostics>>,
+    anthropic_login: Option<(sona_anthropic::AnthropicOAuth, std::time::Instant)>,
+    anthropic: Option<Arc<sona_anthropic::AnthropicClient>>,
+    anthropic_voice: Option<Arc<sona_anthropic::AnthropicStt>>,
     correcting: Option<tokio::task::JoinHandle<sona_core::Outcome>>,
     last_corrector: Option<correction::Report>,
     openai: Option<Arc<sona_openai::OpenAiClient>>,
     openai_voice: Option<Arc<sona_openai::OpenAiStt>>,
     openai_login: Option<openai::Login>,
-    openai_report: Option<sona_openai::SignInReport>,
+    openai_report: Option<sona_openai::OpenAiSignInReport>,
     openai_failure: Option<String>,
-    offline: Option<Arc<Vosk>>,
+    vosk: Option<Arc<VoskStt>>,
     rt: Runtime,
 }
 impl Engine {
@@ -41,11 +41,11 @@ impl Engine {
             .map_err(|_| Error::Worker)?;
         Ok(Self {
             active: None,
-            offline: None,
-            trace: None,
-            login: None,
-            account: None,
-            cloud: None,
+            vosk: None,
+            anthropic_trace: None,
+            anthropic_login: None,
+            anthropic: None,
+            anthropic_voice: None,
             correcting: None,
             last_corrector: None,
             openai: None,
@@ -60,25 +60,25 @@ impl Engine {
         if self.active.is_some() {
             return Err(Error::Busy);
         }
-        let provider: Arc<dyn Provider> = if path.is_empty() {
-            Arc::new(sona_mock::Mock::default())
+        let provider: Arc<dyn Transcriber> = if path.is_empty() {
+            Arc::new(sona_mock::MockStt::default())
         } else {
             self.model(path)?
         };
         self.begin(provider, "de")
     }
-    fn model(&mut self, path: &str) -> Result<Arc<Vosk>> {
+    fn model(&mut self, path: &str) -> Result<Arc<VoskStt>> {
         if self
-            .offline
+            .vosk
             .as_ref()
             .is_none_or(|v| v.model().directory() != std::path::Path::new(path))
         {
             let spec = ModelSpec::new(path, "de").map_err(|_| Error::Protocol)?;
-            self.offline = Some(Arc::new(Vosk::load(spec).map_err(|_| Error::Service)?));
+            self.vosk = Some(Arc::new(VoskStt::load(spec).map_err(|_| Error::Service)?));
         }
-        self.offline.clone().ok_or(Error::Worker)
+        self.vosk.clone().ok_or(Error::Worker)
     }
-    fn begin(&mut self, provider: Arc<dyn Provider>, language: &str) -> Result<String> {
+    fn begin(&mut self, provider: Arc<dyn Transcriber>, language: &str) -> Result<String> {
         if self.active.is_some() {
             return Err(Error::Busy);
         }
@@ -173,6 +173,10 @@ pub extern "system" fn Java_de_sona_ime_Bridge_push(
     })
 }
 #[no_mangle]
+pub extern "system" fn Java_de_sona_ime_Bridge_ready(env: JNIEnv, _: JObject) -> jstring {
+    call(env, |engine, _| engine.ready())
+}
+#[no_mangle]
 pub extern "system" fn Java_de_sona_ime_Bridge_end(
     env: JNIEnv,
     _: JObject,
@@ -191,7 +195,7 @@ pub extern "system" fn Java_de_sona_ime_Probe_remote(
 ) -> jstring {
     struct Remote(bool);
     #[sona_core::async_trait]
-    impl Provider for Remote {
+    impl Transcriber for Remote {
         fn id(&self) -> &'static str {
             "final-only"
         }

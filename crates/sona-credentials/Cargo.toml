@@ -7,13 +7,11 @@ publish.workspace = true
 
 [dependencies]
 sona-core.workspace = true
-sona-anthropic.workspace = true
-sona-openai.workspace = true
-serde = { version = "1", features = ["derive"] }
-serde_json.workspace = true
 ring = "0.17"
-time = { version = "0.3", features = ["formatting"] }
 zeroize = "1"
+
+[dev-dependencies]
+sona-mock.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
 keyring = { version = "3.6.3", features = ["sync-secret-service","crypto-rust","vendored"] }

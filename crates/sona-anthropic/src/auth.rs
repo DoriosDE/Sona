@@ -1,6 +1,6 @@
 //! One credential owner per provider. No discovery of other applications' secrets.
 use reqwest::header::HeaderValue;
-use sona_core::{async_trait, Error, Result};
+use sona_core::{async_trait, AuthStatus, Error, Result};
 use std::{
     future::Future,
     sync::{Arc, OnceLock},
@@ -15,16 +15,6 @@ const MARGIN: Duration = Duration::from_secs(600);
 const PERIOD: Duration = Duration::from_secs(7 * 3600);
 const SOURCE_TIMEOUT: Duration = Duration::from_secs(8);
 const RETRY: Duration = Duration::from_secs(60);
-
-/// Only a state signal is exposed to the UI. Never includes the credential.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum AuthStatus {
-    Idle,
-    Refreshing,
-    Ready,
-    Retrying,
-    SignInRequired,
-}
 
 /// Never serialized or logged. An absent expiry still permits periodic rotation.
 pub struct AccessToken {

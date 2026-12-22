@@ -8,7 +8,7 @@ import kotlin.math.log10
 import kotlin.math.sqrt
 
 /** Rolling microphone level, newest value on the right. Main thread only. */
-internal class Level(c:Context,tint:Int):View(c) {
+internal class LevelMeter(c:Context,tint:Int):View(c) {
     private val paint=Paint(Paint.ANTI_ALIAS_FLAG).apply{color=tint}
     private val values=FloatArray(192)
     private var next=0
