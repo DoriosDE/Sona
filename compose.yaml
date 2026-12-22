@@ -9,6 +9,7 @@ x-rust: &rust
     - ./Cargo.toml:/sona/Cargo.toml:ro
     - ./Cargo.lock:/sona/Cargo.lock:ro
     - ./crates:/sona/crates:ro
+    - ./apps/cli:/sona/apps/cli:ro
     - ./apps/android:/input/android:ro
     - cargo:/cache/cargo
     - target:/sona/target
@@ -53,7 +54,8 @@ services:
         chmod +x apps/android/native.sh
         bash apps/android/build.sh
         bash apps/android/smoke.sh
-        cp target/apk/Sona-v*.apk /out/
+        # Das Volume behält ältere APKs, nur die neue kopieren.
+        cp "$$(ls -t target/apk/Sona-v*.apk | head -n 1)" /out/
 
 volumes:
   cargo:
