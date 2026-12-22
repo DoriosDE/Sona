@@ -38,14 +38,15 @@ Im Projektverzeichnis mit Docker Compose v2 oder neuer ausführen. Docker Deskto
 
 | Befehl | Ergebnis |
 |---|---|
-| `docker compose run --rm check` | Prüft die Formatierung und führt Clippy für alle Workspace-Targets aus. |
+| `docker compose run --rm fmt` | Formatiert den Rust-Code von Kern und Desktop-App direkt im Projektverzeichnis. |
+| `docker compose run --rm check` | Prüft die Formatierung von Kern und Desktop-App und führt Clippy für alle Targets des Haupt-Workspace aus. |
 | `docker compose run --rm test` | Führt die Workspace-Tests, die Demo und die Offline-Korrektur aus der CI aus. |
 | `docker compose run --rm build` | Baut den Linux-Release und kopiert die CLI nach `target/docker/sona-cli`. |
 | `docker compose run --rm android` | Baut die testsignierte APK für ARM64 und x86-64, prüft sie und führt den JNI-Smoke-Test aus. Die APK liegt danach unter `target/docker/Sona-v<Version>.apk`. |
 
 Für Android muss `ANDROID_HOME` auf ein lokales Android-SDK mit der bereits akzeptierten Lizenz unter `licenses/android-sdk-license` zeigen. Docker bindet diese Datei während der SDK-Installation als Build-Secret ein. Das Image verwendet JDK 21, Android 35, Build-Tools 35.0.0 und NDK 27.3.13750724. Der erste Build benötigt mehrere GB freien Platz.
 
-Die Quellen sind schreibgeschützt eingebunden. Cargo-Cache, Zwischenprodukte und der lokale Android-Testschlüssel bleiben in Docker-Volumes erhalten. Wer die Volumes löscht, benötigt für ein Update der installierten Test-App den bisherigen Schlüssel oder muss die App neu installieren. Nach Änderungen am Dockerfile den jeweiligen Befehl mit `--build` vor dem Dienstnamen ausführen.
+Die Quellen sind schreibgeschützt eingebunden, nur `fmt` darf sie ändern. Cargo-Cache, Zwischenprodukte und der lokale Android-Testschlüssel bleiben in Docker-Volumes erhalten. Wer die Volumes löscht, benötigt für ein Update der installierten Test-App den bisherigen Schlüssel oder muss die App neu installieren. Nach Änderungen am Dockerfile den jeweiligen Befehl mit `--build` vor dem Dienstnamen ausführen.
 
 Für die **Windows-EXE** in PowerShell mit Rust und den Visual Studio C++ Build Tools nativ bauen. Dafür ist rustfmt optional.
 
