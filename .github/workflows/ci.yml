@@ -1,62 +1,15 @@
 name: Sona
-on: [push, pull_request, workflow_dispatch]
+on:
+  # Reine Doku-Änderungen brauchen keinen Lauf. Tags laufen immer.
+  push:
+    paths-ignore: ["**/*.md", "docs/**"]
+  pull_request:
+    paths-ignore: ["**/*.md", "docs/**"]
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  anthropic:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - run: rustup toolchain install
-      - name: Check account-only build without workspace feature unification
-        run: |
-          cargo clippy --locked -p sona-anthropic --no-default-features --all-targets -- -D warnings
-          cargo test --locked -p sona-anthropic --no-default-features
-          deps=$(cargo tree --locked -p sona-anthropic --no-default-features -e normal)
-          if grep -Fq tokio-tungstenite <<< "$deps"; then
-            echo "Unexpected WebSocket dependency in account-only build"
-            exit 1
-          fi
-      - name: Test standalone speech recognition
-        run: cargo test --locked -p sona-anthropic --no-default-features --features stt
-      - name: Test standalone correction without WebSocket dependencies
-        run: |
-          cargo clippy --locked -p sona-anthropic --no-default-features --features correction --all-targets -- -D warnings
-          cargo test --locked -p sona-anthropic --no-default-features --features correction
-          deps=$(cargo tree --locked -p sona-anthropic --no-default-features --features correction -e normal)
-          if grep -Fq tokio-tungstenite <<< "$deps"; then
-            echo "Unexpected WebSocket dependency in correction-only build"
-            exit 1
-          fi
-      - name: Test speech recognition and correction together
-        run: |
-          cargo clippy --locked -p sona-anthropic --no-default-features --features stt,correction --all-targets -- -D warnings
-          cargo test --locked -p sona-anthropic --no-default-features --features stt,correction
-  openai:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - run: rustup toolchain install
-      - name: Check sign-in-only build
-        run: |
-          cargo clippy --locked -p sona-openai --no-default-features --all-targets -- -D warnings
-          cargo test --locked -p sona-openai --no-default-features
-      - name: Test correction independently of other providers
-        run: |
-          cargo clippy --locked -p sona-openai --no-default-features --features correction --all-targets -- -D warnings
-          cargo test --locked -p sona-openai --no-default-features --features correction
-          deps=$(cargo tree --locked -p sona-openai --no-default-features --features correction -e normal)
-          if grep -Eq 'sona-anthropic|tokio-tungstenite' <<< "$deps"; then
-            echo "Unexpected provider or WebSocket dependency in the OpenAI build"
-            exit 1
-          fi
-      - name: Test transcription alone and together with correction
-        run: |
-          for features in stt stt,correction; do
-            cargo clippy --locked -p sona-openai --no-default-features --features $features --all-targets -- -D warnings
-            cargo test --locked -p sona-openai --no-default-features --features $features
-          done
-  desktop:
+  workspace:
     strategy:
       fail-fast: false
       matrix:
@@ -66,6 +19,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          cache-bin: false
       - run: rustup component add rustfmt
       - run: cargo fmt --all -- --check
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
@@ -99,12 +55,74 @@ jobs:
           target/debug/sona-cli openai status --profile-dir "$dir" | grep -q 'Not signed in'
           target/debug/sona-cli openai logout --profile-dir "$dir" | grep -q 'Not signed in'
           TEST
+  anthropic:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          cache-bin: false
+      - name: Check account-only build without workspace feature unification
+        run: |
+          cargo clippy --locked -p sona-anthropic --no-default-features --all-targets -- -D warnings
+          cargo test --locked -p sona-anthropic --no-default-features
+          deps=$(cargo tree --locked -p sona-anthropic --no-default-features -e normal)
+          if grep -Fq tokio-tungstenite <<< "$deps"; then
+            echo "Unexpected WebSocket dependency in account-only build"
+            exit 1
+          fi
+      - name: Test standalone speech recognition
+        run: cargo test --locked -p sona-anthropic --no-default-features --features stt
+      - name: Test standalone correction without WebSocket dependencies
+        run: |
+          cargo clippy --locked -p sona-anthropic --no-default-features --features correction --all-targets -- -D warnings
+          cargo test --locked -p sona-anthropic --no-default-features --features correction
+          deps=$(cargo tree --locked -p sona-anthropic --no-default-features --features correction -e normal)
+          if grep -Fq tokio-tungstenite <<< "$deps"; then
+            echo "Unexpected WebSocket dependency in correction-only build"
+            exit 1
+          fi
+      - name: Test speech recognition and correction together
+        run: |
+          cargo clippy --locked -p sona-anthropic --no-default-features --features stt,correction --all-targets -- -D warnings
+          cargo test --locked -p sona-anthropic --no-default-features --features stt,correction
+  openai:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          cache-bin: false
+      - name: Check sign-in-only build
+        run: |
+          cargo clippy --locked -p sona-openai --no-default-features --all-targets -- -D warnings
+          cargo test --locked -p sona-openai --no-default-features
+      - name: Test correction independently of other providers
+        run: |
+          cargo clippy --locked -p sona-openai --no-default-features --features correction --all-targets -- -D warnings
+          cargo test --locked -p sona-openai --no-default-features --features correction
+          deps=$(cargo tree --locked -p sona-openai --no-default-features --features correction -e normal)
+          if grep -Eq 'sona-anthropic|tokio-tungstenite' <<< "$deps"; then
+            echo "Unexpected provider or WebSocket dependency in the OpenAI build"
+            exit 1
+          fi
+      - name: Test transcription alone and together with correction
+        run: |
+          for features in stt stt,correction; do
+            cargo clippy --locked -p sona-openai --no-default-features --features $features --all-targets -- -D warnings
+            cargo test --locked -p sona-openai --no-default-features --features $features
+          done
   android:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - run: rustup toolchain install
       - run: rustup target add aarch64-linux-android x86_64-linux-android
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          cache-bin: false
       - name: Check Android arm64 with the runner's NDK
         run: |
           tools="$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/bin"
@@ -115,9 +133,37 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      # Nur geprüfte Downloads (artifacts.sha256), nicht den Testschlüssel der APK.
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cache/sona-android/kotlin
+            ~/.cache/sona-android/r8.jar
+            ~/.cache/sona-android/vosk.aar
+            ~/.cache/sona-android/model.zip
+          key: sona-android-${{ hashFiles('apps/android/artifacts.sha256') }}
       - name: Build and verify Android keyboard
         run: |
+          export SONA_CACHE="$HOME/.cache/sona-android"
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0" "ndk;27.3.13750724"
           export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.3.13750724"
           bash apps/android/build.sh
           bash apps/android/smoke.sh
+
+  # Eigener Workspace, baut nur unter Windows.
+  desktop:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: apps/desktop
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install
+      - run: rustup component add rustfmt
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: apps/desktop -> ../../target
+          cache-bin: false
+      - run: cargo fmt -- --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked

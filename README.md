@@ -236,7 +236,7 @@ cargo clippy --locked --workspace --all-targets -- -D warnings
 cargo test --locked --workspace
 ```
 
-Die Tests laufen ohne Cloudzugriff, darunter ein echter WebSocket-Handshake über einen lokalen In-Memory-Duplexkanal mit simulierten Antworten. Die CI-Datei bereitet Linux, Windows und einen Check für Android ARM64 vor. macOS läuft nur bei manuellem Start: auf GitHub unter „Actions“ → „Sona“ → „Run workflow“. Für den Android-Check Rust-Target aarch64-linux-android und Android NDK installieren. Die Variablen für Clang und llvm-ar stehen in .github/workflows/ci.yml. Ein cargo check prüft den Code, aber weder APK-Linking noch Mikrofonhardware.
+Die Tests laufen ohne Cloudzugriff, darunter ein echter WebSocket-Handshake über einen lokalen In-Memory-Duplexkanal mit simulierten Antworten. Die CI-Datei bereitet Linux, Windows und einen Check für Android ARM64 vor. Ein eigener Windows-Job prüft die Desktop-App. Pushes, die nur Markdown-Dateien oder `docs/` ändern, starten keinen Lauf. macOS läuft nur bei manuellem Start: auf GitHub unter „Actions“ → „Sona“ → „Run workflow“. Für den Android-Check Rust-Target aarch64-linux-android und Android NDK installieren. Die Variablen für Clang und llvm-ar stehen in .github/workflows/ci.yml. Ein cargo check prüft den Code, aber weder APK-Linking noch Mikrofonhardware.
 
 ## Referenzen
 

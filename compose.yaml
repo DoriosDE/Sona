@@ -1,4 +1,7 @@
 x-rust: &rust
+  image: sona-rust
+  # Gleicht das Image vor jedem Lauf mit dem Dockerfile ab, dank Cache meist in Sekunden.
+  pull_policy: build
   build:
     context: .
     target: desktop
@@ -49,6 +52,7 @@ services:
     command: sh -ec 'cargo build --locked --workspace --release && cp target/release/sona-cli /out/'
   android:
     <<: *rust
+    image: sona-android
     platform: linux/amd64
     build:
       context: .
