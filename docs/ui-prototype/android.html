@@ -154,10 +154,10 @@ start:['Sona',()=>{
   return `<div class="state"><span class="dot ${ok?'':'no'}">${svg(ok?'check':'warn')}</span><span><b>${ok?'Bereit zum Diktieren':'Noch nicht bereit'}</b><small>${why}</small></span></div>
   ${S.setup?'':`<div class="card pad"><b class="name">Tastatur einrichten</b><small>Mikrofon freigeben, Sona aktivieren und als Tastatur auswählen.</small><div class="btns"><button class="btn" data-act="setup">Einrichten</button></div></div>`}
   <div class="card">
+  ${link('konten','user','Konten',m.length?`${m.map(a=>ACC[a].t).join(' und ')}: Anmeldung fehlt`:(['openai','claude'].filter(a=>S.in[a]).map(a=>ACC[a].t).join(' und ')||'Kein Konto')+' angemeldet',m.length)}
   ${link('erkennung','mic','Spracherkennung',S.mock?'Mock · Testmodus':(STT[S.stt].acc?plan(STT[S.stt].acc):STT[S.stt].t))}
   ${link('korrektur','pen','Korrektur',S.corr?esc(style().name)+' · '+corName():'Aus')}
   ${link('tastatur','kbd','Tastatur',LOOK[S.look].t)}
-  ${link('konten','user','Konten',m.length?`${m.map(a=>ACC[a].t).join(' und ')}: Anmeldung fehlt`:(['openai','claude'].filter(a=>S.in[a]).map(a=>ACC[a].t).join(' und ')||'Kein Konto')+' angemeldet',m.length)}
   ${link('diagnose','pulse','Diagnose','Zeiten, letzte Korrektur, Testmodus')}
   </div>
   <h2><label for="try">Diktat ausprobieren</label></h2><textarea id="try" rows="3" placeholder="Hier tippen und mit Sona diktieren">${esc(S.text)}</textarea>
