@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Sona Android · Prototyp der kompakten Tastatur</title>
+<style>
+:root{--ink:#172d32;--slate:#30494d;--mint:#a6f3c7;--soft:#b9cbc8;--rec:#ff6b6b;color-scheme:only light}
+*{box-sizing:border-box}
+body{margin:0;background:#dbe3dd;color:var(--ink);font:16px/1.45 Roboto,system-ui,sans-serif;-webkit-tap-highlight-color:transparent;
+ display:flex;flex-wrap:wrap;justify-content:center;gap:24px;padding:16px}
+button,select{font:inherit;color:inherit}
+button{border:0;background:none;cursor:pointer;padding:0}
+:focus-visible{outline:3px solid #1c6b58;outline-offset:2px}
+#kb :focus-visible{outline-color:#fff}
+svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+/* Bedienfeld des Prototyps, nicht Teil der App */
+#tools{width:300px;display:flex;flex-direction:column;gap:16px}
+#tools h1{font-size:20px;line-height:1.25;margin:0}#tools p{margin:0;font-size:14px}
+#tools label{display:grid;gap:4px;font-size:14px;font-weight:600}
+#tools select{min-height:44px;border:1px solid #4a6064;border-radius:10px;background:#fff;padding:0 10px;font-weight:400}
+.seg{display:flex;background:#fff;border-radius:12px;padding:4px}
+.seg button{flex:1;min-height:44px;border-radius:9px;font-weight:600}
+.seg [aria-pressed=true]{background:var(--ink);color:#fff}
+#size{font-variant-numeric:tabular-nums}
+/* Gerät */
+#phone{width:400px;height:min(868px,calc(100dvh - 32px));min-height:560px;background:#f3f6f2;border-radius:32px;overflow:hidden;display:flex;flex-direction:column}
+#phone.s360{width:360px}
+#chat{flex:1;min-height:0;padding:28px 20px 16px;display:flex;flex-direction:column}
+#field{flex:1;min-height:0;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-size:18px;outline:none}
+#field .ph{color:#4a6064}#caret{display:inline-block;width:2px;height:1.2em;background:#1c6b58;vertical-align:-.2em}
+#nav{height:48px;background:var(--ink);display:flex;justify-content:space-around;align-items:center;padding:0 56px;flex:none}
+#nav i{width:14px;height:14px;background:#8fa3a1;border-radius:3px}#nav i:nth-child(2){border-radius:50%}
+/* Tastatur, neu */
+#kb{background:var(--ink);color:#fff;flex:none;user-select:none}
+.neu{padding:8px}
+.line{min-height:48px;display:flex;align-items:center;gap:8px;padding:0 6px;margin-bottom:4px}
+.line .msg{flex:1;min-width:0;font-size:13px;line-height:1.3;color:var(--soft);text-align:right}
+.line .msg b{display:block;font-weight:500;color:#fff}
+.min .line .msg{text-align:left}
+.pre{flex:1;min-width:0;font-size:17px;line-height:24px;max-height:96px;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;padding:0}
+.pre.wait{color:var(--soft)}
+.chip{position:relative;display:flex;align-items:center;gap:6px;height:48px;max-width:170px;font-size:14px;font-weight:600;flex:none;z-index:0;padding:0 12px}
+.chip::before{content:"";position:absolute;inset:7px 0;border-radius:17px;background:var(--slate);z-index:-1}
+.chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chip svg{width:16px;height:16px}
+.chip.on{color:var(--ink)}.chip.on::before{background:var(--mint)}
+.pick{display:flex;gap:8px;overflow-x:auto;flex:1;scrollbar-width:none}
+.bar{display:flex;gap:4px;height:52px}
+.k{width:48px;height:52px;display:grid;place-items:center;border-radius:26px;color:#dfe9e6;flex:none}
+.k:active{background:var(--slate)}.k.on{color:var(--mint)}
+.go{flex:1;min-width:0;height:52px;border-radius:26px;background:var(--mint);color:var(--ink);display:flex;align-items:center;justify-content:center;gap:10px;font-weight:600;font-size:15px;padding:0 18px}
+.go:active{filter:brightness(.92)}
+.go.live{background:var(--slate);color:#fff;justify-content:space-between}
+.go.busy{background:var(--slate);color:#fff}
+.go span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--rec);flex:none}
+.bars{flex:1;height:28px;display:flex;align-items:center;justify-content:center;gap:3px;overflow:hidden}
+.bars i{width:3px;height:4px;border-radius:2px;background:var(--mint);transition:height 70ms linear}
+.time{font-size:13px;font-weight:500;font-variant-numeric:tabular-nums}
+.stop{width:16px;height:16px;border-radius:4px;background:#fff;flex:none}
+button:disabled{opacity:.45;cursor:default}.go.busy:disabled{opacity:1}
+/* Tastatur, heute */
+.alt{padding:10px 14px 12px}
+.alt .top{display:flex;align-items:center;gap:8px;height:48px}.alt .top>div{flex:1;min-width:0;font-size:13px;color:var(--mint)}
+.alt .bars{justify-content:flex-start;height:20px;margin-top:4px}
+.alt .text{font-size:19px;line-height:25px;padding:10px 0 14px}.alt .text div{max-height:100px;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end}
+.alt .r{display:grid;grid-template-columns:1fr 1.55fr 1fr;gap:7px;margin-top:7px}
+.alt .r button,.alt .list button{height:50px;border-radius:16px;background:var(--slate);font-weight:600;font-size:15px}
+.alt .r.a button{height:54px}.alt .main{background:var(--mint)!important;color:var(--ink)}
+.alt .list{display:grid;gap:4px;height:160px;overflow:auto}.alt .list button{height:48px}
+@media(max-width:560px){body{padding:0}#phone,#phone.s360{width:100%;height:100dvh;border-radius:0}#tools{width:100%;padding:0 16px 24px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div id="phone"><div id="chat"><div id="field" aria-label="Textfeld einer beliebigen App"></div></div><div id="kb"></div><div id="nav" aria-hidden="true"><i></i><i></i><i></i></div></div>
+<div id="tools">
+ <h1>Kompakte Tastatur</h1>
+ <div class="seg" id="ver" role="group" aria-label="Fassung"><button data-ver="alt">Heute</button><button data-ver="komp">Kompakt</button><button data-ver="min">Minimal</button></div>
+ <p id="size"></p><p id="why"></p>
+ <label>Zustand<select id="scene">
+  <option value="idle">Bereit</option><option value="pick">Korrektur wählen</option><option value="load">Lädt</option><option value="wait">Aufnahme, noch kein Text</option><option value="rec">Aufnahme, langer Text</option>
+  <option value="finish">Abschluss</option><option value="corr">Korrigiert gerade</option><option value="done">Korrigiert eingefügt</option><option value="error">Korrektur fehlgeschlagen</option><option value="block">Passwortfeld</option><option value="perm">Mikrofon nicht freigegeben</option></select></label>
+ <label>Spracherkennung<select id="prov"><option value="openai">OpenAI</option><option value="cloud">Anthropic</option><option value="vosk">Vosk</option></select></label>
+ <label>Enter-Taste im Feld<select id="ent"><option>Enter</option><option>Suchen</option><option>Senden</option></select></label>
+ <label>Breite<select id="wid"><option value="">400 dp (dein Gerät)</option><option value="s360">360 dp</option></select></label>
+ <p>Tippe auf das Mikrofon, um ein Diktat durchzuspielen. Löschen lässt sich halten.</p>
+</div>
+<script>
+(()=>{
+const $=s=>document.querySelector(s);
+const svg=p=>`<svg viewBox="0 0 24 24" aria-hidden="true">${p}</svg>`;
+const I={mic:'<path d="M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Z"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
+ pen:'<path d="m4 20 1-4L16 5l3 3L8 19l-4 1Z"/><path d="M14 7l3 3"/>',
+ swap:'<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h.01M10.3 10h.01M13.7 10h.01M17 10h.01M8 14h8"/>',
+ space:'<path d="M5 10v5h14v-5"/>',del:'<path d="M9 5h11v14H9l-6-7Z"/><path d="m12 9.5 5 5m0-5-5 5"/>',
+ Enter:'<path d="M20 6v5a3 3 0 0 1-3 3H5m4-4-4 4 4 4"/>',Suchen:'<circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/>',Senden:'<path d="M4 12h15m-6-6 6 6-6 6"/>',
+ x:'<path d="m6 6 12 12M18 6 6 18"/>',down:'<path d="m7 10 5 5 5-5"/>',ok:'<path d="m5 12 5 5 9-10"/>'};
+const BADGE={openai:'OpenAI · Cloud',cloud:'Anthropic · Cloud',vosk:'Vosk · offline'};
+const RAW='Wir treffen uns am Mittwoch um vierzehn Uhr im Büro äh nein im Besprechungsraum zwei und gehen dort gemeinsam den Zeitplan durch danach schicke ich allen die Unterlagen';
+const FIX='Wir treffen uns am Mittwoch um 14 Uhr im Besprechungsraum 2 und gehen dort gemeinsam den Zeitplan durch. Danach schicke ich allen die Unterlagen.';
+const STYLES=['Standard','Caveman','Stichpunkte für Protokolle'];
+const S={ver:'komp',st:'idle',corr:'Standard',prov:'openai',enter:'Enter',field:'',said:'',sec:0,msg:'',reason:'',undo:null,note:''};
+let timers=[];
+const later=(f,ms)=>timers.push(setTimeout(f,ms)),every=(f,ms)=>timers.push(setInterval(f,ms));
+const halt=()=>{timers.forEach(t=>{clearTimeout(t);clearInterval(t)});timers=[]};
+const esc=t=>t.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+const time=()=>Math.floor(S.sec/60)+':'+String(S.sec%60).padStart(2,'0');
+const busy=()=>['load','rec','finish','corr'].includes(S.st);
+const locked=()=>S.st==='block'||S.st==='perm';
+const lockText=()=>S.st==='block'?'Kein Diktat in diesem Feld':'Mikrofon in Sona freigeben';
+const bars=n=>`<div class="bars" aria-hidden="true">${'<i></i>'.repeat(n)}</div>`;
+const key=(act,icon,label,cls='',dis=false)=>`<button class="k ${cls}" data-act="${act}" aria-label="${label}" title="${label}" ${dis?'disabled':''}>${svg(I[icon])}</button>`;
+const original=()=>`<button class="chip" data-act="original" aria-label="${S.undo!=null?'Original wiederherstellen':'Original einfügen'}"><span>Original</span></button>`;
+const chip=()=>`<button class="chip ${S.corr?'on':''}" data-act="pick" aria-label="Korrektur wählen, aktuell ${S.corr||'aus'}"><span>${S.corr||'Korrektur aus'}</span>${svg(I.down)}</button>`;
+
+function line(){
+ if(S.st==='pick')return `<div class="pick" role="group" aria-label="Korrektur wählen">${['',...STYLES].map(n=>`<button class="chip ${n===S.corr?'on':''}" data-style="${n}" aria-pressed="${n===S.corr}">${n===S.corr?svg(I.ok):''}<span>${n||'Aus'}</span></button>`).join('')}</div>`;
+ if(busy()){
+  const t=S.said||(S.st==='load'?(S.prov==='vosk'?'Sprachmodell laden …':'Mikrofon starten …'):'Jetzt sprechen …');
+  if(S.ver==='min'&&!S.said)return '';
+  return `<div class="pre ${S.said?'':'wait'}"><div>${esc(t)}</div></div>${S.st==='corr'?original():''}`;
+ }
+ const text=locked()?lockText():S.msg;
+ if(S.ver==='min'&&!text)return '';
+ const m=text?`<b>${text}</b>${S.reason||''}`:BADGE[S.prov];
+ return `${S.ver==='min'?'':chip()}<div class="msg" role="status">${m}</div>${S.undo!=null?original():''}`;
+}
+function go(){
+ if(S.st==='rec')return `<button class="go live" data-act="mic" aria-label="Aufnahme stoppen"><span class="dot"></span>${bars(S.ver==='min'?17:21)}<span class="time">${time()}</span><span class="stop"></span></button>`;
+ if(busy())return `<button class="go busy" disabled><span>${S.st==='load'?'Lädt …':S.st==='finish'?'Abschluss …':'Korrigiere mit Haiku 4.5 …'}</span></button>`;
+ return `<button class="go" data-act="mic" aria-label="Diktat starten" ${locked()?'disabled':''}>${svg(I.mic)}</button>`;
+}
+function neu(){
+ const l=line(),min=S.ver==='min',b=busy();
+ const left=b?key('cancel','x','Abbruch'):min?key('pick','pen','Korrektur wählen, aktuell '+(S.corr||'aus'),S.corr?'on':''):key('space','space','Leerzeichen');
+ return `<div class="neu ${min?'min':''}">${l?`<div class="line">${l}</div>`:''}<div class="bar">${key('swap','swap','Zur vorherigen Tastatur')}${left}${go()}${b?'':(min?key('space','space','Leerzeichen'):'')+key('del','del','Löschen')+key('enter',S.enter,S.enter)}</div></div>`;
+}
+function alt(){
+ const b=busy(),d=b?'disabled':'';
+ const status=S.st==='pick'?'Korrektur wählen':S.st==='rec'?`Aufnahme ${time()} · ${S.said?'hört zu':'bereit'}`:S.st==='finish'?'Aufnahme beendet':S.st==='corr'?'Korrigiere mit Haiku 4.5 …':S.reason||BADGE[S.prov];
+ const text=locked()?lockText():b?S.said||'Jetzt sprechen …':S.msg||'Bereit zum Diktieren';
+ const main=S.st==='rec'?'■   Stopp':S.st==='load'?'Lädt …':S.st==='finish'?'Abschluss …':S.st==='corr'?'Original':'●   Start';
+ return `<div class="alt"><div class="top"><div>${status}${S.st==='rec'?bars(24):''}</div>${chip().replace('data-act',d+' data-act')}</div>`+
+ (S.st==='pick'?`<div class="list">${['',...STYLES].map(n=>`<button class="${n===S.corr?'main':''}" data-style="${n}">${n===S.corr?'✓   ':''}${n||'Aus'}</button>`).join('')}</div>`:
+ `<div class="text"><div><span>${esc(text)}</span></div></div><div class="r a"><button data-act="swap">Wechsel</button><button class="main" data-act="${S.st==='corr'?'original':'mic'}" ${locked()||S.st==='load'||S.st==='finish'?'disabled':''}>${main}</button><button data-act="${S.undo!=null?'original':'cancel'}" ${b||S.undo!=null?'':'disabled'}>${S.undo!=null?'Original':'Abbruch'}</button></div>
+ <div class="r"><button data-act="del" ${d}>Löschen</button><button data-act="space" ${d}>Leerzeichen</button><button data-act="enter" ${d}>${S.enter}</button></div>`)+'</div>';
+}
+const WHY={alt:'So sieht die Tastatur jetzt aus: alle Tasten in jedem Zustand.',
+ komp:'Eine Zeile für Korrektur und Status, eine für die Tasten. Die Vorschau nutzt beim Diktat die obere Zeile.',
+ min:'Nur eine Zeile. Der Stift ist grün, wenn die Korrektur an ist. Name und Anbieter sieht man im Ruhezustand nicht.'};
+function draw(){
+ const f=document.activeElement?.closest?.('#kb')&&document.activeElement.dataset.act;
+ $('#kb').innerHTML=S.ver==='alt'?alt():neu();
+ if(f)$(`#kb [data-act="${f}"]`)?.focus({preventScroll:true});
+ $('#field').innerHTML=(S.field?esc(S.field)+'<span id="caret"></span>':'<span id="caret"></span><span class="ph">Nachricht schreiben …</span>');
+ $('#field').scrollTop=1e6;
+ $('#ver').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.ver===S.ver));
+ $('#why').textContent=WHY[S.ver];
+ $('#size').innerHTML=`<b>Höhe: ${Math.round($('#kb').offsetHeight)} dp</b>${S.note?' · '+S.note:''}`;
+}
+function level(){document.querySelectorAll('.bars i').forEach((b,i,a)=>{const c=1-Math.abs(i-(a.length-1)/2)/a.length;b.style.height=4+Math.random()*c*22+'px'})}
+function set(st,o={}){Object.assign(S,{st,msg:'',reason:'',undo:null,note:''},o);draw()}
+function idle(msg='',o={}){halt();S.said='';set('idle',{msg,...o})}
+function record(){set('rec',{});level();every(()=>{S.sec++;const t=$('.time');if(t)t.textContent=time();},1000);every(level,90)}
+function start(){halt();S.said='';S.sec=0;set('load');later(()=>{record();const w=RAW.split(' ');let i=0;every(()=>{if(i<w.length){S.said+=(i?' ':'')+w[i++];draw();level()}},260)},500)}
+function insert(t){S.before=S.field;S.field+=(S.field&&!/\s$/.test(S.field)?' ':'')+t}
+function stop(){halt();if(!S.said)return idle('Keine Sprache erkannt');set('finish');later(()=>{if(!S.corr){insert(S.said);return idle('Eingefügt')}set('corr');later(()=>{const raw=S.said;insert(FIX);idle('Korrigiert eingefügt',{undo:raw})},2200)},600)}
+const A={mic:()=>S.st==='rec'?stop():start(),cancel:()=>idle('Abgebrochen'),
+ original(){if(S.undo!=null){const r=S.undo;S.field=S.before;insert(r);idle('Original wiederhergestellt')}else{insert(S.said);idle('Original eingefügt')}},
+ pick:()=>S.st==='pick'?idle():(halt(),set('pick')),
+ swap(){idle('');S.note='wechselt zur vorherigen Tastatur';draw()},
+ space(){S.field+=' ';touch()},del(){S.field=[...S.field].slice(0,-1).join('');touch()},
+ enter(){if(S.enter==='Enter'){S.field+='\n';touch()}else{touch();S.note='löst „'+S.enter+'“ aus';draw()}}};
+/* Eine Eingabe von Hand macht „Original“ ungültig und räumt die Meldung weg. */
+function touch(){if(locked())return draw();idle()}
+let hold,held=false;
+$('#kb').addEventListener('pointerdown',e=>{held=false;if(e.target.closest('[data-act=del]:not(:disabled)')){hold=setTimeout(()=>{held=true;hold=setInterval(A.del,60)},400)}});
+addEventListener('pointerup',()=>{clearTimeout(hold);clearInterval(hold)});addEventListener('pointercancel',()=>{clearTimeout(hold);clearInterval(hold)});
+$('#kb').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.disabled||held&&b.dataset.act==='del')return;
+ if(b.dataset.style!=null){S.corr=b.dataset.style;return idle(S.corr?'Korrektur an · '+S.corr:'Korrektur aus')}A[b.dataset.act]?.()});
+$('#ver').addEventListener('click',e=>{const v=e.target.dataset.ver;if(v){S.ver=v;draw()}});
+function scene(v){halt();S.said='';S.sec=0;
+ if(v==='rec'){S.said=RAW;S.sec=14;record()}else if(v==='wait')record();
+ else if(v==='finish'||v==='corr'){S.said=RAW;set(v)}
+ else if(v==='done'){S.field='';insert(FIX);set('idle',{msg:'Korrigiert eingefügt',undo:RAW})}
+ else if(v==='error'){S.field='';insert(RAW);set('idle',{msg:'Korrektur nicht verfügbar · Original eingefügt',reason:'Grund: rate_limit_exceeded'})}
+ else set(v)}
+$('#scene').onchange=e=>scene(e.target.value);
+$('#prov').onchange=e=>{S.prov=e.target.value;draw()};$('#ent').onchange=e=>{S.enter=e.target.value;draw()};
+$('#wid').onchange=e=>{$('#phone').className=e.target.value;draw()};
+window.kb={S,scene,draw};draw();
+})();
+</script>
+</body>
+</html>
