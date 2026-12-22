@@ -2,7 +2,7 @@
 
 Die Einträge beschreiben den Entwicklungsverlauf. Die Zuordnung früherer Beobachtungen zu veröffentlichten Builds ist offen.
 
-## Unveröffentlicht – Kürzere Wartezeiten beim Diktat
+## v0.3.1 – Kürzere Wartezeiten beim Diktat
 
 - Die Tastatur nimmt sofort auf, während die Verbindung zu Anthropic noch aufgebaut wird. Sona puffert bis zu 15 Sekunden und sendet sie danach. Scheitert die Verbindung, geht das Gesprochene verloren.
 - Beim Einblenden der Tastatur erneuert Sona ein fehlendes oder abgelaufenes Anthropic-Token vorab. Audio wird dabei nicht gesendet.
