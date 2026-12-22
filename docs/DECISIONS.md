@@ -80,3 +80,64 @@ Eine spätere Aufteilung bleibt möglich, falls Module eigene Veröffentlichungs
 ### Begründung und Folgen
 
 Der Codex-Client ist der Weg, den Codex CLI und andere Werkzeuge verwenden, und funktioniert mit dem ATS-Workspace. Am 21.12.2026 wurden Anmeldung, Modellliste, Korrektur und Abmeldung über die CLI mit echtem Konto geprüft. Der Weg ist für Drittanbieter-Apps nicht offiziell dokumentiert und hängt davon ab, dass OpenAI ihn weiter zulässt. `client_version` muss bei neuen Modellen von Hand nachgezogen werden. Die Android-App wird in einem eigenen Schritt umgestellt.
+
+## ADR-008 – Hotkey, Wayland und Zwischenablage auf dem Desktop
+
+**Beschlossen für v0.4.x.** Beantwortet die offenen Fragen 1 bis 3 aus dem [UI-Konzept](UI_CONCEPT.md#entschiedene-fragen). Die mit „im PoC prüfen“ markierten Punkte werden im Tauri-Gerüst von v0.4.0 bestätigt oder als Änderung dieses ADR nachgetragen.
+
+### Entscheidung 1 – Standard-Hotkey
+
+Der Standard ist eine reine Modifier-Kombination, die gehalten wird. Sie liegt auf allen Systemen auf den beiden Tasten links unten.
+
+| System | Standard | Umsetzung |
+|---|---|---|
+| Windows | `Strg + Win` | Eigener Low-Level-Tastaturhook |
+| macOS | `Ctrl + Option` (⌃⌥) | Eigener Event-Tap, Berechtigung „Bedienungshilfen“ |
+| Linux X11 | `Strg + Super` | Eigener Hook über X11 |
+| Linux Wayland | Vorschlag `Strg + Super + Leertaste`, Festlegung durch den Desktop | Portal `GlobalShortcuts`, siehe Entscheidung 2 |
+
+- **Halten und Tippen** wie im UI-Konzept: Ab 250 ms gilt der Druck als Halten, kürzer als Tippen (Freihand). Die Aufnahme beginnt sofort beim Drücken, damit die erste Silbe nicht verloren geht.
+- **Andere Taste während des Haltens.** Drückt der Nutzer zusätzlich eine weitere Taste, etwa `Strg + Win + D` für einen virtuellen Desktop, verwirft Sona das begonnene Diktat ohne Anzeige und ohne Einfügen. Die Kombination bleibt für das System nutzbar.
+- **Startmenü unter Windows.** Das Loslassen der Win-Taste darf das Startmenü nicht öffnen. Der Hook unterdrückt das (im PoC prüfen).
+- **Der Hook wertet nur aus, ob die Kombination gehalten wird und ob eine weitere Taste dazukommt.** Er speichert und überträgt keine Tastencodes.
+- **Eigene Kürzel** (ab v0.4.3) können eine reine Modifier-Kombination sein oder eine Kombination mit genau einer Haupttaste. Letztere nutzen das Tauri-Plugin `global-shortcut`, das Drücken und Loslassen meldet. Eine Haupttaste ohne Modifier ist nicht erlaubt. Unter macOS ist zusätzlich `Fn` (🌐) wählbar. Dafür muss in den Systemeinstellungen „🌐-Taste drücken: Keine Aktion“ gesetzt sein, was die Seite „Kürzel“ erklärt.
+
+**Begründung.** Hold-to-talk mit einer Haupttaste ist auf Dauer unbequem, und die naheliegenden Kombinationen sind belegt. `Strg + Leertaste` startet in Entwicklungsumgebungen wie VS Code die Autovervollständigung, schaltet unter Windows asiatische Eingabemethoden um und wechselt unter macOS die Eingabequelle. Das gilt unter macOS auch für `Ctrl + Option + Leertaste`. Reine Modifier-Kombinationen lösen dagegen von sich aus nichts aus. Das Tauri-Plugin kann sie nicht abbilden, weil es eine Haupttaste verlangt. Unter Linux unterstützt es nur X11. Ein eigener Hook ist deshalb nötig. Die Berechtigung „Bedienungshilfen“ unter macOS braucht Sona ohnehin zum Einfügen. `Fn` ist nicht Standard, weil viele externe Tastaturen die Taste nicht an das System melden und die Taste unter macOS meist schon belegt ist.
+
+### Entscheidung 2 – Wayland
+
+Wayland wird in v0.4.x unterstützt, mit klar benannten Einschränkungen. X11 hat vollen Funktionsumfang.
+
+| Baustein | Mit Unterstützung des Desktops | Rückfall |
+|---|---|---|
+| Hotkey | Portal `GlobalShortcuts`. Es meldet Drücken (`Activated`) und Loslassen (`Deactivated`), Halten funktioniert also. Verfügbar unter anderem in KDE Plasma und ab GNOME 48 | Befehl `sona-desktop --toggle`, den der Nutzer in den Tastatureinstellungen des Desktops auf ein Kürzel legt. Nur Freihand, kein Halten. Zusätzlich „Diktat starten“ im Tray-Menü |
+| Einfügen | Tastatureingabe über das Portal `RemoteDesktop`. Einmalige Zustimmung des Nutzers, die Sona als Wiederherstellungstoken speichert | Zwischenablage nach Entscheidung 3, sonst Anzeige im Hauptfenster mit „Kopieren“ |
+| Overlay | Layer-Shell, wo der Compositor sie anbietet (KDE, wlroots-basierte Compositors) | Unter GNOME das Overlay als X11-Fenster über XWayland (im PoC prüfen). Scheitert das, entfällt das Overlay unter GNOME. Status und Ergebnis zeigen dann Tray-Symbol und Systembenachrichtigung |
+
+- Die Wahl der Tastenkombination liegt unter Wayland beim Desktop. Sona übergibt nur einen Vorschlag (`preferred_trigger`). Die Seite „Kürzel“ zeigt die tatsächlich vergebene Kombination und verweist auf die Einstellungen des Desktops. Ob der Desktop reine Modifier-Kombinationen annimmt, wird nicht vorausgesetzt.
+- Die Ersteinrichtung erkennt die Sitzung (X11 oder Wayland) und die verfügbaren Portale. Sie zeigt nur die Schritte, die auf dem System nötig sind.
+- Es gibt kein Paket nur für X11 und keinen erzwungenen Start unter X11.
+
+**Begründung.** Unter Wayland dürfen Anwendungen weder Tastatureingaben anderer Programme mitlesen noch Fenster frei positionieren oder in fremde Fenster tippen. Die Portale sind der vorgesehene Weg, sind aber je nach Desktop unterschiedlich weit umgesetzt. Ein Rückfall, der überall funktioniert (Befehl plus Desktop-Kürzel, Zwischenablage), ist wichtiger als ein Sonderweg je Compositor.
+
+### Entscheidung 3 – Zwischenablage
+
+Die Zwischenablage ist Einfügemethode und Rückfall zugleich.
+
+| Einfügemethode | Standard auf | Verhalten |
+|---|---|---|
+| Zwischenablage und Einfügen | Windows, macOS, X11 | Text in die Zwischenablage, Einfügen auslösen (`Strg + V` oder `⌘ V`), danach den vorherigen Inhalt wiederherstellen |
+| Tastatureingabe | Wayland | Zeichenweise Eingabe. Wählbar auf allen Systemen für Programme, die Einfügen blockieren |
+| Nur Zwischenablage | – | Text in die Zwischenablage, kein automatisches Einfügen |
+
+**Rückfall.** Sona legt den Text in die Zwischenablage, statt einzufügen, wenn
+
+- das Vordergrundfenster seit dem Start des Diktats gewechselt hat (Schutz aus v0.4.2),
+- eine nötige Berechtigung fehlt oder abgelehnt wurde (Bedienungshilfen unter macOS, Portal unter Wayland) oder
+- das Auslösen des Einfügens scheitert.
+
+Das Overlay zeigt dann drei Sekunden lang „In Zwischenablage · Strg + V“ (unter macOS „⌘ V“) mit dem Grund in der Diagnose. Der vorherige Inhalt wird in diesem Fall nicht wiederhergestellt, sonst wäre der Rückfall nutzlos. Sona fügt nach einem Fensterwechsel nie automatisch ein. Kann Sona auch die Zwischenablage nicht setzen, bleibt der Text als letztes Diktat im Hauptfenster mit der Schaltfläche „Kopieren“.
+
+**Schutz des Diktats in der Zwischenablage.** Sona markiert den Text als vorübergehend, damit er nicht in Verläufen landet. Unter Windows setzt Sona dafür die Formate, die Zwischenablageverlauf und Cloud-Synchronisierung ausschließen. Unter macOS setzt Sona die Typen für vorübergehende und vertrauliche Inhalte nach der Konvention von nspasteboard.org, die verbreitete Zwischenablage-Manager beachten. Unter Linux gibt es keinen einheitlichen Mechanismus. Die Wiederherstellung umfasst alle Formate des vorherigen Inhalts, soweit das System sie herausgibt. Sonst stellt Sona nur den Text wieder her und meldet das in der Diagnose.
+
+**Begründung.** Einfügen über die Zwischenablage ist schnell, überträgt Umlaute und Sonderzeichen zuverlässig und kommt nicht mit Autovervollständigung im Zielprogramm in Konflikt. Zeichenweise Eingabe ist unter Wayland der einzige Weg ohne Fokus und bleibt als Alternative wählbar. Der Rückfall auf die Zwischenablage stellt sicher, dass ein Diktat nie verloren geht und nie im falschen Fenster landet. Die Markierung als vorübergehend folgt dem Grundsatz, dass Sona keinen Verlauf von Diktaten erzeugt.

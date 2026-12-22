@@ -78,14 +78,16 @@ Der [offizielle Abo-Zugang für Apps](https://developers.openai.com/siwc/token-s
 
 ### v0.4.0 – Desktop-Grundgerüst
 
+Oberfläche und Bedienung: [UI-Konzept](docs/UI_CONCEPT.md).
+
 - [ ] Plattformübergreifende Desktop-Anwendung
 - [ ] Integration der KI-gestützten Diktatkorrektur aus v0.2.0
 - [ ] Wiederverwendung des bestehenden Rust-Kerns
 - [ ] System-Tray
-- [ ] Globaler Tastatur-Hotkey
+- [ ] Globaler Tastatur-Hotkey nach [ADR-008](docs/DECISIONS.md#adr-008--hotkey-wayland-und-zwischenablage-auf-dem-desktop)
 - [ ] Mikrofonaufnahme
 - [ ] Start, Stopp und Abbruch
-- [ ] Vosk- und Anthropic-Provider
+- [ ] Vosk-, OpenAI- und Anthropic-Provider
 
 ### v0.4.1 – Diktier-Overlay
 
@@ -100,14 +102,15 @@ Der [offizielle Abo-Zugang für Apps](https://developers.openai.com/siwc/token-s
 - [ ] Einfügen in das aktive Eingabefeld
 - [ ] Unterstützung von Windows, macOS und Linux
 - [ ] Schutz vor versehentlichem Einfügen nach Fensterwechsel
-- [ ] Konfigurierbare Einfügemethode
+- [ ] Konfigurierbare Einfügemethode, Zwischenablage als Rückfall nach ADR-008
+- [ ] Wayland über die Portale `GlobalShortcuts` und `RemoteDesktop` mit Rückfällen nach ADR-008
 
 ### v0.4.3 – Einstellungen und Providerverwaltung
 
 - [ ] Grafische Providerauswahl
 - [ ] OAuth-Anmeldung und sichere Tokenverwaltung
 - [ ] Mikrofon- und Sprachauswahl
-- [ ] Vosk-Modellverwaltung
+- [ ] Vosk-Modellverwaltung: Sprachmodelle für weitere Sprachen zur Laufzeit herunterladen, für Android und Desktop. Umsetzung in Rust in `sona-vosk`. Bisher ist nur das deutsche Modell in der APK enthalten.
 - [ ] Konfigurierbare Hotkeys
 - [ ] Autostart
 
