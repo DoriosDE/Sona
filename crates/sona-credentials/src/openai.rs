@@ -37,12 +37,12 @@ impl Record {
 /// The credential store of one profile directory, shared with the refresh-token saver.
 /// The profile stays locked as long as a client can still save a rotated token.
 #[derive(Clone)]
-pub struct Vault {
+pub struct Store {
     storage: Arc<dyn SecureStorage>,
     _lock: Arc<File>,
 }
 
-impl Vault {
+impl Store {
     /// A record of an older Sona (dynamic registration) counts as signed out.
     fn load(&self) -> Result<Option<Record>> {
         let Some(bytes) = self.storage.read()? else {
@@ -65,7 +65,7 @@ impl Vault {
     }
 }
 
-impl RefreshStore for Vault {
+impl RefreshStore for Store {
     /// A rotated refresh token for the stored login.
     fn save(&self, refresh: &str) -> Result<()> {
         let mut record = self.load()?.ok_or(Error::Storage)?;
@@ -84,36 +84,36 @@ impl RefreshStore for Vault {
 }
 
 pub struct Profile {
-    vault: Vault,
+    store: Store,
 }
 
 impl Profile {
     pub fn open(dir: &Path, create: bool) -> Result<Self> {
         let (storage, lock) = open_profile(dir, SERVICE, create)?;
-        let vault = Vault {
+        let store = Store {
             storage: Arc::from(storage),
             _lock: Arc::new(lock),
         };
-        Ok(Self { vault })
+        Ok(Self { store })
     }
 
     pub fn load(&self) -> Result<Option<Record>> {
-        self.vault.load()
+        self.store.load()
     }
 
     /// Saves a new login and later refresh tokens.
-    pub fn store(&self) -> Vault {
-        self.vault.clone()
+    pub fn store(&self) -> Store {
+        self.store.clone()
     }
 
     pub fn delete(&self) -> Result<()> {
-        self.vault.storage.delete()
+        self.store.storage.delete()
     }
 
     pub fn client(&self) -> Result<OpenAiClient> {
-        let record = self.vault.load()?.ok_or(Error::Unauthorized)?;
+        let record = self.store.load()?.ok_or(Error::Unauthorized)?;
         let refresh = record.refresh_token.clone().ok_or(Error::Unauthorized)?;
-        let source = OpenAiSource::new(&record.account(), refresh, self.vault.clone())?;
+        let source = OpenAiSource::new(&record.account(), refresh, self.store.clone())?;
         Ok(OpenAiClient::with_source(Arc::new(source)))
     }
 }
@@ -124,59 +124,59 @@ mod tests {
     use crate::{create_profile_dir, lock_dir, memory::Memory};
     use std::path::PathBuf;
 
-    fn fixture(name: &str) -> (Vault, PathBuf) {
+    fn fixture(name: &str) -> (Store, PathBuf) {
         let dir = std::env::temp_dir().join(format!("sona-openai-{name}-{}", std::process::id()));
         create_profile_dir(&dir).unwrap();
         let lock = lock_dir(&dir).unwrap();
-        let vault = Vault {
+        let store = Store {
             storage: Arc::new(Memory::default()),
             _lock: Arc::new(lock),
         };
-        (vault, dir)
+        (store, dir)
     }
-    fn cleanup(vault: Vault, dir: PathBuf) {
-        drop(vault);
+    fn cleanup(store: Store, dir: PathBuf) {
+        drop(store);
         std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
     fn login_and_rotation_keep_the_account_id() {
-        let (vault, dir) = fixture("rotation");
-        assert!(vault.save("r0").is_err(), "no login yet");
+        let (store, dir) = fixture("rotation");
+        assert!(store.save("r0").is_err(), "no login yet");
         let account = OpenAiAccount {
             account_id: Some("acc-1".into()),
         };
-        vault.save_login(&account, "r1").unwrap();
-        vault.save("r2").unwrap();
-        let r = vault.load().unwrap().unwrap();
+        store.save_login(&account, "r1").unwrap();
+        store.save("r2").unwrap();
+        let r = store.load().unwrap().unwrap();
         assert_eq!(r.refresh_token.as_deref(), Some("r2"));
         assert_eq!(r.account(), account);
 
         let moved = OpenAiAccount {
             account_id: Some("acc-2".into()),
         };
-        vault.save_login(&moved, "r3").unwrap();
-        assert_eq!(vault.load().unwrap().unwrap().account(), moved);
-        cleanup(vault, dir);
+        store.save_login(&moved, "r3").unwrap();
+        assert_eq!(store.load().unwrap().unwrap().account(), moved);
+        cleanup(store, dir);
     }
 
     #[test]
     fn records_of_the_registered_login_count_as_signed_out() {
-        let (vault, dir) = fixture("registered");
-        vault
+        let (store, dir) = fixture("registered");
+        store
             .storage
             .write(br#"{"host_id":"h","client_id":"oaiapp_1","subject":"u","refresh_token":"r"}"#)
             .unwrap();
-        assert!(vault.load().unwrap().is_none());
-        assert!(vault.save("r2").is_err());
-        cleanup(vault, dir);
+        assert!(store.load().unwrap().is_none());
+        assert!(store.save("r2").is_err());
+        cleanup(store, dir);
     }
 
     #[test]
     fn a_client_keeps_the_profile_locked() {
-        let (vault, dir) = fixture("lock");
-        vault.save_login(&OpenAiAccount::default(), "r1").unwrap();
-        let profile = Profile { vault };
+        let (store, dir) = fixture("lock");
+        store.save_login(&OpenAiAccount::default(), "r1").unwrap();
+        let profile = Profile { store };
         let client = profile.client().unwrap();
         drop(profile);
         assert!(matches!(lock_dir(&dir), Err(Error::ProfileBusy)));

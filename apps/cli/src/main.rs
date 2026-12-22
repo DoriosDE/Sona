@@ -72,7 +72,7 @@ async fn run() -> Result<()> {
             _ => return Err(Error::Protocol),
         };
         let vosk = sona_vosk::ModelSpec::new(model, &language)
-            .and_then(sona_vosk::Vosk::load)
+            .and_then(sona_vosk::VoskStt::load)
             .map_err(|err| {
                 eprintln!("Vosk: {err}");
                 Error::LocalModel

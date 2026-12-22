@@ -116,7 +116,7 @@ Die CLI wählt den Provider über `sona-cli anthropic de` aus. Ohne weitere Opti
 
 ### Erneuerung in der Host-App
 
-Eine Instanz pro Konto in einer dauerhaften Tokio-Runtime verwenden. Die App übergibt eine autorisierte Quelle als `Arc<dyn TokenSource>` oder asynchronen Callback an `AnthropicStt::with_source`. Für OAuth übernimmt `OAuthSource` den Austausch und die Rotation. Die Host-App stellt die Erstanmeldung und den Speicher bereit. Für den privaten Sprachdienst ist kein offiziell unterstützter externer OAuth-Flow belegt.
+Eine Instanz pro Konto in einer dauerhaften Tokio-Runtime verwenden. Die App übergibt eine autorisierte Quelle als `Arc<dyn TokenSource>` oder asynchronen Callback an `AnthropicStt::with_source`. Für OAuth übernimmt `AnthropicSource` den Austausch und die Rotation. Die Host-App stellt die Erstanmeldung und den Speicher bereit. Für den privaten Sprachdienst ist kein offiziell unterstützter externer OAuth-Flow belegt.
 
 - `prepare().await` wärmt den Zugang vor der Aufnahme auf und prüft nach Standby erneut die Systemzeit. Der erste Verbindungsaufbau startet die Verwaltung auch ohne Aufwärmen.
 - Die aktive Runtime erneuert den Zugang alle sieben Stunden oder zehn Minuten vor dem bekannten Ablauf, je nachdem, was früher eintritt. Bei höchstens zehn Minuten Gesamtlaufzeit erfolgt die Prüfung nach der Hälfte der Restlaufzeit. Ohne Ablaufdatum gilt der Sieben-Stunden-Takt. Ein vom Betriebssystem suspendierter Prozess kann keinen Timer ausführen.
@@ -176,7 +176,7 @@ cargo run --locked -p sona-cli -- logout --oauth-dir "$HOME/.sona"
 
 Wie beim [Refresh in AI Subscription Assist](https://github.com/FezVrasta/ai-subscription-assist/blob/main/custom_components/ai_subscription_assist/__init__.py) sendet Sona den Grant-Typ `refresh_token`, die Client-ID und den Refresh-Token als JSON an `https://console.anthropic.com/v1/oauth/token`. Weiterleitungen bleiben deaktiviert. Sona verlangt eine positive Laufzeit in Sekunden (`expires_in`). Der Access-Token bleibt im Arbeitsspeicher. Enthält die Antwort einen Ersatz für den Refresh-Token, speichert die CLI den Ersatz. Andernfalls behält sie den vorigen Refresh-Token und aktualisiert die Ablaufzeit.
 
-Für eine App `OAuthSource::new(client_id, refresh_token, store)` erstellen und mit `AnthropicStt::with_source(Arc::new(source))` verwenden. Der eigene `RefreshStore::save` muss den neuen Wert synchron und dauerhaft sichern, etwa über einen plattformgeschützten Speicher. Scheitert das Speichern, versucht die laufende Instanz vor dem nächsten Austausch zuerst die Speicherung erneut. Endet der Prozess vor erfolgreicher Speicherung oder geht die Antwort bei der Rotation verloren, kann eine neue Anmeldung nötig sein.
+Für eine App `AnthropicSource::new(client_id, refresh_token, store)` erstellen und mit `AnthropicStt::with_source(Arc::new(source))` verwenden. Der eigene `RefreshStore::save` muss den neuen Wert synchron und dauerhaft sichern, etwa über einen plattformgeschützten Speicher. Scheitert das Speichern, versucht die laufende Instanz vor dem nächsten Austausch zuerst die Speicherung erneut. Endet der Prozess vor erfolgreicher Speicherung oder geht die Antwort bei der Rotation verloren, kann eine neue Anmeldung nötig sein.
 
 ### Android-Tokenverwaltung
 

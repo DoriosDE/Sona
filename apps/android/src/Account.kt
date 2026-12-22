@@ -92,10 +92,10 @@ internal object Account {
 
     // Called only on worker. No Account monitor held across the network call.
     fun complete(c:Context,code:ByteArray){
-        val id=Bridge.loginClient()
+        val id=Bridge.anthropicLoginClient()
         check(id.isNotEmpty()){"expired"}
         val target=synchronized(this){Rotation(c.applicationContext,id,epoch+1,true)}
-        Bridge.loginFinish(code,target)
+        Bridge.anthropicLoginFinish(code,target)
         synchronized(this){configured=true}
         c.noteAccess(Reviser.ANTHROPIC,null)
     }
@@ -126,7 +126,7 @@ internal object Account {
                 check(size in 1..1024 && size<buf.remaining())
                 val id=String(data,12,size,Charsets.US_ASCII)
                 val token=data.copyOfRange(12+size,data.size)
-                try {Bridge.configure(id,token,Rotation(c.applicationContext,id,epoch))}
+                try {Bridge.anthropicConfigure(id,token,Rotation(c.applicationContext,id,epoch))}
                 finally {token.fill(0)}
                 configured=true
             } finally {data.fill(0)}
@@ -138,7 +138,7 @@ internal object Account {
         epoch++
         c.noteAccess(Reviser.ANTHROPIC,null)
         configured=false
-        Bridge.forget()
+        Bridge.anthropicForget()
         val ks=keys()
         if(ks.containsAlias(alias))ks.deleteEntry(alias)
         val f=file(c)

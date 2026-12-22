@@ -18,6 +18,6 @@ pub use client::AnthropicClient;
 pub use correction::{AnthropicCorrector, CorrectionReport};
 #[cfg(feature = "stt")]
 pub use diagnostics::AnthropicDiagnostics;
-pub use oauth::{AnthropicOAuth, OAuthSource, RefreshStore};
+pub use oauth::{AnthropicOAuth, AnthropicSource, RefreshStore};
 #[cfg(feature = "stt")]
 pub use stt::AnthropicStt;

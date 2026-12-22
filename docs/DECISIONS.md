@@ -43,6 +43,7 @@ Konkrete Rust-Typen folgen dem Schema **Anbieter + Funktion**. Für OpenAI verwe
 | Gemeinsamer Client | `AnthropicClient` | `OpenAiClient` |
 | Authentifizierung | `AnthropicAuth` | `OpenAiAuth` |
 | OAuth | `AnthropicOAuth` | `OpenAiOAuth` |
+| Token-Quelle | `AnthropicSource` | `OpenAiSource` |
 | Spracherkennung | `AnthropicStt` | `OpenAiStt` |
 | Diktatkorrektur | `AnthropicCorrector` | `OpenAiCorrector` |
 | Anbieterfähigkeiten | `AnthropicCapabilities` | `OpenAiCapabilities` |

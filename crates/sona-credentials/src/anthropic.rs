@@ -1,7 +1,7 @@
 //! The Claude login. One profile lock across login, exchange, migration and logout.
 use crate::{check, open_profile, SecureStorage};
 use serde::{Deserialize, Serialize};
-use sona_anthropic::{AnthropicClient, OAuthSource, RefreshStore};
+use sona_anthropic::{AnthropicClient, AnthropicSource, RefreshStore};
 use sona_core::{Error, Result};
 use std::{
     fs::{self, File},
@@ -40,7 +40,7 @@ impl Record {
 
 pub struct Profile {
     dir: PathBuf,
-    vault: Box<dyn SecureStorage>,
+    storage: Box<dyn SecureStorage>,
     _lock: File,
 }
 pub struct Store {
@@ -50,10 +50,10 @@ pub struct Store {
 
 impl Profile {
     pub fn open(dir: PathBuf, create: bool) -> Result<Self> {
-        let (vault, lock) = open_profile(&dir, "sona.anthropic.oauth.v1", create)?;
+        let (storage, lock) = open_profile(&dir, "sona.anthropic.oauth.v1", create)?;
         Ok(Self {
             dir,
-            vault,
+            storage,
             _lock: lock,
         })
     }
@@ -86,15 +86,15 @@ impl Profile {
         }
     }
     fn load(&self) -> Result<Option<Record>> {
-        self.vault
+        self.storage
             .read()?
             .map(|bytes| Record::decode(&Zeroizing::new(bytes)))
             .transpose()
     }
     fn commit(&self, record: &Record) -> Result<()> {
         let bytes = Zeroizing::new(serde_json::to_vec(record).map_err(|_| Error::Storage)?);
-        self.vault.write(&bytes)?;
-        let stored = Zeroizing::new(self.vault.read()?.ok_or(Error::Storage)?);
+        self.storage.write(&bytes)?;
+        let stored = Zeroizing::new(self.storage.read()?.ok_or(Error::Storage)?);
         if *stored != *bytes {
             return Err(Error::Storage);
         }
@@ -129,8 +129,8 @@ impl Profile {
         if let Some(path) = &legacy {
             self.read_legacy(path)?;
         }
-        self.vault.delete()?;
-        if let Some(data) = self.vault.read()? {
+        self.storage.delete()?;
+        if let Some(data) = self.storage.read()? {
             drop(Zeroizing::new(data));
             return Err(Error::Storage);
         }
@@ -182,11 +182,13 @@ pub fn client(dir: PathBuf) -> Result<AnthropicClient> {
     profile.reject_legacy()?;
     let mut record = profile.load()?.ok_or(Error::Unauthorized)?;
     let store = profile.into_store(record.client_id.clone());
-    Ok(AnthropicClient::with_source(Arc::new(OAuthSource::new(
-        record.client_id.clone(),
-        std::mem::take(&mut record.refresh_token),
-        store,
-    )?)))
+    Ok(AnthropicClient::with_source(Arc::new(
+        AnthropicSource::new(
+            record.client_id.clone(),
+            std::mem::take(&mut record.refresh_token),
+            store,
+        )?,
+    )))
 }
 
 #[cfg(test)]
@@ -195,13 +197,13 @@ mod tests {
     use crate::{create_profile_dir, lock_dir, memory::Memory, private_options};
     use std::{io::Write, time::Duration};
 
-    fn fixture(name: &str, vault: impl SecureStorage) -> Profile {
+    fn fixture(name: &str, storage: impl SecureStorage) -> Profile {
         let dir = std::env::temp_dir().join(format!("sona-{name}-{}", std::process::id()));
         create_profile_dir(&dir).unwrap();
         let lock = lock_dir(&dir).unwrap();
         Profile {
             dir,
-            vault: Box::new(vault),
+            storage: Box::new(storage),
             _lock: lock,
         }
     }

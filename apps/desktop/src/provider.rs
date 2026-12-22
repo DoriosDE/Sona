@@ -6,7 +6,7 @@ use sona_core::Provider;
 use sona_credentials::{anthropic, openai};
 use sona_mock::Mock;
 use sona_openai::OpenAiStt;
-use sona_vosk::{LoadError, ModelSpec, Vosk};
+use sona_vosk::{LoadError, ModelSpec, VoskStt};
 use std::{path::Path, sync::Arc};
 
 pub const LANGUAGE: &str = "de";
@@ -42,7 +42,7 @@ fn vosk() -> Result<Arc<dyn Provider>, Code> {
         "model"
     })?;
     let vosk = ModelSpec::new(model, LANGUAGE)
-        .and_then(Vosk::load)
+        .and_then(VoskStt::load)
         .map_err(|e| {
             eprintln!("{e}");
             match e {

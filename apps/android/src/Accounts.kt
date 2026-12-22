@@ -54,19 +54,19 @@ internal class Accounts(private val host:Activity,private val changed:()->Unit) 
             .setMessage("Dieser experimentelle Login nutzt die öffentliche Client-ID von Claude Code. Auch wenn im Browser Claude Code steht, erhält Sona die Tokens und ersetzt bei Erfolg den bisherigen Zugang. Anthropic schließt diesen Login für Drittanbieter-Apps aus. Nur mit ausdrücklicher Genehmigung verwenden.")
             .setNegativeButton("Zurück",null).setPositiveButton("Browser öffnen"){_,_->
                 claudeTask {
-                    val uri=Uri.parse(Bridge.loginStart())
+                    val uri=Uri.parse(Bridge.anthropicLoginStart())
                     check(uri.scheme=="https" && uri.authority=="claude.ai")
                     host.runOnUiThread {
                         if(!host.isDestroyed && !host.isFinishing){
                             try {host.startActivity(Intent(Intent.ACTION_VIEW,uri).addCategory(Intent.CATEGORY_BROWSABLE))}
-                            catch(_:RuntimeException){claudeTask {Bridge.loginCancel();"Browser konnte nicht geöffnet werden."}}
+                            catch(_:RuntimeException){claudeTask {Bridge.anthropicLoginCancel();"Browser konnte nicht geöffnet werden."}}
                         }
                     }
                     "Bei Claude anmelden, den vollständigen Code kopieren und hier eingeben."
                 }
             }.show()
     }
-    fun cancelClaude()=claudeTask {Bridge.loginCancel();"Anmeldung abgebrochen."}
+    fun cancelClaude()=claudeTask {Bridge.anthropicLoginCancel();"Anmeldung abgebrochen."}
 
     /** Both accounts follow the same rule: whatever used the account is switched off, nothing else. */
     fun signOut(reviser:Reviser){
@@ -91,7 +91,7 @@ internal class Accounts(private val host:Activity,private val changed:()->Unit) 
     fun checkVoice()=claudeTask({voiceNote=it}) {
         Account.restore(host)
         check(host.mode==Mode.CLOUD){"cancelled"}
-        val language=Bridge.cloudStart(false,host.systemLanguageTag())
+        val language=Bridge.anthropicStart(false,host.systemLanguageTag())
         try {
             while(Bridge.ready().isEmpty()){
                 check(host.mode==Mode.CLOUD && !host.isDestroyed){"cancelled"}
@@ -250,7 +250,7 @@ internal class Accounts(private val host:Activity,private val changed:()->Unit) 
                     else ->"Zugang oder Schlüsselspeicher prüfen."
                 }
             }catch(_:LinkageError){"Native Bibliothek fehlt"}
-            val pending=try{Bridge.loginClient().isNotEmpty()}catch(_:Exception){false}catch(_:LinkageError){false}
+            val pending=try{Bridge.anthropicLoginClient().isNotEmpty()}catch(_:Exception){false}catch(_:LinkageError){false}
             val signedIn=Account.signedIn(host)
             host.runOnUiThread {
                 if(host.isDestroyed)return@runOnUiThread

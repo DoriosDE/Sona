@@ -497,7 +497,7 @@ class Keyboard : InputMethodService() {
         if(blocked() || !allowed)return
         if(mode==Mode.CLOUD)prepare {
             Account.restore(this)
-            Bridge.cloudWarmUp()
+            Bridge.anthropicWarmUp()
         }
         if(mode==Mode.OPENAI || Corrections.uses(this,Reviser.OPENAI))prepare {OpenAi.restore(this)}
     }
@@ -644,7 +644,7 @@ class Keyboard : InputMethodService() {
             Mode.CLOUD -> {
                 Account.restore(this)
                 if(t.cancelled || mode!=t.mode)return
-                language=Bridge.cloudStart(diagnostics,systemLanguageTag())
+                language=Bridge.anthropicStart(diagnostics,systemLanguageTag())
             }
             Mode.OPENAI -> {
                 OpenAi.restore(this)
@@ -741,7 +741,7 @@ class Keyboard : InputMethodService() {
             try {if(!finished)Bridge.end(false)}
             finally {
                 if(diagnostics){
-                    val report=Bridge.takeReport()
+                    val report=Bridge.anthropicReport()
                     main.post {
                         if(!t.cancelled && prefs.getBoolean("diagnostics",false)){
                             val display=t.firstDisplay?.let{"$it ms"}?:"keine"

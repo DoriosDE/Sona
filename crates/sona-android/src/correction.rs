@@ -122,7 +122,7 @@ pub extern "system" fn Java_de_sona_ime_Bridge_correctStart(
         // Only the selected provider receives the text. No fallback to the other one.
         let (corrector, report): (Arc<dyn Corrector>, Report) = match provider.as_str() {
             "anthropic" => {
-                let account = engine.account.clone().ok_or(Error::Unauthorized)?;
+                let account = engine.anthropic.clone().ok_or(Error::Unauthorized)?;
                 let c = Arc::new(AnthropicCorrector::new(account, prompt)?);
                 let report = Report::Anthropic(c.diagnostics());
                 (c, report)
@@ -287,7 +287,7 @@ mod tests {
         let mut e = Engine::new().unwrap();
         let slow = Arc::new(ScriptedCorrector::new().delay(Duration::from_secs(5)));
         e.correct_with(slow, RAW.into(), "de").unwrap();
-        e.sign_out();
+        e.anthropic_sign_out();
         assert_eq!(e.poll_correction(), Err(Error::Closed));
     }
 }
