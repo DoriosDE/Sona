@@ -2,7 +2,7 @@
 
 Die Einträge beschreiben den Entwicklungsverlauf. Die Zuordnung früherer Beobachtungen zu veröffentlichten Builds ist offen.
 
-## Unveröffentlicht
+## v0.3.3 – Neue Android-Oberfläche und einheitliche Namen
 
 - Android: Die App hat jetzt eine Startseite mit Menü. Spracherkennung, Korrektur, Konten und Diagnose haben eigene Seiten. Die Einrichtung erscheint nur, solange etwas fehlt.
 - Android: Einheitliche Namen. Anbieter und Konten heißen „OpenAI · ChatGPT-Subscription“ und „Anthropic · Claude-Subscription“, die Korrektur nennt immer das genaue Modell, auch auf der Tastatur.
@@ -26,6 +26,7 @@ Die Einträge beschreiben den Entwicklungsverlauf. Die Zuordnung früherer Beoba
 - Tastatur: Die Korrekturtaste hat eine größere Tippfläche.
 - Tastatur: Der Inhalt hält Abstand zum Rand.
 - Android: Das Probefeld in der Sona-App bleibt über der Tastatur sichtbar.
+- Android-VersionCode 46.
 
 ## v0.3.2 – Spracherkennung mit OpenAI in Android
 
