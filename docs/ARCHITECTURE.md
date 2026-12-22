@@ -45,4 +45,4 @@ Die Aufnahme läuft von `apps/android/src/Keyboard.kt` über `Bridge.kt` und `cr
 
 ## Geplante Erweiterungen
 
-Seit v0.2.0 läuft die optionale [Diktatkorrektur](DICTATION_CORRECTION.md) nach Abschluss der Transkription. Ab v0.4.0 soll eine Desktop-Oberfläche mit Rust und Tauri 2 den Kern wiederverwenden. Mikrofonzugriff, Bedienung und Texteingabe bleiben plattformspezifisch. Der Desktop-Pfad `apps/desktop/` ist ein Vorschlag. Die Oberfläche ist im [UI-Konzept](UI_CONCEPT.md) beschrieben.
+Seit v0.2.0 läuft die optionale [Diktatkorrektur](DICTATION_CORRECTION.md) nach Abschluss der Transkription. Ab v0.4.0 soll eine Desktop-Oberfläche mit Rust und Tauri 2 den Kern wiederverwenden. Mikrofonzugriff, Bedienung und Texteingabe bleiben plattformspezifisch. Das Desktop-Gerüst liegt unter `apps/desktop/` und hat einen eigenen Cargo-Workspace. Die Oberfläche ist im [UI-Konzept](UI_CONCEPT.md) beschrieben.
