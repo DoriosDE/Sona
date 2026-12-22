@@ -363,7 +363,7 @@ async fn service_access_tracks_upgrade_results_without_invalidating_login() {
         let result: Result<()> = p.handshake("de", |_| async { Err(error.clone()) }).await;
         assert_eq!(result, Err(error));
         assert_eq!(access(), expected);
-        assert_eq!(*p.auth_status().borrow(), crate::AuthStatus::Ready);
+        assert_eq!(*p.auth_status().borrow(), sona_core::AuthStatus::Ready);
     }
     p.handshake("de", |_| async { Ok(()) }).await.unwrap();
     assert_eq!(access(), ServiceAccess::Available);

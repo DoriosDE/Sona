@@ -4,7 +4,6 @@
 // Token handling serves the services. A build without them keeps only sign-in.
 #![cfg_attr(not(any(feature = "correction", feature = "stt")), allow(dead_code))]
 mod auth;
-mod capabilities;
 mod client;
 #[cfg(feature = "correction")]
 mod correction;
@@ -18,8 +17,7 @@ mod stt;
 #[cfg(test)]
 mod testserver;
 
-pub use auth::{AccessToken, AuthStatus, TokenSource};
-pub use capabilities::OpenAiCapabilities;
+pub use auth::{AccessToken, TokenSource};
 pub use client::OpenAiClient;
 #[cfg(feature = "correction")]
 pub use correction::{OpenAiCorrectionReport, OpenAiCorrector, OpenAiModel};

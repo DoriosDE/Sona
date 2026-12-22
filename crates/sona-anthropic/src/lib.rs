@@ -1,7 +1,6 @@
 //! Shared Anthropic login, optional experimental speech recognition and dictation correction.
 #![forbid(unsafe_code)]
 mod auth;
-mod capabilities;
 mod client;
 #[cfg(feature = "correction")]
 mod correction;
@@ -11,8 +10,7 @@ mod oauth;
 #[cfg(feature = "stt")]
 mod stt;
 
-pub use auth::{AccessToken, AuthStatus, TokenSource};
-pub use capabilities::AnthropicCapabilities;
+pub use auth::{AccessToken, TokenSource};
 pub use client::AnthropicClient;
 #[cfg(feature = "correction")]
 pub use correction::{AnthropicCorrectionReport, AnthropicCorrector};

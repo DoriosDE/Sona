@@ -36,7 +36,7 @@ Pro Anbieter gibt es ein Rust-Crate. Innerhalb von `sona-anthropic` und dem gepl
 
 ### Namenskonvention für Anbieter-Typen
 
-Konkrete Rust-Typen folgen dem Schema **Anbieter + Funktion**. Für OpenAI verwenden wir im Rust-Code das Präfix `OpenAi`. Produkt- und Modellnamen wie Claude, Codex und Haiku gehören in die Konfiguration und die Anzeige. Die gemeinsamen Traits `Transcriber` und `Corrector` bleiben anbieterneutral.
+Konkrete Rust-Typen folgen dem Schema **Anbieter + Funktion**. Für OpenAI verwenden wir im Rust-Code das Präfix `OpenAi`. Produkt- und Modellnamen wie Claude, Codex und Haiku gehören in die Konfiguration und die Anzeige. Die gemeinsamen Traits `Transcriber` und `Corrector` bleiben anbieterneutral. Auch `Capabilities`, `ServiceAccess` und `AuthStatus` liegen anbieterneutral in `sona-core`.
 
 | Funktion | Anthropic | OpenAI |
 |---|---|---|
@@ -46,14 +46,13 @@ Konkrete Rust-Typen folgen dem Schema **Anbieter + Funktion**. Für OpenAI verwe
 | Token-Quelle | `AnthropicSource` | `OpenAiSource` |
 | Spracherkennung | `AnthropicStt` | `OpenAiStt` |
 | Diktatkorrektur | `AnthropicCorrector` | `OpenAiCorrector` |
-| Anbieterfähigkeiten | `AnthropicCapabilities` | `OpenAiCapabilities` |
 | Diagnose | `AnthropicDiagnostics` | `OpenAiDiagnostics` |
 
 Die Tabelle legt die Namen fest, soweit der Anbieter die jeweilige Funktion als eigenen Typ bereitstellt. Ein reiner STT-Anbieter kann beispielsweise allein `VoskStt` anbieten. Die Umbenennung von Rust-Typen lässt gespeicherte Provider-IDs, Einstellungen und Anmeldedaten unverändert.
 
 ### Einheitliche Modulstruktur und Reihenfolge
 
-Für beide Cloud-Crates gilt die [gemeinsame Modulübersicht](ARCHITECTURE.md#zielstruktur-der-anbieter-crates). Unter `src/` bündelt `lib.rs` die öffentlichen Schnittstellen. `auth.rs`, `oauth.rs`, `client.rs`, `capabilities.rs` und `diagnostics.rs` unterstützen die Dienste des Anbieters. `stt/` enthält `mod.rs`, `audio.rs`, `transport.rs` und `events.rs`. `correction/` enthält `mod.rs`. Ein separates `models.rs` ist bei dynamischer Modellwahl möglich. Für v0.2.0 ist Haiku 4.5 festgelegt. Integrationstests liegen in `tests/`. Für fehlende Dienste sind keine leeren Module erforderlich.
+Für beide Cloud-Crates gilt die [gemeinsame Modulübersicht](ARCHITECTURE.md#zielstruktur-der-anbieter-crates). Unter `src/` bündelt `lib.rs` die öffentlichen Schnittstellen. `auth.rs`, `oauth.rs`, `client.rs` und `diagnostics.rs` unterstützen die Dienste des Anbieters. `stt/` enthält `mod.rs`, `audio.rs`, `transport.rs` und `events.rs`. `correction/` enthält `mod.rs`. Ein separates `models.rs` ist bei dynamischer Modellwahl möglich. Für v0.2.0 ist Haiku 4.5 festgelegt. Integrationstests liegen in `tests/`. Für fehlende Dienste sind keine leeren Module erforderlich.
 
 In v0.1.12 dient `sona-anthropic` als Referenz. Dabei prüfen wir, welche Schnittstellen für Fähigkeiten, Fehler, Diagnosen, Audioformate und Tokenverwaltung anbieterübergreifend in `sona-core` gehören. Die konkreten OAuth-Abläufe bleiben beim Anbieter. Das bisherige Diktierverhalten muss erhalten bleiben.
 

@@ -17,7 +17,6 @@ Ausführbare Anwendungen liegen unter `apps/`, gemeinsame Rust-Bibliotheken unte
 | `Cargo.toml`, `src/lib.rs` | Features, optionale Abhängigkeiten und öffentliche Schnittstellen | Gemeinsam |
 | `src/auth.rs`, `src/oauth.rs` | Anmeldung, Tokenverwaltung und Erneuerung | Gemeinsam, soweit benötigt |
 | `src/client.rs` | Netzwerkzugriff des Anbieters | Gemeinsam, soweit benötigt |
-| `src/capabilities.rs` | Unterstützte Dienste, Modelle und Zugangsstatus je Funktion | Gemeinsam |
 | `src/diagnostics.rs` | Verbindungsstatus und Laufzeiten ohne Zugangsdaten oder Diktatinhalte | Gemeinsam; derzeit nur `stt` |
 | `src/stt/mod.rs` | STT-Schnittstelle und Sitzungsablauf | `stt` |
 | `src/stt/audio.rs` | Audioformat und erforderliche Abtastratenkonvertierung | `stt` |

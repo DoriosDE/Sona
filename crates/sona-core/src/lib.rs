@@ -1,6 +1,8 @@
 //! Platform-neutral dictation sessions. A session owns exactly one provider task.
 //! Start inside a Tokio runtime. Input: mono signed 16-bit samples at 16 kHz.
 #![forbid(unsafe_code)]
+mod account;
+pub use account::{AuthStatus, Capabilities, ServiceAccess};
 pub use async_trait::async_trait;
 mod correction;
 pub use correction::{
@@ -20,17 +22,6 @@ pub const FRAME_SAMPLES: usize = 320; // 20 ms, last frame may be shorter
 /// 15 seconds. Hosts record while the provider still connects, which may take 12 seconds.
 const QUEUE: usize = 750;
 pub type Result<T> = std::result::Result<T, Error>;
-
-/// Last observed access to one service. A login alone does not grant access.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum ServiceAccess {
-    #[default]
-    Unknown,
-    Available,
-    Unauthorized,
-    Forbidden,
-    Unavailable,
-}
 
 #[derive(Debug, Error, Clone, PartialEq, Eq)]
 pub enum Error {
