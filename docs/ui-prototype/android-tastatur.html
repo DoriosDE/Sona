@@ -5,14 +5,18 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Sona Android · Prototyp der kompakten Tastatur</title>
 <style>
-:root{--ink:#172d32;--slate:#30494d;--mint:#a6f3c7;--soft:#b9cbc8;--rec:#ff6b6b;color-scheme:only light}
+:root{--ink:#172d32;color-scheme:only light}
+/* Farben der Tastatur: hell, dunkel und die heutige feste Fassung */
+#phone{--kg:#dfe6e1;--kt:#172d32;--km:#4a6064;--kp:#fff;--ks:#172d32;--ko:#fff;--ka:#1c6b58;--rec:#c6282b;--app:#f3f6f2;--at:#172d32;--am:#4a6064}
+#phone.dark{--kg:#1a282b;--kt:#e7f0ed;--km:#a5b8b5;--kp:#2b3c40;--ks:#a6f3c7;--ko:#172d32;--ka:#a6f3c7;--rec:#ff6b6b;--app:#0f191b;--at:#e7f0ed;--am:#a5b8b5}
+#phone.old{--kg:#172d32;--kt:#fff;--km:#b9cbc8;--kp:#30494d;--ks:#a6f3c7;--ko:#172d32;--ka:#a6f3c7;--rec:#ff6b6b}
 *{box-sizing:border-box}
 body{margin:0;background:#dbe3dd;color:var(--ink);font:16px/1.45 Roboto,system-ui,sans-serif;-webkit-tap-highlight-color:transparent;
  display:flex;flex-wrap:wrap;justify-content:center;gap:24px;padding:16px}
 button,select{font:inherit;color:inherit}
 button{border:0;background:none;cursor:pointer;padding:0}
 :focus-visible{outline:3px solid #1c6b58;outline-offset:2px}
-#kb :focus-visible{outline-color:#fff}
+#kb :focus-visible{outline-color:var(--kt)}
 svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
 /* Bedienfeld des Prototyps, nicht Teil der App */
 #tools{width:300px;display:flex;flex-direction:column;gap:16px}
@@ -24,56 +28,56 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke
 .seg [aria-pressed=true]{background:var(--ink);color:#fff}
 #size{font-variant-numeric:tabular-nums}
 /* Gerät */
-#phone{width:400px;height:min(868px,calc(100dvh - 32px));min-height:560px;background:#f3f6f2;border-radius:32px;overflow:hidden;display:flex;flex-direction:column}
+#phone{width:400px;height:min(868px,calc(100dvh - 32px));min-height:560px;background:var(--app);color:var(--at);border-radius:32px;overflow:hidden;display:flex;flex-direction:column}
 #phone.s360{width:360px}
 #chat{flex:1;min-height:0;padding:28px 20px 16px;display:flex;flex-direction:column}
 #field{flex:1;min-height:0;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-size:18px;outline:none}
-#field .ph{color:#4a6064}#caret{display:inline-block;width:2px;height:1.2em;background:#1c6b58;vertical-align:-.2em}
-#nav{height:48px;background:var(--ink);display:flex;justify-content:space-around;align-items:center;padding:0 56px;flex:none}
+#field .ph{color:var(--am)}#caret{display:inline-block;width:2px;height:1.2em;background:var(--at);vertical-align:-.2em}
+#nav{height:48px;background:var(--kg);display:flex;justify-content:space-around;align-items:center;padding:0 56px;flex:none}
 #nav i{width:14px;height:14px;background:#8fa3a1;border-radius:3px}#nav i:nth-child(2){border-radius:50%}
 /* Tastatur, neu */
-#kb{background:var(--ink);color:#fff;flex:none;user-select:none}
+#kb{background:var(--kg);color:var(--kt);flex:none;user-select:none}
 .neu{padding:8px}
 .line{min-height:48px;display:flex;align-items:center;gap:8px;padding:0 6px;margin-bottom:4px}
-.line .msg{flex:1;min-width:0;font-size:13px;line-height:1.3;color:var(--soft);text-align:right}
-.line .msg b{display:block;font-weight:500;color:#fff}
+.line .msg{flex:1;min-width:0;font-size:13px;line-height:1.3;color:var(--km);text-align:right}
+.line .msg b{display:block;font-weight:500;color:var(--kt)}
 .min .line .msg{text-align:left}
 .pre{flex:1;min-width:0;font-size:17px;line-height:24px;max-height:96px;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;padding:0}
-.pre.wait{color:var(--soft)}
+.pre.wait{color:var(--km)}
 .chip{position:relative;display:flex;align-items:center;gap:6px;height:48px;max-width:170px;font-size:14px;font-weight:600;flex:none;z-index:0;padding:0 12px}
-.chip::before{content:"";position:absolute;inset:7px 0;border-radius:17px;background:var(--slate);z-index:-1}
+.chip::before{content:"";position:absolute;inset:7px 0;border-radius:17px;background:var(--kp);z-index:-1}
 .chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .chip svg{width:16px;height:16px}
-.chip.on{color:var(--ink)}.chip.on::before{background:var(--mint)}
+.chip.on{color:var(--ko)}.chip.on::before{background:var(--ks)}
 .pick{display:flex;gap:8px;overflow-x:auto;flex:1;scrollbar-width:none}
 .bar{display:flex;gap:4px;height:52px}
-.k{width:48px;height:52px;display:grid;place-items:center;border-radius:26px;color:#dfe9e6;flex:none}
-.k:active{background:var(--slate)}.k.on{color:var(--mint)}
-.go{flex:1;min-width:0;height:52px;border-radius:26px;background:var(--mint);color:var(--ink);display:flex;align-items:center;justify-content:center;gap:10px;font-weight:600;font-size:15px;padding:0 18px}
+.k{width:48px;height:52px;display:grid;place-items:center;border-radius:26px;color:var(--kt);flex:none}
+.k:active{background:var(--kp)}.k.on{color:var(--ka)}
+.go{flex:1;min-width:0;height:52px;border-radius:26px;background:var(--ks);color:var(--ko);display:flex;align-items:center;justify-content:center;gap:10px;font-weight:600;font-size:15px;padding:0 18px}
 .go:active{filter:brightness(.92)}
-.go.live{background:var(--slate);color:#fff;justify-content:space-between}
-.go.busy{background:var(--slate);color:#fff}
+.go.live{background:var(--kp);color:var(--kt);justify-content:space-between}
+.go.busy{background:var(--kp);color:var(--kt)}
 .go span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dot{width:10px;height:10px;border-radius:50%;background:var(--rec);flex:none}
 .bars{flex:1;height:28px;display:flex;align-items:center;justify-content:center;gap:3px;overflow:hidden}
-.bars i{flex:none;width:3px;height:4px;border-radius:2px;background:var(--mint);transition:height 70ms linear}
-.link{font-size:13px;color:var(--soft);flex:none}
+.bars i{flex:none;width:3px;height:4px;border-radius:2px;background:var(--ka);transition:height 70ms linear}
+.link{font-size:13px;color:var(--km);flex:none}
 .time{font-size:13px;font-weight:500;font-variant-numeric:tabular-nums}
-.stop{width:16px;height:16px;border-radius:4px;background:#fff;flex:none}
+.stop{width:16px;height:16px;border-radius:4px;background:var(--kt);flex:none}
 button:disabled{opacity:.45;cursor:default}.go.busy:disabled{opacity:1}
 /* Tastatur, heute */
 .alt{padding:10px 14px 12px}
-.alt .top{display:flex;align-items:center;gap:8px;height:48px}.alt .top>div{flex:1;min-width:0;font-size:13px;color:var(--mint)}
+.alt .top{display:flex;align-items:center;gap:8px;height:48px}.alt .top>div{flex:1;min-width:0;font-size:13px;color:var(--ka)}
 .alt .bars{justify-content:flex-start;height:20px;margin-top:4px}
 .alt .text{font-size:19px;line-height:25px;padding:10px 0 14px}.alt .text div{max-height:100px;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end}
 .alt .r{display:grid;grid-template-columns:1fr 1.55fr 1fr;gap:7px;margin-top:7px}
-.alt .r button,.alt .list button{height:50px;border-radius:16px;background:var(--slate);font-weight:600;font-size:15px}
-.alt .r.a button{height:54px}.alt .main{background:var(--mint)!important;color:var(--ink)}
+.alt .r button,.alt .list button{height:50px;border-radius:16px;background:var(--kp);font-weight:600;font-size:15px}
+.alt .r.a button{height:54px}.alt .main{background:var(--ks)!important;color:var(--ko)}
 .alt .list{display:grid;gap:4px;height:160px;overflow:auto}.alt .list button{height:48px}
 @media(max-width:560px){body{padding:0}#phone,#phone.s360{width:100%;height:100dvh;border-radius:0}#tools{width:100%;padding:0 16px 24px}}
 /* Eingebettet im Menü-Prototyp: nur Tastatur und Systemleiste */
-.embed{padding:0;display:block;background:var(--ink)}.embed #tools,.embed #chat{display:none}
-.embed #phone{width:100%;height:auto;min-height:0;border-radius:0;background:none}
+.embed{padding:0;display:block;background:none}.embed #tools,.embed #chat{display:none}
+.embed #phone{width:100%;height:auto;min-height:0;border-radius:0}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -83,6 +87,7 @@ button:disabled{opacity:.45;cursor:default}.go.busy:disabled{opacity:1}
  <h1>Kompakte Tastatur</h1>
  <div class="seg" id="ver" role="group" aria-label="Fassung"><button data-ver="alt">Heute</button><button data-ver="komp">Kompakt</button><button data-ver="min">Minimal</button></div>
  <p id="size"></p><p id="why"></p>
+ <label>Erscheinungsbild<select id="thm"><option value="auto">System</option><option value="light">Hell</option><option value="dark">Dunkel</option></select></label>
  <label>Zustand<select id="scene">
   <option value="idle">Bereit</option><option value="pick">Korrektur wählen</option><option value="load">Lädt</option><option value="conn">Aufnahme, verbindet noch</option><option value="wait">Aufnahme, noch kein Text</option><option value="rec">Aufnahme, langer Text</option>
   <option value="finish">Abschluss</option><option value="corr">Korrigiert gerade</option><option value="done">Korrigiert eingefügt</option><option value="error">Korrektur fehlgeschlagen</option><option value="block">Passwortfeld</option><option value="perm">Mikrofon nicht freigegeben</option></select></label>
@@ -107,7 +112,7 @@ const FIX='Wir treffen uns am Mittwoch um 14 Uhr im Besprechungsraum 2 und gehen
 let STYLES=['Standard','Caveman','Stichpunkte für Protokolle'];
 const EMBED=location.search==='?embed';document.body.classList.toggle('embed',EMBED);
 const tell=m=>EMBED&&parent.postMessage(m,'*');
-const S={ver:'komp',st:'idle',corr:'Standard',prov:'openai',rev:'Haiku 4.5',enter:'Enter',field:'',said:'',sec:0,link:true,msg:'',reason:'',undo:null,note:''};
+const S={ver:'komp',theme:'auto',size:'',st:'idle',corr:'Standard',prov:'openai',rev:'Haiku 4.5',enter:'Enter',field:'',said:'',sec:0,link:true,msg:'',reason:'',undo:null,note:''};
 let timers=[];
 const later=(f,ms)=>timers.push(setTimeout(f,ms)),every=(f,ms)=>timers.push(setInterval(f,ms));
 const halt=()=>{timers.forEach(t=>{clearTimeout(t);clearInterval(t)});timers=[]};
@@ -156,7 +161,9 @@ function alt(){
 const WHY={alt:'So sieht die Tastatur jetzt aus: alle Tasten in jedem Zustand.',
  komp:'Eine Zeile für Korrektur und Status, eine für die Tasten. Die Vorschau nutzt beim Diktat die obere Zeile.',
  min:'Nur eine Zeile. Anbieter und Sprachcode fehlen bewusst, weil sie sich nur durch dich ändern. Der Stift ist grün, wenn die Korrektur an ist.'};
+const night=matchMedia('(prefers-color-scheme:dark)');
 function draw(){
+ $('#phone').className=[S.size,S.ver==='alt'&&'old',(S.theme==='auto'?night.matches:S.theme==='dark')&&'dark'].filter(Boolean).join(' ');
  const f=document.activeElement?.closest?.('#kb')&&document.activeElement.dataset.act;
  $('#kb').innerHTML=S.ver==='alt'?alt():neu();
  if(f)$(`#kb [data-act="${f}"]`)?.focus({preventScroll:true});
@@ -195,8 +202,9 @@ function scene(v){halt();S.said='';S.sec=0;S.link=v!=='conn';
  else if(v==='error'){S.field='';insert(RAW);set('idle',{msg:'Korrektur nicht verfügbar · Original eingefügt',reason:'Grund: rate_limit_exceeded'})}
  else set(v)}
 $('#scene').onchange=e=>scene(e.target.value);
+$('#thm').onchange=e=>{S.theme=e.target.value;draw()};night.onchange=draw;
 $('#prov').onchange=e=>{S.prov=e.target.value;draw()};$('#ent').onchange=e=>{S.enter=e.target.value;draw()};
-$('#wid').onchange=e=>{$('#phone').className=e.target.value;draw()};
+$('#wid').onchange=e=>{S.size=e.target.value;draw()};
 window.kb={S,scene,draw};
 if(EMBED){addEventListener('message',e=>{if(e.source!==parent)return;const {styles,...o}=e.data;
  STYLES=styles;if(o.field!==S.field&&!busy())Object.assign(S,{undo:null,msg:'',reason:''});Object.assign(S,o);draw()});

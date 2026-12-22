@@ -66,7 +66,7 @@ dialog .btns{justify-content:flex-end}
 #toast.on{opacity:1;transform:none}
 .split{display:flex;align-items:center;padding-right:8px}.split+.split,.card>div+.row{border-top:1px solid var(--line)}
 .split .row{flex:1;min-width:0}.split small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#ime{border:0;width:100%;height:0;flex:none;display:block;background:#172d32}#ime[hidden]{display:none}
+#ime{border:0;width:100%;height:0;flex:none;display:block}#ime[hidden]{display:none}
 .foot{text-align:center;padding-top:8px}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -210,7 +210,7 @@ function render(focus){
 const ime=$('#ime');
 function sync(){
   ime.hidden=!(page==='tastatur'||page==='start'&&S.ime);
-  ime.contentWindow.postMessage({ver:S.look,corr:S.corr?style().name:'',styles:S.styles.map(x=>x.name),prov:S.mock?'mock':S.stt==='claude'?'cloud':S.stt,rev:S.cor==='openai'?'OpenAI':'Haiku 4.5',field:S.text},'*');
+  ime.contentWindow.postMessage({ver:S.look,corr:S.corr?style().name:'',styles:S.styles.map(x=>x.name),prov:S.mock?'mock':S.stt==='claude'?'cloud':S.stt,rev:S.cor==='openai'?'OpenAI':'Haiku 4.5',field:S.text,theme:document.documentElement.dataset.theme},'*');
 }
 addEventListener('message',e=>{const d=e.data;if(e.source!==ime.contentWindow||!d)return;
   if(d.ready)return sync();
