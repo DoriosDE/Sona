@@ -97,8 +97,10 @@ internal object Account {
         val target=synchronized(this){Rotation(c.applicationContext,id,epoch+1,true)}
         Bridge.loginFinish(code,target)
         synchronized(this){configured=true}
+        c.noteAccess(Reviser.ANTHROPIC,null)
     }
 
+    fun saved(c:Context)=file(c).exists()
     @Synchronized fun signedIn(c:Context)=
         file(c).exists() && try{decode(c).fill(0);true}catch(_:Exception){false}
 
@@ -134,6 +136,7 @@ internal object Account {
     @Synchronized fun logout(c:Context){
         lastReport=""
         epoch++
+        c.noteAccess(Reviser.ANTHROPIC,null)
         configured=false
         Bridge.forget()
         val ks=keys()

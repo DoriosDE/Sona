@@ -39,14 +39,18 @@ internal class Accounts(private val host:Activity,private val changed:()->Unit) 
         claudeTask {claudeNote()}
     }
 
-    fun signInOpenAi(){
-        AlertDialog.Builder(host).setTitle("Mit ChatGPT anmelden?")
+    /** The saved access stays in use until the new sign-in succeeds. */
+    fun signIn(r:Reviser)=if(r==Reviser.OPENAI)signInOpenAi() else signInClaude()
+    private fun question(r:Reviser)="Bei ${r.company} ${if(host.saved(r))"neu " else ""}anmelden?"
+
+    private fun signInOpenAi(){
+        AlertDialog.Builder(host).setTitle(question(Reviser.OPENAI))
             .setMessage("Sona nutzt dein ChatGPT-Abo für die Textkorrektur und, wenn du sie auswählst, für die Spracherkennung, ohne API-Key. Die Anmeldung öffnet sich im Browser. Danach leitet der Browser an Sona auf diesem Gerät zurück (localhost, Port 1455). Sona meldet sich dabei wie die Codex CLI an. Dieser Weg ist für Android-Apps nicht offiziell dokumentiert. Bei Plus teilt sich Sona das Fünf-Stunden-Kontingent mit anderen Apps, die das Abo nutzen.")
             .setNegativeButton("Zurück",null).setPositiveButton("Browser öffnen"){_,_->startOpenAi()}.show()
     }
 
-    fun signInClaude(){
-        AlertDialog.Builder(host).setTitle("Bei Claude anmelden?")
+    private fun signInClaude(){
+        AlertDialog.Builder(host).setTitle(question(Reviser.ANTHROPIC))
             .setMessage("Dieser experimentelle Login nutzt die öffentliche Client-ID von Claude Code. Auch wenn im Browser Claude Code steht, erhält Sona die Tokens und ersetzt bei Erfolg den bisherigen Zugang. Anthropic schließt diesen Login für Drittanbieter-Apps aus. Nur mit ausdrücklicher Genehmigung verwenden.")
             .setNegativeButton("Zurück",null).setPositiveButton("Browser öffnen"){_,_->
                 claudeTask {
@@ -67,18 +71,17 @@ internal class Accounts(private val host:Activity,private val changed:()->Unit) 
     /** Both accounts follow the same rule: whatever used the account is switched off, nothing else. */
     fun signOut(reviser:Reviser){
         val openai=reviser==Reviser.OPENAI
-        val speech=if(openai)Mode.OPENAI else Mode.CLOUD
-        val hears=host.mode==speech
-        val corrects=Corrections.enabled(host) && Corrections.reviser(host)==reviser
+        val hears=host.mode==reviser.mode
+        val corrects=Corrections.uses(host,reviser)
         val text=listOfNotNull(
             "Die Spracherkennung wechselt zu Vosk.".takeIf{hears},
             "Die Korrektur wird ausgeschaltet.".takeIf{corrects},
             if(openai)"Sona widerruft den Zugang bei OpenAI und löscht ihn samt Modellwahl auf diesem Gerät."
             else "Sona löscht den Zugang auf diesem Gerät. Bei Anthropic wird nichts widerrufen.")
-        AlertDialog.Builder(host).setTitle(if(openai)"Von ChatGPT abmelden?" else "Von Claude abmelden?")
+        AlertDialog.Builder(host).setTitle("Von ${reviser.company} abmelden?")
             .setMessage(text.joinToString("\n\n"))
             .setNegativeButton("Zurück",null).setPositiveButton("Abmelden"){_,_->
-                host.leaveMode(speech)
+                host.leaveMode(reviser.mode)
                 if(corrects)Corrections.disable(host)
                 if(openai)openaiTask {OpenAi.logout(host)}
                 else claudeTask {Account.logout(host);"Lokal abgemeldet."}
@@ -94,7 +97,11 @@ internal class Accounts(private val host:Activity,private val changed:()->Unit) 
                 check(host.mode==Mode.CLOUD && !host.isDestroyed){"cancelled"}
                 Thread.sleep(25)
             }
-            "Voice verbunden · language=$language · "+Account.status(host)
+            host.noteAccess(Reviser.ANTHROPIC,null)
+            "Verbunden · language=$language · "+Account.status(host)
+        } catch(e:Exception){
+            host.noteAccess(Reviser.ANTHROPIC,e.message ?: "")
+            throw e
         } finally {Bridge.end(false)}
     }
 
@@ -157,6 +164,7 @@ internal class Accounts(private val host:Activity,private val changed:()->Unit) 
         openaiTask {OpenAi.cancelLogin();"Anmeldung abgebrochen."}
     }
 
+    /** Picking a model also makes OpenAI correct. Closing the list changes nothing. */
     fun chooseModel(){
         fun done(note:String){modelBusy=false;modelNote=note;changed()}
         modelBusy=true
@@ -165,6 +173,7 @@ internal class Accounts(private val host:Activity,private val changed:()->Unit) 
         Account.worker.execute {
             var problem="Das Abo bietet Sona derzeit kein Modell an."
             val models=try{OpenAi.models(host)}catch(e:Exception){
+                host.noteAccess(Reviser.OPENAI,e.message ?: "")
                 problem="Die Modellliste konnte nicht geladen werden. "+openaiMessage(e)+openaiDetail()
                 emptyList()
             }catch(_:LinkageError){emptyList()}
@@ -173,10 +182,12 @@ internal class Accounts(private val host:Activity,private val changed:()->Unit) 
                 if(models.isEmpty()){done(problem);return@runOnUiThread}
                 done("")
                 AlertDialog.Builder(host).setTitle("OpenAI-Modell")
-                    .setItems(models.map{
+                    .setSingleChoiceItems(models.map{
                         if(it.slug==OpenAi.RECOMMENDED)it.name+" · empfohlen" else it.name
-                    }.toTypedArray()){_,which->
+                    }.toTypedArray(),models.indexOfFirst{it.slug==OpenAi.model(host)}){dialog,which->
                         OpenAi.selectModel(host,models[which])
+                        Corrections.choose(host,Reviser.OPENAI)
+                        dialog.dismiss()
                     }
                     .setNegativeButton("Abbrechen",null)
                     .show()
@@ -191,9 +202,9 @@ internal class Accounts(private val host:Activity,private val changed:()->Unit) 
     }
 
     private fun openaiMessage(e:Exception)=when(e.message){
-        "login","missing or invalid authorization"->"Nicht angemeldet oder Zugang abgelehnt. Bitte mit ChatGPT anmelden."
-        "server refused the request (HTTP 403)"->"ChatGPT erlaubt Sona die Nutzung des Abos nicht. Es wurde nichts gespeichert."
-        "stored login and legacy file differ, migration stopped"->"Anderes ChatGPT-Konto. Zum Wechseln zuerst abmelden."
+        "login","missing or invalid authorization"->"Nicht angemeldet oder Zugang abgelehnt. Bitte bei OpenAI anmelden."
+        "server refused the request (HTTP 403)"->"OpenAI erlaubt Sona die Nutzung des Abos nicht. Es wurde nichts gespeichert."
+        "stored login and legacy file differ, migration stopped"->"Anderes OpenAI-Konto. Zum Wechseln zuerst abmelden."
         "operation timed out"->"Keine Antwort innerhalb der Wartezeit."
         "session cancelled"->"Anmeldung abgebrochen."
         "transport failed"->"Verbindung fehlgeschlagen."
@@ -230,11 +241,11 @@ internal class Accounts(private val host:Activity,private val changed:()->Unit) 
         Account.worker.execute {
             val result=try{block()}catch(e:Exception){
                 when(e.message){
-                    "expired"->"Anmeldung abgelaufen. Bitte erneut bei Claude anmelden."
+                    "expired"->"Zeit für die Anmeldung überschritten. Bitte erneut im Browser anmelden."
                     "cancelled"->"Prüfung abgebrochen"
                     "login","missing or invalid authorization"->"Zugang fehlt oder wurde abgelehnt."
                     "transport failed","operation timed out"->"Verbindung fehlgeschlagen."
-                    "server refused the request (HTTP 403)"->"Kein Zugriff auf Anthropic Voice."
+                    "server refused the request (HTTP 403)"->"Kein Zugriff auf die Anthropic-Spracherkennung."
                     "server refused the request (HTTP 429)"->"Limit erreicht. Später erneut versuchen."
                     else ->"Zugang oder Schlüsselspeicher prüfen."
                 }
@@ -261,7 +272,7 @@ internal class Accounts(private val host:Activity,private val changed:()->Unit) 
             setSingleLine()
         }
         val dialog=AlertDialog.Builder(host).setTitle("Autorisierungscode")
-            .setMessage("Den vollständigen Code von Claude einfügen. Nur für diese Anmeldung gültig. Nach 10 Minuten oder einem Prozessneustart bitte neu anmelden.")
+            .setMessage("Den vollständigen Code aus dem Browser einfügen. Nur für diese Anmeldung gültig. Nach 10 Minuten oder einem Prozessneustart bitte neu anmelden.")
             .setView(LinearLayout(host).apply {
                 setPadding(host.dp(20),host.dp(6),host.dp(20),0)
                 importantForAutofill=View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
@@ -286,7 +297,7 @@ internal class Accounts(private val host:Activity,private val changed:()->Unit) 
                     claudeNote()
                 } catch(e:Exception){
                     if(e.message=="missing or invalid authorization")
-                        "Code ungültig oder abgelehnt. Bitte erneut bei Claude anmelden."
+                        "Code ungültig oder abgelehnt. Bitte erneut bei Anthropic anmelden."
                     else throw e
                 }
                 finally {bytes.fill(0)}

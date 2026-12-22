@@ -26,7 +26,7 @@ class SignInService : Service() {
                 .apply { setShowBadge(false) })
         val notification = Notification.Builder(this, CHANNEL)
             .setSmallIcon(applicationInfo.icon)
-            .setContentTitle("Sona wartet auf ChatGPT")
+            .setContentTitle("Sona wartet auf OpenAI")
             .setContentText("Anmeldung im Browser abschließen und zu Sona zurückkehren.")
             .setOngoing(true)
             .build()

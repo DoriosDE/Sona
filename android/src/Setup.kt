@@ -63,8 +63,8 @@ internal val Context.imm get() = getSystemService(InputMethodManager::class.java
 /** One activity with a menu and its pages. */
 class Setup : Activity() {
     private enum class Page(val title:String) {
-        START("Sona"), SPEECH("Spracherkennung"), CORRECTION("Korrektur"), STYLE("Anweisung"), KEYBOARD("Tastatur"),
-        ACCOUNTS("Konten"), DIAGNOSTICS("Diagnose")
+        START("Sona"), ACCOUNTS("Konten"), SPEECH("Spracherkennung"), CORRECTION("Korrektur"), STYLE("Anweisung"),
+        KEYBOARD("Tastatur"), DIAGNOSTICS("Diagnose")
     }
     private val ui by lazy{Ui(this)}
     private lateinit var accounts:Accounts
@@ -210,23 +210,28 @@ class Setup : Activity() {
     private val active get()=imm.enabledInputMethodList.any{it.packageName==packageName}
     private val selected get()=Settings.Secure.getString(contentResolver,Settings.Secure.DEFAULT_INPUT_METHOD)?.startsWith("$packageName/")==true
 
-    /** Order of the accounts on every page. */
-    private val both=listOf(Reviser.OPENAI,Reviser.ANTHROPIC)
-    private fun usedForSpeech(r:Reviser)=mode==if(r==Reviser.OPENAI)Mode.OPENAI else Mode.CLOUD
-    private fun usedForCorrection(r:Reviser)=Corrections.enabled(this) && Corrections.reviser(this)==r
     private fun state(r:Reviser)=if(r==Reviser.OPENAI)accounts.openai else accounts.claude
-    private fun account(r:Reviser)=if(r==Reviser.OPENAI)"ChatGPT" else "Claude"
-    private fun company(r:Reviser)=if(r==Reviser.OPENAI)"OpenAI" else "Anthropic"
-    private fun missing(r:Reviser)=state(r).signedIn==false && (usedForSpeech(r) || usedForCorrection(r))
-    private fun modelMissing()=usedForCorrection(Reviser.OPENAI) && !missing(Reviser.OPENAI) && OpenAi.model(this).isEmpty()
+    /** Null also while the credential store has not been read yet. */
+    private fun faultOf(r:Reviser)=fault(r,state(r).signedIn!=false)
+    /** The detail of a row that needs the account: why it is locked, or else [detail]. */
+    private fun lockText(r:Reviser,detail:String)=when(faultOf(r)){
+        null -> detail
+        else -> accountState(r)
+    }
+    private fun accountState(r:Reviser)=when {
+        state(r).signedIn==null -> "Wird geprüft …"
+        state(r).signedIn==false -> "Nicht angemeldet"
+        else -> faultOf(r) ?: "Angemeldet"
+    }
+    private fun modelMissing()=Corrections.uses(this,Reviser.OPENAI) && faultOf(Reviser.OPENAI)==null && Corrections.modelName(this)==null
 
     private fun start() {
-        val gone=both.filter{missing(it)}.joinToString(" und "){account(it)}
+        val warning=accessWarning(::faultOf)
         val installed=allowed && active && selected
         val problem=when {
             allowed && active && !selected -> "Gerade ist eine andere Tastatur ausgewählt."
             !installed -> "Die Tastatur ist noch nicht eingerichtet."
-            gone.isNotEmpty() -> "Anmeldung fehlt: $gone"
+            warning!=null -> warning
             modelMissing() -> "Für die Korrektur ist noch kein OpenAI-Modell gewählt."
             else -> ""
         }
@@ -246,18 +251,18 @@ class Setup : Activity() {
                 item(step(if(selected)"Sona ausgewählt" else "Sona auswählen",selected){imm.showInputMethodPicker()})
             },20)
         }
-        val signedIn=both.filter{state(it).signedIn==true}.joinToString(" und "){account(it)}
+        val signedIn=Reviser.entries.filter{state(it).signedIn==true && faultOf(it)==null}
         with(ui) {
             live.put(card().apply {
-                item(link("speech","mic","Spracherkennung",if(mode==Mode.MOCK)"Mock · Testmodus" else mode.title){open(Page.SPEECH)})
-                item(link("correction","pen","Korrektur",if(Corrections.enabled(this@Setup))Corrections.style(this@Setup).name+" · "+corrector() else "Aus",modelMissing()){open(Page.CORRECTION)})
-                item(link("keyboard","keyboard","Tastatur",look.title){open(Page.KEYBOARD)})
                 item(link("accounts","user","Konten",when {
-                    gone.isNotEmpty() -> "$gone: Anmeldung fehlt"
+                    warning!=null -> warning
                     Reviser.entries.any{state(it).signedIn==null} -> "Wird geprüft …"
-                    signedIn.isEmpty() -> "Kein Konto angemeldet"
-                    else -> "$signedIn angemeldet"
-                },gone.isNotEmpty()){open(Page.ACCOUNTS)})
+                    signedIn.isEmpty() -> "Nicht angemeldet"
+                    else -> signedIn.joinToString(" und "){it.company}+" angemeldet"
+                },warning!=null){open(Page.ACCOUNTS)})
+                item(link("speech","mic","Spracherkennung",if(mode==Mode.MOCK)"Mock · Testmodus" else account(mode)?.plan ?: mode.title){open(Page.SPEECH)})
+                item(link("correction","pen","Korrektur",if(Corrections.enabled(this@Setup))Corrections.style(this@Setup).name+" · "+(Corrections.modelName(this@Setup) ?: "OpenAI-Modell fehlt") else "Aus",modelMissing()){open(Page.CORRECTION)})
+                item(link("keyboard","keyboard","Tastatur",look.title){open(Page.KEYBOARD)})
                 item(link("diagnostics","pulse","Diagnose","Zeiten, letzte Korrektur, Testmodus"){open(Page.DIAGNOSTICS)})
             },20)
         }
@@ -270,14 +275,9 @@ class Setup : Activity() {
         fixed.put(ui.heading(title),24)
         fixed.put(test,8)
     }
-    private fun corrector()=when {
-        Corrections.reviser(this)==Reviser.ANTHROPIC -> Reviser.ANTHROPIC.title
-        OpenAi.model(this).isEmpty() -> "OpenAI, Modell fehlt"
-        else -> "OpenAI, "+OpenAi.modelName(this)
-    }
     private fun privacy():String {
-        val audio=Reviser.entries.firstOrNull{usedForSpeech(it)}?.let{"Deine Aufnahme geht an ${company(it)}."}
-        val text=Reviser.entries.firstOrNull{usedForCorrection(it)}?.let{"Der erkannte Text geht zur Korrektur an ${company(it)}."}
+        val audio=account(mode)?.let{"Deine Aufnahme geht an ${it.company}."}
+        val text=Corrections.reviser(this).takeIf{Corrections.enabled(this)}?.let{"Der erkannte Text geht zur Korrektur an ${it.company}."}
         return if(audio==null && text==null)"Alles bleibt auf diesem Gerät."
             else listOfNotNull(audio ?: "Deine Aufnahme bleibt auf diesem Gerät.",text).joinToString(" ")
     }
@@ -290,23 +290,31 @@ class Setup : Activity() {
         }
     }
     private fun signInNotice(r:Reviser){
-        live.put(ui.notice("Dafür fehlt die Anmeldung bei ${account(r)}.","Zu den Konten"){open(Page.ACCOUNTS)})
+        val text=when(faultOf(r) ?: return){
+            "Anmeldung abgelaufen" -> "Die Anmeldung bei ${r.company} ist abgelaufen."
+            else -> "Dafür fehlt die Anmeldung bei ${r.company}."
+        }
+        live.put(ui.notice(text,"Zu den Konten"){open(Page.ACCOUNTS)})
     }
+    private fun signInHint()=if(Reviser.entries.all{faultOf(it)==null})"" else "Anmelden kannst du dich im Hauptmenü unter „Konten“. "
 
     // Speech recognition
 
     private fun speech()=with(ui) {
-        Reviser.entries.firstOrNull{usedForSpeech(it) && missing(it)}?.let{signInNotice(it)}
+        account(mode)?.let{signInNotice(it)}
         live.put(card().apply {
-            listOf(Mode.VOSK to "Offline auf diesem Gerät, nur Deutsch. Kein Konto nötig.",
-                Mode.OPENAI to "Live-Erkennung in der Cloud, experimentell. Nutzt dein ChatGPT-Konto.",
-                Mode.CLOUD to "Live-Erkennung in der Cloud, experimentell. Nur für freigegebene Claude-Zugänge, ein Abo allein genügt nicht."
-            ).forEach { (option,detail) ->
-                item(radio(option.name,option.title,detail,mode==option){choose(option)})
+            item(radio(Mode.VOSK.name,Mode.VOSK.title,"Offline auf diesem Gerät, nur Deutsch. Kein Konto nötig.",mode==Mode.VOSK){choose(Mode.VOSK)})
+            Reviser.entries.forEach { r ->
+                val detail=lockText(r,"Live-Erkennung in der Cloud, experimentell.")
+                item(accountRadio(r,r.mode.name,r.plan,detail,mode==r.mode){choose(r.mode)})
             }
         },if(live.childCount>0)16 else 0)
         if(mode==Mode.MOCK)live.put(note("Der Testmodus ist an. Eine Auswahl hier beendet ihn."),12)
-        live.put(note("Bei einem Fehler wechselt Sona nicht zu einem anderen Anbieter. In der Cloud gilt die Sprache deines Geräts."),12)
+        live.put(note(signInHint()+"Bei einem Fehler wechselt Sona nicht zu einem anderen Anbieter. In der Cloud gilt die Sprache deines Geräts."),12)
+    }
+    /** Can only be chosen with a usable sign-in. An expired choice stays visible. */
+    private fun accountRadio(r:Reviser,key:String,title:String,detail:String,on:Boolean,click:()->Unit)=with(ui) {
+        enable(radio(key,title,detail,on && state(r).signedIn!=false,8,click),faultOf(r)==null)
     }
     private fun choose(option:Mode) {
         if(mode==option)return
@@ -337,12 +345,13 @@ class Setup : Activity() {
     private fun correction()=with(ui) {
         val c=this@Setup
         val reviser=Corrections.reviser(c)
-        if(usedForCorrection(reviser) && missing(reviser))signInNotice(reviser)
+        val enabled=Corrections.enabled(c)
+        if(enabled)signInNotice(reviser)
         live.put(card().apply {
-            val on=Corrections.enabled(c)
-            item(switch("enabled","Diktat korrigieren","Überarbeitet den Text nach dem Stopp. Auch auf der Tastatur schaltbar.",on){
-                if(on)Corrections.disable(c) else Corrections.enable(c)
-            })
+            val block=if(enabled)null else correctionBlock(::faultOf)
+            item(enable(switch("enabled","Diktat korrigieren",block ?: "Überarbeitet den Text nach dem Stopp. Auch auf der Tastatur schaltbar.",enabled){
+                if(enabled)Corrections.disable(c) else Corrections.enable(c)
+            },block==null))
         },if(live.childCount>0)16 else 0)
         live.put(heading("Anweisung"),24)
         live.put(card().apply {
@@ -359,14 +368,27 @@ class Setup : Activity() {
         },8)
         live.put(heading("Modell"),24)
         live.put(card().apply {
-            item(radio("claude",Reviser.ANTHROPIC.title,"Über dein Claude-Konto",reviser==Reviser.ANTHROPIC){Corrections.choose(c,Reviser.ANTHROPIC)})
-            item(radio("openai",Reviser.OPENAI.title,"Über dein ChatGPT-Abo, nie über eine API abgerechnet",reviser==Reviser.OPENAI){Corrections.choose(c,Reviser.OPENAI)})
+            Reviser.entries.reversed().forEach{item(modelRow(it,reviser==it))}
         },8)
-        if(reviser==Reviser.OPENAI && accounts.openai.signedIn==true)live.put(card().apply {
-            val detail=accounts.modelNote.ifEmpty{OpenAi.modelName(c).ifEmpty{"Noch kein Modell gewählt"}}
-            item(plain("model","OpenAI-Modell",detail){if(!accounts.modelBusy)accounts.chooseModel()})
-        },12)
-        live.put(note("Der erkannte Text und die Anweisung gehen an ${company(reviser)}. Bei Fehlern oder nach zehn Sekunden fügt Sona das Original ein."),12)
+        val target=if(state(reviser).signedIn==false)"" else "Der erkannte Text und die Anweisung gehen an ${reviser.company}. "
+        live.put(note(target+"Bei Fehlern oder nach zehn Sekunden fügt Sona das Original ein. "+signInHint()),12)
+    }
+    private fun modelRow(r:Reviser,on:Boolean):View=with(ui) {
+        val model=Corrections.modelName(this@Setup,r)
+        val openai=r==Reviser.OPENAI
+        val ready=faultOf(r)==null
+        val title=model.takeIf{state(r).signedIn!=false || !openai} ?: if(ready)"OpenAI-Modell wählen" else "OpenAI-Modell"
+        val detail=lockText(r,if(openai)accounts.modelNote.ifEmpty{r.plan} else r.plan)
+        fun pick(){if(!accounts.modelBusy)accounts.chooseModel()}
+        val row=accountRadio(r,"model${r.name}",title,detail,on){
+            if(model==null)pick() else Corrections.choose(this@Setup,r)
+        }
+        if(!openai || !ready || model==null)return@with row
+        LinearLayout(this@Setup).apply {
+            gravity=Gravity.CENTER_VERTICAL
+            addView(row,Params(0,-2,1f))
+            addView(rowAction("Ändern","OpenAI-Modell ändern"){pick()},Params(-2,dp(48)).apply{rightMargin=dp(8)})
+        }
     }
 
     private fun original()=Corrections.styles(this).firstOrNull{it.id==editing}
@@ -431,37 +453,29 @@ class Setup : Activity() {
     // Accounts
 
     private fun accountCards()=with(ui) {
-        live.put(note("Einmal anmelden, dann für Spracherkennung und Korrektur nutzbar."))
-        both.forEach { r ->
+        live.put(note("Einmal anmelden, dann für alle aufgeführten Funktionen nutzbar."))
+        Reviser.entries.forEach { r ->
             val state=state(r)
-            val openai=r==Reviser.OPENAI
-            val uses=listOfNotNull("Spracherkennung".takeIf{usedForSpeech(r)},"Korrektur".takeIf{usedForCorrection(r)})
+            val fault=faultOf(r)
             live.put(card(true).apply {
-                addView(LinearLayout(context).apply {
-                    addView(LinearLayout(context).apply {
-                        orientation=LinearLayout.VERTICAL
-                        addView(label(account(r),18,strong=true))
-                        addView(note(if(uses.isEmpty())"Derzeit nicht verwendet" else "Für "+uses.joinToString(" und ")))
-                    },Params(0,-2,1f))
-                    addView(label(when {
-                        state.pending -> "Wartet …"
-                        state.signedIn==null -> "Wird geprüft …"
-                        state.signedIn==true -> "Angemeldet"
-                        else -> "Nicht angemeldet"
-                    },14,when {
-                        state.signedIn==true -> accent
-                        missing(r) -> warn
-                        else -> muted
-                    },true))
-                })
+                addView(label(r.plan,18,strong=true))
+                val expired=state.signedIn==true && fault!=null
+                addView(note(if(state.pending)"Wartet auf Anmeldung …" else accountState(r),if(expired && !state.pending)warn else muted))
+                r.features.forEachIndexed { index,feature ->
+                    put(LinearLayout(context).apply {
+                        gravity=Gravity.CENTER_VERTICAL
+                        addView(icon("check",accent),Params(dp(20),dp(20)).apply{rightMargin=dp(10)})
+                        addView(label(feature,15))
+                    },if(index==0)12 else 6)
+                }
                 if(state.note.isNotEmpty())put(note(state.note).apply{setTextIsSelectable(true)},12)
                 fun act(title:String,primary:Boolean,click:()->Unit)=enable(button(title,primary,click),!state.busy)
-                val signIn={if(openai)accounts.signInOpenAi() else accounts.signInClaude()}
                 put(when {
-                    state.pending && openai -> buttons(act("Anmeldung abbrechen",false){accounts.cancelOpenAi()})
+                    state.pending && r==Reviser.OPENAI -> buttons(act("Anmeldung abbrechen",false){accounts.cancelOpenAi()})
                     state.pending -> buttons(act("Code eingeben",true){accounts.enterCode()},act("Abbrechen",false){accounts.cancelClaude()})
-                    state.signedIn==true -> buttons(act("Abmelden",false){accounts.signOut(r)},act("Neu anmelden",false,signIn))
-                    else -> buttons(act("Im Browser anmelden",uses.isNotEmpty(),signIn))
+                    expired -> buttons(act("Neu anmelden",true){accounts.signIn(r)})
+                    state.signedIn==true -> buttons(act("Abmelden",false){accounts.signOut(r)})
+                    else -> buttons(act("Im Browser anmelden",true){accounts.signIn(r)})
                 },16)
             },16)
         }
@@ -479,10 +493,10 @@ class Setup : Activity() {
         live.put(report("Letzte Korrektur",Corrections.lastReport.ifEmpty{"Noch keine Korrektur abgeschlossen."}),16)
         live.put(note("Seit dem Start der App. Enthält Zeiten und Status, nie den Text."),12)
         if(mode==Mode.CLOUD){
-            live.put(heading("Anthropic Voice"),24)
+            live.put(heading("Anthropic-Spracherkennung"),24)
             val on=prefs.getBoolean("diagnostics",false)
             live.put(card().apply {
-                item(plain("voice","Voice ohne Mikrofon prüfen",accounts.voiceNote.ifEmpty{"Baut nur die Verbindung auf."}){
+                item(plain("voice","Verbindung ohne Mikrofon prüfen",accounts.voiceNote.ifEmpty{"Baut nur die Verbindung auf."}){
                     if(!accounts.claude.busy)accounts.checkVoice()
                 })
                 item(switch("report","Diagnosemodus","Ab dem nächsten Diktat. Nur Nachrichtentypen, Anzahl und Zeiten im Arbeitsspeicher. Ausschalten löscht den Bericht.",on){

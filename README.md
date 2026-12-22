@@ -179,7 +179,7 @@ Für eine App `OAuthSource::new(client_id, refresh_token, store)` erstellen und 
 
 ### Android-Tokenverwaltung
 
-Die Android-Tastatur bietet einen temporären Zugang im Arbeitsspeicher oder einen verschlüsselten OAuth-Speicher mit Android Keystore. Der Rust-Provider meldet die Token-Rotation über `RefreshStore::issued` an Kotlin. Der Browser-Login ist auch in der Android-App verfügbar. Die Desktop-Schlüsselbunde verwendet die CLI. [Android-Einrichtung und Voraussetzungen](android/README.md#anthropic-voice-einrichten)
+Die Android-Tastatur bietet einen temporären Zugang im Arbeitsspeicher oder einen verschlüsselten OAuth-Speicher mit Android Keystore. Der Rust-Provider meldet die Token-Rotation über `RefreshStore::issued` an Kotlin. Der Browser-Login ist auch in der Android-App verfügbar. Die Desktop-Schlüsselbunde verwendet die CLI. [Android-Einrichtung und Voraussetzungen](android/README.md#spracherkennung-mit-anthropic-einrichten)
 
 ### Optionaler lokaler Tokenlieferant für die CLI
 

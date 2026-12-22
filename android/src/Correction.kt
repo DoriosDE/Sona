@@ -4,8 +4,12 @@ import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
 
-internal enum class Reviser(val title:String,val badge:String){
-    ANTHROPIC("Claude Haiku 4.5","Haiku 4.5"), OPENAI("OpenAI","OpenAI")
+/** The accounts, in the order of every page. [mode] is the speech recognition that uses the same sign-in. */
+internal enum class Reviser(val company:String,login:String,val mode:Mode){
+    OPENAI("OpenAI","ChatGPT",Mode.OPENAI), ANTHROPIC("Anthropic","Claude",Mode.CLOUD);
+    val plan="$company · $login-Subscription"
+    /** Everything the account can be used for, whether chosen or not. */
+    val features=listOf("Spracherkennung","Korrektur")
 }
 
 /** A named correction prompt. An empty [text] stands for the standard text from Rust. */
@@ -85,11 +89,14 @@ internal object Corrections {
     fun reviser(c:Context)=Reviser.entries.firstOrNull{it.name==c.prefs.getString(PROVIDER,null)} ?: Reviser.ANTHROPIC
     fun choose(c:Context,r:Reviser)=c.prefs.edit().putString(PROVIDER,r.name).apply()
 
-    fun usesOpenAi(c:Context)=enabled(c) && reviser(c)==Reviser.OPENAI
+    fun uses(c:Context,r:Reviser)=enabled(c) && reviser(c)==r
+    /** Full name, or null while no OpenAI model is chosen. */
+    fun modelName(c:Context,r:Reviser=reviser(c))=
+        if(r==Reviser.ANTHROPIC)"Claude Haiku 4.5" else OpenAi.modelName(c).ifEmpty{null}
 
     /** Worker thread. Only the selected provider receives the text, never the other one. */
-    fun start(c:Context,text:String,language:String){
-        when(reviser(c)){
+    fun start(c:Context,r:Reviser,text:String,language:String){
+        when(r){
             Reviser.ANTHROPIC -> {
                 Account.restore(c)
                 Bridge.correctStart("anthropic","","",prompt(c),text,language)

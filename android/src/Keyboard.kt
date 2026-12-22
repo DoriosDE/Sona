@@ -16,7 +16,11 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock.elapsedRealtime
 import android.text.InputType
+import android.text.SpannableString
 import android.text.TextUtils
+import android.text.style.AbsoluteSizeSpan
+import android.text.style.ForegroundColorSpan
+import android.text.style.StyleSpan
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
@@ -38,6 +42,9 @@ internal var Context.look:Look
     get()=prefs.getString("keyboardLook",null).let{name->Look.entries.firstOrNull{it.name==name}} ?: Look.COMPACT
     set(value)=prefs.edit().putString("keyboardLook",value.name).apply()
 
+/** Fades like other messages, because the status then names the account. */
+private const val CHECK_ACCESS="Zugang in Sona prüfen"
+
 class Keyboard : InputMethodService() {
     private class Turn(val editor: InputConnection, val mode: Mode) {
         @Volatile var stopped=false
@@ -57,6 +64,7 @@ class Keyboard : InputMethodService() {
         if(key=="provider"){discard();idle()}
         if(key=="keyboardLook" && ::preview.isInitialized)setInputView(onCreateInputView())
         if(key?.startsWith("correction")==true && active==null)idle()
+        if((key?.startsWith("rejected")==true || key?.startsWith("openaiModel")==true) && ::preview.isInitialized)render()
     }
     override fun onCreate(){super.onCreate();Corrections.seed(this);prefs.registerOnSharedPreferenceChangeListener(changed)}
     private val main=Handler(Looper.getMainLooper())
@@ -217,8 +225,8 @@ class Keyboard : InputMethodService() {
     private fun recordKey(){
         mic=icon("mic",colors.onStrong)
         caption=label("",15,colors.text).apply {
-            typeface=Typeface.DEFAULT_BOLD
-            maxLines=1
+            maxLines=2
+            gravity=Gravity.CENTER
             ellipsize=TextUtils.TruncateAt.END
         }
         level=Level(this,colors.accent)
@@ -374,10 +382,11 @@ class Keyboard : InputMethodService() {
         val busy=phase!=Phase.IDLE
         val picking=picker.visibility==View.VISIBLE
         val note=locked() ?: message
+        val warning=if(busy || note!=null)null else accessWarning()
 
         toggle.seen(compact && !busy && !picking)
         preview.seen(busy && (compact || said.isNotEmpty()))
-        status.seen(if(busy)compact && said.isEmpty() && source.isNotEmpty() else !picking && (compact || note!=null))
+        status.seen(if(busy)compact && said.isEmpty() && source.isNotEmpty() else !picking && (compact || note!=null || warning!=null))
         original.seen(phase==Phase.CORRECTING || !busy && !picking && restore!=null)
         line.seen((0 until line.childCount).any{line.getChildAt(it).visibility==View.VISIBLE})
 
@@ -389,8 +398,12 @@ class Keyboard : InputMethodService() {
             }
         }
         preview.setTextColor(if(said.isEmpty())colors.muted else colors.text)
-        status.text=if(busy)source else note ?: mode.badge
-        status.setTextColor(if(busy || note==null)colors.muted else colors.text)
+        status.text=if(busy)source else note ?: warning ?: mode.badge
+        status.setTextColor(when {
+            warning!=null -> colors.warn
+            busy || note==null -> colors.muted
+            else -> colors.text
+        })
         status.gravity=Gravity.CENTER_VERTICAL or if(compact)Gravity.END else Gravity.START
         original.contentDescription=if(busy)"Original sofort einfügen" else "Original wiederherstellen"
     }
@@ -423,18 +436,28 @@ class Keyboard : InputMethodService() {
         caption.text=when(phase){
             Phase.LOADING -> "Lädt …"
             Phase.FINISHING -> "Abschluss …"
-            Phase.CORRECTING -> "Korrigiere mit ${Corrections.reviser(this).badge} …"
+            Phase.CORRECTING -> correcting()
             else -> ""
         }
+        caption.typeface=if(phase==Phase.CORRECTING)Typeface.DEFAULT else Typeface.DEFAULT_BOLD
         caption.seen(caption.text.isNotEmpty())
         record.contentDescription=when(phase){
             Phase.IDLE -> "Diktat starten"
             Phase.RECORDING -> "Aufnahme stoppen"
-            else -> caption.text
+            else -> caption.text.toString().replace('\n',' ')
         }
         record.background=ripple(box(if(busy)keyGround else colors.strong,26),26,if(busy)colors.text else colors.onStrong)
         record.isEnabled=phase==Phase.RECORDING || !busy && locked()==null
         record.alpha=if(busy || record.isEnabled)1f else .45f
+    }
+    /** The full model name needs its own line. */
+    private fun correcting():CharSequence {
+        val lead="Korrigiere mit"
+        return SpannableString("$lead\n${Corrections.modelName(this) ?: "OpenAI"} …").apply {
+            setSpan(AbsoluteSizeSpan(12,true),0,lead.length,0)
+            setSpan(StyleSpan(Typeface.BOLD),lead.length,length,0)
+            setSpan(ForegroundColorSpan(colors.muted),0,lead.length,0)
+        }
     }
     private fun small(name:String)=getDrawable(iconId(name))?.mutate()?.apply{setBounds(0,0,dp(16),dp(16))}
 
@@ -466,7 +489,7 @@ class Keyboard : InputMethodService() {
             Account.restore(this)
             Bridge.cloudWarmUp()
         }
-        if(mode==Mode.OPENAI || Corrections.usesOpenAi(this))prepare {OpenAi.restore(this)}
+        if(mode==Mode.OPENAI || Corrections.uses(this,Reviser.OPENAI))prepare {OpenAi.restore(this)}
     }
     private fun prepare(work:()->Unit)=worker.execute {
         try {work()} catch(_:LinkageError) {} catch(_:Exception) {}
@@ -491,6 +514,7 @@ class Keyboard : InputMethodService() {
 
     private fun begin() {
         if(blocked() || !allowed){idle();return}
+        if(account(mode)?.let{fault(it)}!=null){idle(CHECK_ACCESS);return}
         val t=Turn(currentInputConnection ?: return,mode)
         restore=null
         active=t
@@ -503,12 +527,13 @@ class Keyboard : InputMethodService() {
             } catch(_:LinkageError) {
                 fail(t,"Native Bibliothek fehlt")
             } catch(e:Exception) {
+                account(t.mode)?.let{noteAccess(it,e.message ?: "")}
                 fail(t,when(e.message){
                     "no speech recognized","no audio supplied" -> "Keine Sprache erkannt"
                     "audio queue full; retry this frame or cancel" -> "Gerät überlastet"
                     "storage","secure credential storage unavailable, locked or invalid" -> "Schlüsselspeicher prüfen"
-                    "login","missing or invalid authorization" -> "Zugang in Sona prüfen"
-                    "server refused the request (HTTP 403)" -> "Voice-Zugriff verweigert"
+                    "login",DENIED -> CHECK_ACCESS
+                    "server refused the request (HTTP 403)" -> "Zugriff verweigert"
                     "server refused the request (HTTP 429)" -> "Limit erreicht · später versuchen"
                     "transport failed","operation timed out" -> "Verbindung fehlgeschlagen"
                     "mic" -> "Mikrofon nicht verfügbar"
@@ -522,7 +547,7 @@ class Keyboard : InputMethodService() {
     private fun fail(t:Turn,msg:String,reason:String="")=main.post {
         if(active===t){
             discard()
-            idle(if(reason.isEmpty())msg else "$msg\nGrund: $reason",keep=true)
+            idle(if(reason.isEmpty())msg else "$msg\nGrund: $reason",keep=msg!=CHECK_ACCESS)
         }
     }
 
@@ -566,8 +591,9 @@ class Keyboard : InputMethodService() {
     /** Takes the place of the status, so the keyboard needs no extra window. */
     private fun openPicker() {
         if(active!=null)return
-        idle()
         val on=Corrections.enabled(this)
+        if(!on)correctionBlock()?.let{idle("$it\nIn der Sona-App.");return}
+        idle()
         val current=Corrections.style(this).id
         val list=LinearLayout(this)
         fun entry(title:String,chosen:Boolean,pick:()->Unit)=list.addView(chip(title,pick).apply {
@@ -622,7 +648,7 @@ class Keyboard : InputMethodService() {
                 Bridge.start(path)
             }
         }
-        if(Corrections.usesOpenAi(this))Bridge.openaiWarmUp()
+        if(Corrections.uses(this,Reviser.OPENAI))Bridge.openaiWarmUp()
         val provider=when(t.mode){
             Mode.CLOUD, Mode.OPENAI -> "${t.mode.title} ($language)"
             else -> t.mode.title
@@ -731,16 +757,18 @@ class Keyboard : InputMethodService() {
         var corrected:String?=null
         var problem:String?=null
         var begun=false
+        val reviser=Corrections.reviser(this)
         try {
-            Corrections.start(this,result,language)
+            Corrections.start(this,reviser,result,language)
             begun=true
             while(!t.cancelled && !t.original){
                 val r=Bridge.correctPoll()
-                if(r.isNotEmpty()){corrected=r;break}
+                if(r.isNotEmpty()){corrected=r;noteAccess(reviser,null);break}
                 Thread.sleep(20)
             }
         } catch(e:Exception){
             problem=e.message ?: "error"
+            noteAccess(reviser,problem)
         } finally {
             Bridge.correctCancel()
         }

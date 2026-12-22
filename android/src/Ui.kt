@@ -74,6 +74,16 @@ internal class Ui(private val c:Activity):Palette(c) {
         setPadding(c.dp(12),c.dp(8),c.dp(12),c.dp(8))
         background=ripple(c.box(if(primary)strong else quiet,14),14)
     }
+    /** A quiet action at the end of a row. */
+    fun rowAction(value:String,title:String,click:()->Unit)=c.action(value,0,accent,click).apply {
+        typeface=medium
+        stateListAnimator=null
+        minWidth=c.dp(48)
+        minimumWidth=c.dp(48)
+        contentDescription=title
+        setPadding(c.dp(8),0,c.dp(8),0)
+        background=ripple(null,14)
+    }
     /** Side by side, or stacked with a large system font. */
     fun buttons(vararg all:Button)=LinearLayout(c).apply {
         val stacked=c.resources.configuration.fontScale>1.3f
@@ -84,7 +94,7 @@ internal class Ui(private val c:Activity):Palette(c) {
             })
         }
     }
-    fun enable(button:Button,on:Boolean)=button.apply{isEnabled=on;alpha=if(on)1f else .45f}
+    fun <T:View> enable(view:T,on:Boolean)=view.apply{isEnabled=on;alpha=if(on)1f else .45f}
 
     fun card(padded:Boolean=false)=LinearLayout(c).apply {
         orientation=LinearLayout.VERTICAL

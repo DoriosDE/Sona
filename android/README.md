@@ -1,6 +1,6 @@
 # Sona 0.3.2 · Android-Diktiertastatur
 
-Die Tastatur führt den gemeinsamen Rust-Kern auf dem Gerät aus. Der Standard ist deutsche Offline-Erkennung mit Vosk. Alternativ stehen der lokale Mock und der experimentelle Cloud-Provider Anthropic Voice zur Auswahl. Die APK enthält keine persönlichen Anmeldedaten. Das Desktop-Ziel bleibt bestehen.
+Die Tastatur führt den gemeinsamen Rust-Kern auf dem Gerät aus. Der Standard ist deutsche Offline-Erkennung mit Vosk. Alternativ stehen der lokale Mock und die experimentelle Cloud-Erkennung von OpenAI und Anthropic zur Auswahl. Die APK enthält keine persönlichen Anmeldedaten. Das Desktop-Ziel bleibt bestehen.
 
 ## Auf dem Gerät starten
 
@@ -12,7 +12,7 @@ Die Tastatur führt den gemeinsamen Rust-Kern auf dem Gerät aus. Der Standard i
    Die Vorschau wächst auf bis zu vier Zeilen, im Querformat auf zwei. Während der Aufnahme zeigt eine Pegelanzeige, ob das Mikrofon dich hört. Aufnahmestart und Stopp vibrieren, sofern die Berührungsvibration in Android eingeschaltet ist. „Löschen“ (halten zum Wiederholen), „Leerzeichen“ und „Enter“ bearbeiten den Text ohne Tastaturwechsel und ruhen während eines Diktats. „Enter“ trägt die Aktion des Feldes, z. B. „Suchen“.
 5. Für einen reproduzierbaren Test unter „Diagnose“ den „Testmodus (Mock)“ einschalten. Ausschalten stellt den vorherigen Anbieter wieder ein. Der Mock benötigt ebenfalls die Mikrofonfreigabe. Sein Ergebnis ist immer „Hallo von Sona.“.
 
-Die Tastatur ist für normale Textfelder bestimmt. Als Passwort markierte Felder und andere Eingabetypen sperren die Aufnahme. Sie fragt keinen vorhandenen Feldinhalt ab. Android stellt der Tastatur den Zugang zum aktuellen Eingabefeld bereit. Beim Feldwechsel wird der alte Aufnahmeauftrag ungültig. Der Audiostream und das Diktat werden von Sona nicht in Dateien geschrieben. Die Ziel-App verarbeitet den eingefügten Text nach ihren eigenen Regeln. Die APK fordert RECORD_AUDIO und INTERNET an. Ohne Auswahl von Anthropic verarbeiten Vosk und Mock Audio ausschließlich lokal.
+Die Tastatur ist für normale Textfelder bestimmt. Als Passwort markierte Felder und andere Eingabetypen sperren die Aufnahme. Sie fragt keinen vorhandenen Feldinhalt ab. Android stellt der Tastatur den Zugang zum aktuellen Eingabefeld bereit. Beim Feldwechsel wird der alte Aufnahmeauftrag ungültig. Der Audiostream und das Diktat werden von Sona nicht in Dateien geschrieben. Die Ziel-App verarbeitet den eingefügten Text nach ihren eigenen Regeln. Die APK fordert RECORD_AUDIO und INTERNET an. Ohne Auswahl von OpenAI oder Anthropic verarbeiten Vosk und Mock Audio ausschließlich lokal.
 
 ## Aufbau der App
 
@@ -20,11 +20,15 @@ Die Startseite zeigt, ob Sona bereit ist und wohin Aufnahme und Text gehen. Daru
 
 | Seite | Inhalt |
 |---|---|
+| Konten | OpenAI und Anthropic mit Status und möglichen Funktionen |
 | Spracherkennung | Vosk, OpenAI oder Anthropic |
 | Korrektur | Schalter, Anweisungen und Modell |
 | Tastatur | Darstellung „Kompakt“ oder „Minimal“ und ein Feld zum Ausprobieren |
-| Konten | ChatGPT und Claude mit Zweck und Status, immer sichtbar |
-| Diagnose | Zeiten, letzte Korrektur, Voice-Prüfung für Anthropic, Testmodus |
+| Diagnose | Zeiten, letzte Korrektur, Verbindungsprüfung für Anthropic, Testmodus |
+
+Konten heißen nach Anbieter und Subscription, z. B. „OpenAI · ChatGPT-Subscription“. Für die Korrektur nennt Sona das genaue Modell.
+
+Anbieter und Modelle sind nur mit gültiger Anmeldung wählbar. Vosk geht immer. Lehnt ein Anbieter die gespeicherte Anmeldung ab, merkt sich Sona das und zeigt „Anmeldung abgelaufen“. Die Auswahl bleibt erhalten, Sona wechselt nicht zu einem anderen Anbieter. „Neu anmelden“ unter „Konten“ ersetzt den alten Zugang erst nach erfolgreicher Anmeldung. Verbindungsfehler und aufgebrauchte Kontingente gelten nicht als abgelaufen.
 
 Beim Abmelden gilt für beide Konten dieselbe Regel: Nutzt die Spracherkennung das Konto, wechselt sie zu Vosk. Nutzt die Korrektur das Konto, wird sie ausgeschaltet. Alles andere bleibt unverändert. Der Dialog nennt die Folgen vorher.
 
@@ -41,9 +45,11 @@ Solange die Verbindung zum Anbieter fehlt, steht „verbinde …“ in der Aufna
 
 Während eines Diktats sind Leerzeichen, Löschen und Enter ausgeblendet. Meldungen verschwinden nach drei Sekunden. Fehler und „Original“ bleiben stehen.
 
+Fehlt eine benötigte Anmeldung oder ist sie abgelaufen, steht statt des Anbieters z. B. „OpenAI: Anmeldung abgelaufen“, auch bei „Minimal“. Betrifft das die Spracherkennung, startet kein Diktat. Betrifft es nur die Korrektur, fügt Sona das Original ein.
+
 ## Diktiersprache für Anthropic
 
-Bei jedem Diktat und bei „Voice ohne Mikrofon prüfen“ liest Sona die erste Android-Systemsprache. Ab Android 13 verwendet die App dafür LocaleManager, auf älteren Geräten die Systemressourcen. Der Rust-Provider sendet nur den unterstützten Sprachcode, beispielsweise `language=de` für de-AT oder `language=fr` für fr-CA. Regionen und Sprachvarianten entfallen. Für eine leere oder nicht unterstützte Systemsprache gilt Englisch. Es findet keine automatische Erkennung aus dem Audio statt.
+Bei jedem Diktat und bei „Verbindung ohne Mikrofon prüfen“ liest Sona die erste Android-Systemsprache. Ab Android 13 verwendet die App dafür LocaleManager, auf älteren Geräten die Systemressourcen. Der Rust-Provider sendet nur den unterstützten Sprachcode, beispielsweise `language=de` für de-AT oder `language=fr` für fr-CA. Regionen und Sprachvarianten entfallen. Für eine leere oder nicht unterstützte Systemsprache gilt Englisch. Es findet keine automatische Erkennung aus dem Audio statt.
 
 In der Darstellung „Kompakt“ zeigt die Tastatur den Code während der Aufnahme, bis die ersten Wörter erscheinen. Er erscheint auch im Prüfergebnis und im optionalen Diagnosebericht. Änderungen gelten ab der nächsten Aufnahme. Das deutsche Vosk-Modell bleibt unverändert.
 
@@ -62,48 +68,49 @@ Die Android-Tastatur verwendet im Anthropic-Modus ausschließlich den WebSocket-
 
 Nur der letzte Bericht bleibt im Arbeitsspeicher. Er enthält keine Rohdaten, Transkripte oder Zugangsdaten. Die Einstellung selbst bleibt gespeichert. Ausschalten, Abmelden oder Prozessende entfernt den Bericht.
 
-## Diktatkorrektur mit Claude
+## Diktatkorrektur
 
-Die Korrektur ist standardmäßig aus und unabhängig von der Spracherkennung. Sie nutzt Claude Haiku 4.5. Eine Cloud-Spracherkennung überträgt unabhängig von dieser Einstellung Audio.
+Die Korrektur ist standardmäßig aus und unabhängig von der Spracherkennung. Sie nutzt Claude Haiku 4.5 oder ein OpenAI-Modell. Eine Cloud-Spracherkennung überträgt unabhängig von dieser Einstellung Audio.
 
-1. Auf der Seite „Korrektur“ „Diktat korrigieren“ einschalten oder auf der Tastatur „Korrektur aus“ antippen und eine Anweisung wählen. Der Zustand bleibt nach dem Neustart erhalten. Bei Bedarf unter „Konten“ bei Claude anmelden.
+1. Unter „Konten“ bei Anthropic anmelden, für ein OpenAI-Modell siehe unten. Ohne gültige Anmeldung ist die Korrektur gesperrt.
+   Auf der Seite „Korrektur“ „Diktat korrigieren“ einschalten oder auf der Tastatur „Korrektur aus“ antippen und eine Anweisung wählen. Der Zustand bleibt nach dem Neustart erhalten.
 2. Unter „Anweisung“ stehen anfangs „Standard“ und „Caveman“. „Standard“ korrigiert Fehler, Füllwörter und Selbstkorrekturen und behält den Wortlaut bei. „Caveman“ kürzt stark. „Neue Anweisung“ legt weitere an, der Stift bearbeitet Name und Text. „Standard“ lässt sich mit „Standardtext“ zurücksetzen, aber nicht löschen, alle anderen sind löschbar. Wer die Korrektur schon vor diesem Update genutzt hat, behält „Caveman“ als Auswahl, einschließlich eines angepassten Textes. Alle Anweisungen gelten für beide Korrekturanbieter.
 
    Die Korrekturtaste auf der Tastatur zeigt die aktuelle Anweisung oder „Korrektur aus“, bei „Minimal“ ist es der Stift. Antippen öffnet die Auswahl mit „Aus“ und allen Anweisungen.
 
-3. Nach „Stopp“ zeigt die Tastatur den erkannten Text und „Korrigiere …“. „Original“ fügt sofort den erkannten Text ein, „Abbruch“ verwirft das Diktat. Danach wird eine spätere Antwort verworfen.
+3. Nach „Stopp“ zeigt die Tastatur den erkannten Text und „Korrigiere mit“ samt Modell, z. B. „Claude Haiku 4.5“. „Original“ fügt sofort den erkannten Text ein, „Abbruch“ verwirft das Diktat. Danach wird eine spätere Antwort verworfen.
 4. Der korrigierte Text wird direkt eingefügt. Solange der Cursor direkt hinter dem eingefügten Text steht, ersetzt „Original“ ihn durch den erkannten Text. Sona verfolgt dafür nur die Cursorposition und liest keinen Feldinhalt. Nach einer Cursorbewegung, einem Feldwechsel oder dem nächsten Diktat ist das Original nicht mehr wiederherstellbar.
 
-Nach Stopp gehen der bestätigte Text und die Anweisungen an Claude. Bei Fehlern oder nach zehn Sekunden wird das Original eingefügt. Ein fehlendes Modell deaktiviert die Korrektur. Auf der Seite „Diagnose“ stehen die Laufzeit und, soweit gemeldet, die Tokenzahlen. Siehe [Diktatkorrektur](../docs/DICTATION_CORRECTION.md).
+Nach Stopp gehen der bestätigte Text und die Anweisung an den Anbieter des gewählten Modells. Bei Fehlern oder nach zehn Sekunden wird das Original eingefügt. Ein nicht mehr verfügbares Modell deaktiviert die Korrektur. Auf der Seite „Diagnose“ stehen die Laufzeit und, soweit gemeldet, die Tokenzahlen. Siehe [Diktatkorrektur](../docs/DICTATION_CORRECTION.md).
 
-### Korrektur mit OpenAI über das ChatGPT-Abo
+### Korrektur mit OpenAI
 
 Sona meldet sich mit dem öffentlichen Codex-Client an, wie die Codex CLI ([Anmeldung](../docs/OPENAI_LOGIN.md)). Eine frühere Anmeldung über die Registrierung gilt als abgemeldet; Sona löscht sie lokal, danach einmal neu anmelden.
 
-**Experimentell.** Statt Claude kann ein OpenAI-Modell korrigieren. Sona nutzt dafür dein ChatGPT-Abo, ohne API-Key und ohne API-Abrechnung. Audio geht nie an OpenAI. Es korrigiert immer nur der gewählte Anbieter, ohne automatischen Wechsel.
+**Experimentell.** Statt Claude Haiku 4.5 kann ein OpenAI-Modell korrigieren. Sona nutzt dafür dein ChatGPT-Abo, ohne API-Key und ohne API-Abrechnung. Die Korrektur überträgt nur Text, nie Audio. Es korrigiert immer nur der gewählte Anbieter, ohne automatischen Wechsel.
 
-1. Auf der Seite „Korrektur“ das Modell „OpenAI“ wählen und unter „Konten“ bei ChatGPT „Im Browser anmelden“ antippen.
-2. Die Anmeldeseite öffnet sich im Systembrowser. Nach der Anmeldung leitet der Browser an `http://localhost:1455/auth/callback` zurück (Ausweichport 1457). Diese Adresse beantwortet Sona selbst auf dem Gerät. Damit Android Sona im Hintergrund nicht einfriert, läuft während der Anmeldung ein kurzer Vordergrunddienst mit der Benachrichtigung „Sona wartet auf ChatGPT“. Android beendet ihn nach etwa drei Minuten. Der Browser meldet „Sona ist angemeldet“. Danach zu Sona zurückwechseln.
-3. Nach der Anmeldung auf der Seite „Korrektur“ „OpenAI-Modell“ antippen. Die Liste stammt aus deinem Abo. „GPT-6.1 Terra“ ist als „empfohlen“ markiert: Im Vergleich mit der Anweisung „Caveman“ war es fast so schnell wie das schnellste Modell und lieferte die besten Ergebnisse.
-4. Dann die Korrektur einschalten. Status, Diagnose und die Rückkehr zum Original funktionieren wie bei Claude.
+1. Unter „Konten“ bei „OpenAI · ChatGPT-Subscription“ „Im Browser anmelden“ antippen.
+2. Die Anmeldeseite öffnet sich im Systembrowser. Nach der Anmeldung leitet der Browser an `http://localhost:1455/auth/callback` zurück (Ausweichport 1457). Diese Adresse beantwortet Sona selbst auf dem Gerät. Damit Android Sona im Hintergrund nicht einfriert, läuft während der Anmeldung ein kurzer Vordergrunddienst mit der Benachrichtigung „Sona wartet auf OpenAI“. Android beendet ihn nach etwa drei Minuten. Der Browser meldet „Sona ist angemeldet“. Danach zu Sona zurückwechseln.
+3. Nach der Anmeldung auf der Seite „Korrektur“ „OpenAI-Modell wählen“ antippen. Mit der Auswahl korrigiert dieses Modell. Später öffnet „Ändern“ die Liste wieder, „Abbrechen“ ändert nichts. Die Liste stammt aus deinem Abo. „GPT-6.1 Terra“ ist als „empfohlen“ markiert: Im Vergleich mit der Anweisung „Caveman“ war es fast so schnell wie das schnellste Modell und lieferte die besten Ergebnisse.
+4. Dann die Korrektur einschalten. Status, Diagnose und die Rückkehr zum Original funktionieren wie mit Claude Haiku 4.5.
 
-Die Seite „Konten“ zeigt beide Anmeldungen, jeweils mit ihrem Zweck, z. B. „Für Spracherkennung“ oder „Derzeit nicht verwendet“.
+Die Seite „Konten“ zeigt je Konto den Status und die möglichen Funktionen, unabhängig von der aktuellen Auswahl.
 
 Sona sendet die niedrigste Reasoning-Stufe, die das Modell laut Modellliste unterstützt, und `text.verbosity: low`, falls das Modell es kann. Beides speichert Sona mit der Modellwahl. Fehlt das, etwa bei einer Modellwahl aus einem älteren Build, lädt Sona die Modellliste beim ersten Diktat einmal nach (höchstens drei Sekunden). Das Modell einmal neu zu wählen behebt das dauerhaft. Die Seite „Diagnose“ zeigt die Reasoning-Stufe, die Token einschließlich Cache sowie die Zeiten für Modellliste, ersten und letzten Text sowie die Gesamtdauer.
 
 Dieser Rückweg über localhost ist für Android-Apps nicht offiziell dokumentiert. Mehrere veröffentlichte Android-Apps nutzen ihn. Bei Plus teilt sich Sona das Fünf-Stunden-Kontingent mit allen Apps, die das Abo nutzen. Kontolimits zeigt die Korrekturdiagnose an.
 
-Kontokennung und Refresh-Token liegen getrennt vom Claude-Zugang in `noBackupFilesDir/openai.v1`, verschlüsselt mit einem eigenen AES-GCM-Schlüssel im Android Keystore. Die Installationskennung liegt in den App-Einstellungen und bleibt nach der Abmeldung erhalten. „Abmelden“ widerruft den Zugang bei OpenAI und löscht Schlüssel, Datei und Modellwahl. Zum Wechsel des ChatGPT-Kontos zuerst abmelden.
+Kontokennung und Refresh-Token liegen getrennt vom Anthropic-Zugang in `noBackupFilesDir/openai.v1`, verschlüsselt mit einem eigenen AES-GCM-Schlüssel im Android Keystore. Die Installationskennung liegt in den App-Einstellungen und bleibt nach der Abmeldung erhalten. „Abmelden“ widerruft den Zugang bei OpenAI und löscht Schlüssel, Datei und Modellwahl. Zum Wechsel des OpenAI-Kontos zuerst abmelden.
 
 ### Spracherkennung mit OpenAI
 
-Experimentell. Auf der Seite „Spracherkennung“ „OpenAI“ antippen, die Übertragung bestätigen und unter „Konten“ mit ChatGPT anmelden. Ein Korrekturmodell ist dafür nicht nötig. Sona sendet die Aufnahme an `gpt-live-transcribe`, in der Android-Systemsprache. OpenAI hat diesen Zugang für Apps nicht freigegeben, er kann jederzeit entfallen. Laut OpenAI wird die Audioeingabe nicht abgerechnet. Technische Details: [OPENAI_LOGIN.md](../docs/OPENAI_LOGIN.md#live-transkription-experimentell).
+Experimentell. Unter „Konten“ bei OpenAI anmelden, dann auf der Seite „Spracherkennung“ „OpenAI · ChatGPT-Subscription“ antippen und die Übertragung bestätigen. Ein Korrekturmodell ist dafür nicht nötig. Sona sendet die Aufnahme an `gpt-live-transcribe`, in der Android-Systemsprache. OpenAI hat diesen Zugang für Apps nicht freigegeben, er kann jederzeit entfallen. Laut OpenAI wird die Audioeingabe nicht abgerechnet. Technische Details: [OPENAI_LOGIN.md](../docs/OPENAI_LOGIN.md#live-transkription-experimentell).
 
-## Anthropic Voice einrichten
+## Spracherkennung mit Anthropic einrichten
 
-1. Auf der Seite „Spracherkennung“ „Anthropic“ antippen und die Übertragung an den Cloud-Dienst bestätigen. Die Einstellung gilt für die gesamte Tastatur. Der aktive Modus steht über der Vorschau. Die bisherige Mock-Einstellung bleibt beim Update erhalten.
-2. Unter „Konten“ bei Claude „Im Browser anmelden“ wählen, den Hinweis prüfen und bei entsprechender Genehmigung den Browser öffnen. Auf claude.ai anmelden und den angezeigten Code vollständig kopieren. Über die App-Übersicht zu Sona zurückkehren, „Code eingeben“ wählen und mit „Übernehmen“ bestätigen. Das Eingabefeld ist verdeckt, Android-Autofill und das Speichern des Feldinhalts sind deaktiviert. Bei Bedarf zum Eingeben über „Wechsel“ eine vertrauenswürdige Tastatur wählen. Keine Geheimnisse im Chat, in Fehlerberichten oder in Screenshots teilen.
-3. „Voice ohne Mikrofon prüfen“ auf der Seite „Diagnose“ öffnet eine echte TLS-Verbindung. Der Provider überträgt Authentifizierung, Protokollparameter und eine kurze synthetische Stille. Diese Prüfung öffnet kein Mikrofon und bestätigt nur den Verbindungsaufbau. Sie kann eine Token-Erneuerung auslösen.
+1. Unter „Konten“ bei Anthropic „Im Browser anmelden“ wählen, den Hinweis prüfen und bei entsprechender Genehmigung den Browser öffnen. Auf claude.ai anmelden und den angezeigten Code vollständig kopieren. Über die App-Übersicht zu Sona zurückkehren, „Code eingeben“ wählen und mit „Übernehmen“ bestätigen. Das Eingabefeld ist verdeckt, Android-Autofill und das Speichern des Feldinhalts sind deaktiviert. Bei Bedarf zum Eingeben über „Wechsel“ eine vertrauenswürdige Tastatur wählen. Keine Geheimnisse im Chat, in Fehlerberichten oder in Screenshots teilen.
+2. Auf der Seite „Spracherkennung“ „Anthropic · Claude-Subscription“ antippen und die Übertragung an den Cloud-Dienst bestätigen. Die Einstellung gilt für die gesamte Tastatur. Der aktive Modus steht über der Vorschau. Die bisherige Mock-Einstellung bleibt beim Update erhalten.
+3. „Verbindung ohne Mikrofon prüfen“ auf der Seite „Diagnose“ öffnet eine echte TLS-Verbindung. Der Provider überträgt Authentifizierung, Protokollparameter und eine kurze synthetische Stille. Diese Prüfung öffnet kein Mikrofon und bestätigt nur den Verbindungsaufbau. Sie kann eine Token-Erneuerung auslösen.
 4. Zum Diktieren „Start“ drücken. Erst nach „Jetzt sprechen …“ sprechen. Sona überträgt das Mikrofon-Audio mit 16 kHz über WebSocket an Anthropic. Bereits gesendete Audiodaten lassen sich durch „Abbruch“ nicht zurückholen.
 5. „Abmelden“ unter „Konten“ entfernt die Anmeldung und den zugehörigen Schlüssel vom Gerät. Die Abmeldung widerruft keine bereits ausgestellten Berechtigungen beim Anbieter. Ein einfacher Wechsel zu Vosk behält den Zugang für eine spätere Auswahl.
 
