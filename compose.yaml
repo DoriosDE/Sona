@@ -13,7 +13,7 @@ x-rust: &rust
     - ./apps/android:/input/android:ro
     - cargo:/cache/cargo
     - target:/sona/target
-    - ./target/docker:/out
+    - ./dist:/out
 
 services:
   check:

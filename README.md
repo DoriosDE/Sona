@@ -40,8 +40,8 @@ Im Projektverzeichnis mit Docker Compose v2 oder neuer ausführen. Docker Deskto
 |---|---|
 | `docker compose run --rm check` | Prüft die Formatierung und führt Clippy für alle Workspace-Targets aus. |
 | `docker compose run --rm test` | Führt die Workspace-Tests, die Demo und die Offline-Korrektur aus der CI aus. |
-| `docker compose run --rm build` | Baut den Linux-Release und kopiert die CLI nach `target/docker/sona-cli`. |
-| `docker compose run --rm android` | Baut die testsignierte APK für ARM64 und x86-64, prüft sie und führt den JNI-Smoke-Test aus. Die APK liegt danach unter `target/docker/Sona-v<Version>.apk`. |
+| `docker compose run --rm build` | Baut den Linux-Release und kopiert die CLI nach `dist/sona-cli`. |
+| `docker compose run --rm android` | Baut die testsignierte APK für ARM64 und x86-64, prüft sie und führt den JNI-Smoke-Test aus. Die APK liegt danach unter `dist/Sona-v<Version>.apk`. |
 
 Für Android muss `ANDROID_HOME` auf ein lokales Android-SDK mit der bereits akzeptierten Lizenz unter `licenses/android-sdk-license` zeigen. Docker bindet diese Datei während der SDK-Installation als Build-Secret ein. Das Image verwendet JDK 21, Android 35, Build-Tools 35.0.0 und NDK 27.3.13750724. Der erste Build benötigt mehrere GB freien Platz.
 
