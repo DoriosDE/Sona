@@ -1,4 +1,5 @@
-//! JNI entry points for OpenAI over the user's ChatGPT plan. Text correction only.
+//! JNI entry points for OpenAI over the user's ChatGPT plan: text correction
+//! and experimental live transcription.
 //! Sign-in waits for the browser on localhost:1455 (or 1457) inside the app process. Kotlin polls the
 //! result, so the serial worker that the keyboard shares is never blocked.
 use super::{call, Engine};
@@ -9,7 +10,8 @@ use jni::{
 };
 use sona_core::{Error, Result};
 use sona_openai::{
-    revoke, OpenAiAccount, OpenAiClient, OpenAiCorrector, OpenAiOAuth, OpenAiSource, RefreshStore,
+    revoke, OpenAiAccount, OpenAiClient, OpenAiCorrector, OpenAiOAuth, OpenAiSource, OpenAiStt,
+    RefreshStore,
 };
 use std::{sync::Arc, time::Duration};
 use zeroize::Zeroizing;
@@ -188,6 +190,35 @@ pub extern "system" fn Java_de_sona_ime_Bridge_openaiWarmUp(env: JNIEnv, _: JObj
             engine.rt.spawn(async move { client.prepare().await });
         }
         Ok(String::new())
+    })
+}
+
+/// Starts a dictation with the saved sign-in and returns its language.
+#[no_mangle]
+pub extern "system" fn Java_de_sona_ime_Bridge_openaiStart(
+    env: JNIEnv,
+    _: JObject,
+    locale: JString,
+) -> jstring {
+    call(env, |engine, env| {
+        let language = OpenAiStt::dictation_language(&string(env, &locale)?);
+        engine.openai_voice = None;
+        let voice = Arc::new(OpenAiStt::with_client(engine.openai()?));
+        engine.begin(voice.clone(), &language)?;
+        engine.openai_voice = Some(voice);
+        Ok(language)
+    })
+}
+
+/// Server code of the last failed dictation. No text, no credentials.
+#[no_mangle]
+pub extern "system" fn Java_de_sona_ime_Bridge_openaiVoiceFailure(
+    env: JNIEnv,
+    _: JObject,
+) -> jstring {
+    call(env, |engine, _| {
+        let voice = engine.openai_voice.as_ref();
+        Ok(voice.and_then(|v| v.report().failure).unwrap_or_default())
     })
 }
 

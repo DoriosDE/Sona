@@ -29,18 +29,19 @@ internal class Providers(private val host:Activity):LinearLayout(host) {
     private var openaiPolling=false
     private val openaiLogin=host.action("Mit ChatGPT anmelden",ink,Color.WHITE){
         AlertDialog.Builder(host).setTitle("Mit ChatGPT anmelden?")
-            .setMessage("Sona nutzt dein ChatGPT-Abo für die Textkorrektur, ohne API-Key und ohne API-Abrechnung. Die Anmeldung öffnet sich im Browser. Danach leitet der Browser an Sona auf diesem Gerät zurück (localhost, Port 1455). Sona meldet sich dabei wie die Codex CLI an. Dieser Weg ist für Android-Apps nicht offiziell dokumentiert. Bei Plus teilt sich Sona das Fünf-Stunden-Kontingent mit anderen Apps, die das Abo nutzen.")
+            .setMessage("Sona nutzt dein ChatGPT-Abo für die Textkorrektur und, wenn du sie auswählst, für die Spracherkennung, ohne API-Key. Die Anmeldung öffnet sich im Browser. Danach leitet der Browser an Sona auf diesem Gerät zurück (localhost, Port 1455). Sona meldet sich dabei wie die Codex CLI an. Dieser Weg ist für Android-Apps nicht offiziell dokumentiert. Bei Plus teilt sich Sona das Fünf-Stunden-Kontingent mit anderen Apps, die das Abo nutzen.")
             .setNegativeButton("Zurück",null).setPositiveButton("Browser öffnen"){_,_->signInOpenAi()}.show()
     }
-    private val openaiModel=host.action("Modell wählen",ink,Color.WHITE){chooseModel()}
+    private val openaiModel=host.action("Korrekturmodell wählen",ink,Color.WHITE){chooseModel()}
     private val openaiCancel=host.action("Anmeldung abbrechen",slate,Color.WHITE){
         cancelOpenAi()
     }
     private val openaiLogout=host.action("Von ChatGPT abmelden",0xffe6ece9.toInt(),ink){
         AlertDialog.Builder(host).setTitle("Von ChatGPT abmelden?")
-            .setMessage("Sona widerruft den Zugang bei OpenAI und löscht ihn auf diesem Gerät. Die Korrektur mit OpenAI bleibt aus, bis du dich erneut anmeldest.")
+            .setMessage("Sona widerruft den Zugang bei OpenAI und löscht ihn auf diesem Gerät. Spracherkennung und Korrektur mit OpenAI bleiben aus, bis du dich erneut anmeldest. Statt der Spracherkennung mit OpenAI wird Vosk ausgewählt.")
             .setNegativeButton("Zurück",null).setPositiveButton("Abmelden"){_,_->
                 if(Corrections.reviser(host)==Reviser.OPENAI)Corrections.disable(host)
+                if(host.mode==Mode.OPENAI)select(Mode.VOSK)
                 openaiTask {OpenAi.logout(host)}
             }.show()
     }
@@ -104,10 +105,15 @@ internal class Providers(private val host:Activity):LinearLayout(host) {
                         .setMessage("Nach Start sendet Sona deine Aufnahme zur Transkription an Anthropic. Der Dienst ist experimentell und erfordert eine ausdrückliche Berechtigung. Es erfolgt kein automatischer Wechsel zu einem anderen Anbieter.")
                         .setNegativeButton("Zurück",null)
                         .setPositiveButton("Cloud auswählen"){_,_->select(option)}.show()
+                } else if(option==Mode.OPENAI && host.mode!=option){
+                    AlertDialog.Builder(host).setTitle("OpenAI zur Spracherkennung verwenden?")
+                        .setMessage("Nach Start sendet Sona deine Aufnahme zur Transkription an OpenAI. Der Zugang nutzt deine ChatGPT-Anmeldung, ist experimentell und von OpenAI für Apps nicht freigegeben. Er kann jederzeit entfallen. Es erfolgt kein automatischer Wechsel zu einem anderen Anbieter.")
+                        .setNegativeButton("Zurück",null)
+                        .setPositiveButton("Cloud auswählen"){_,_->select(option)}.show()
                 } else select(option)
-            }
-            choices.addView(button,Params(0,-1,if(option==Mode.CLOUD)1.45f else 1f).apply {
-                if(option==Mode.CLOUD)setMargins(host.dp(5),0,host.dp(5),0)
+            }.apply{setPadding(0,0,0,0)}
+            choices.addView(button,Params(0,-1,if(option==Mode.CLOUD)1.35f else 1f).apply {
+                if(option!=Mode.VOSK)leftMargin=host.dp(5)
             })
         }
         addView(description,Params(-1,-2).apply{topMargin=host.dp(10)})
@@ -221,6 +227,7 @@ internal class Providers(private val host:Activity):LinearLayout(host) {
             Mode.VOSK -> "Deutsch · Offline auf diesem Gerät. Audio wird lokal verarbeitet."
             Mode.MOCK -> "Lokaler Mikrofontest mit dem festen Ergebnis „Hallo von Sona.“"
             Mode.CLOUD -> "Cloud · Deine Aufnahme geht an Anthropic. Diktiersprache gemäß Android-Systemsprache, bei fehlender Unterstützung Englisch. Die Vorschau kommt direkt vom Server (Deepgram Nova 3 angefordert). Nur für freigegebene Voice-Zugänge. Ein API-Key oder Abo allein genügt nicht."
+            Mode.OPENAI -> "Cloud · Deine Aufnahme geht an OpenAI (gpt-live-transcribe). Diktiersprache gemäß Android-Systemsprache. Experimentell, benötigt die Anmeldung bei ChatGPT."
         }
         val reviser=Corrections.reviser(host)
         Reviser.entries.forEachIndexed { index,option ->
@@ -237,7 +244,7 @@ internal class Providers(private val host:Activity):LinearLayout(host) {
         correction.text="Korrektur mit "+reviser.title
         val on=Corrections.enabled(host)
         if(correction.isChecked!=on)correction.isChecked=on
-        val showOpenAi=reviser==Reviser.OPENAI
+        val showOpenAi=host.chatgpt
         val openaiShown=openai.visibility==View.VISIBLE
         openai.visibility=if(showOpenAi)View.VISIBLE else View.GONE
         if(showOpenAi && !openaiShown && !openaiPolling)openaiTask {OpenAi.status(host)}
@@ -328,7 +335,7 @@ internal class Providers(private val host:Activity):LinearLayout(host) {
                 openaiCancel.visibility=View.GONE
                 openaiLogin.visibility=View.VISIBLE
                 openaiInfo.text=done
-                if(OpenAi.model(host).isEmpty() && done.startsWith("Mit ChatGPT angemeldet"))chooseModel()
+                if(Corrections.reviser(host)==Reviser.OPENAI && OpenAi.model(host).isEmpty() && done.startsWith("Mit ChatGPT angemeldet"))chooseModel()
             }
         }
     }

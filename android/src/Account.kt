@@ -12,7 +12,8 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 
 internal enum class Mode(val title: String, val badge: String) {
-    VOSK("Vosk","DE · OFFLINE"), CLOUD("Anthropic","ANTHROPIC · CLOUD"), MOCK("Mock","MOCK")
+    VOSK("Vosk","DE · OFFLINE"), CLOUD("Anthropic","ANTHROPIC · CLOUD"),
+    OPENAI("OpenAI","OPENAI · CLOUD"), MOCK("Mock","MOCK")
 }
 internal val Context.mode: Mode get() {
     val old = if (prefs.getBoolean("mock",false)) Mode.MOCK else Mode.VOSK

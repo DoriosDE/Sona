@@ -55,6 +55,19 @@ impl OpenAiStt {
         }
     }
 
+    /// ISO 639-1 code of a locale tag, English without one. Never sends region or extensions.
+    pub fn dictation_language(tag: &str) -> String {
+        let base = tag.split(['-', '_']).next().unwrap_or_default();
+        let base = base.to_ascii_lowercase();
+        match base.as_str() {
+            "in" => "id".into(),
+            "iw" => "he".into(),
+            "nb" | "nn" => "no".into(),
+            code if code.len() == 2 && code.bytes().all(|b| b.is_ascii_lowercase()) => base,
+            _ => "en".into(),
+        }
+    }
+
     pub fn report(&self) -> SttReport {
         self.report.lock().map(|r| r.clone()).unwrap_or_default()
     }
@@ -75,5 +88,25 @@ impl Provider for OpenAiStt {
     async fn run(&self, io: &mut Stream) -> Result<()> {
         self.note(|r| *r = SttReport::default());
         self.stream(io).await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_locale_becomes_a_plain_language_code() {
+        let cases = [
+            ("de-DE", "de"),
+            ("pt_BR", "pt"),
+            ("nb-NO", "no"),
+            ("iw", "he"),
+            ("gsw-CH", "en"),
+            ("", "en"),
+        ];
+        for (tag, code) in cases {
+            assert_eq!(OpenAiStt::dictation_language(tag), code);
+        }
     }
 }

@@ -176,7 +176,7 @@ class Keyboard : InputMethodService() {
             Account.restore(this)
             Bridge.cloudWarmUp()
         }
-        if(Corrections.usesOpenAi(this))prepare {OpenAi.restore(this)}
+        if(mode==Mode.OPENAI || Corrections.usesOpenAi(this))prepare {OpenAi.restore(this)}
     }
     private fun prepare(work:()->Unit)=worker.execute {
         try {work()} catch(_:LinkageError) {} catch(_:Exception) {}
@@ -205,7 +205,7 @@ class Keyboard : InputMethodService() {
         restore=null
         active=t
         preview.text=when(t.mode){
-            Mode.MOCK, Mode.CLOUD -> "Mikrofon starten …"
+            Mode.MOCK, Mode.CLOUD, Mode.OPENAI -> "Mikrofon starten …"
             Mode.VOSK -> "Sprachmodell laden …"
         }
         cancel.text="Abbruch"
@@ -230,12 +230,18 @@ class Keyboard : InputMethodService() {
                     "transport failed","operation timed out" -> "Verbindung fehlgeschlagen"
                     "mic" -> "Mikrofon nicht verfügbar"
                     else -> "Aufnahme fehlgeschlagen"
-                })
+                },if(t.mode==Mode.OPENAI)voiceFailure() else "")
             }
         }
     }
-    private fun fail(t:Turn,msg:String)=main.post {
-        if(active===t){discard();idle(msg)}
+    /** Worker thread. OpenAI's error code for the failed dictation, if any. */
+    private fun voiceFailure()=try{Bridge.openaiVoiceFailure()}catch(_:Exception){""}catch(_:LinkageError){""}
+    private fun fail(t:Turn,msg:String,reason:String="")=main.post {
+        if(active===t){
+            discard()
+            idle(msg)
+            if(reason.isNotEmpty())status.text="Grund: $reason"
+        }
     }
 
     /** Main thread. Inserts exactly once per dictation: corrected text, or else the original. */
@@ -298,6 +304,11 @@ class Keyboard : InputMethodService() {
                 if(t.cancelled || mode!=t.mode)return
                 language=Bridge.cloudStart(diagnostics,systemLanguageTag())
             }
+            Mode.OPENAI -> {
+                OpenAi.restore(this)
+                if(t.cancelled || mode!=t.mode)return
+                language=Bridge.openaiStart(systemLanguageTag())
+            }
             Mode.MOCK -> Bridge.start("")
             Mode.VOSK -> {
                 val path=modelPath()
@@ -306,7 +317,10 @@ class Keyboard : InputMethodService() {
             }
         }
         if(Corrections.usesOpenAi(this))Bridge.openaiWarmUp()
-        val badge=if(t.mode==Mode.CLOUD)"Anthropic · $language" else t.mode.badge
+        val badge=when(t.mode){
+            Mode.CLOUD, Mode.OPENAI -> "${t.mode.title} · $language"
+            else -> t.mode.badge
+        }
         var finished=false
         try {
             // Record while the provider connects. Rust keeps the audio until then.

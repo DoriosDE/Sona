@@ -10,7 +10,7 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 
 /**
- * Sign in with ChatGPT for the correction (public Codex client, see docs/OPENAI_LOGIN.md).
+ * Sign in with ChatGPT for correction and speech recognition (public Codex client, see docs/OPENAI_LOGIN.md).
  * Separate Keystore key and file from the Claude login. Every Bridge call runs on [Account.worker].
  */
 internal object OpenAi {
@@ -100,7 +100,7 @@ internal object OpenAi {
     @Synchronized fun status(c:Context):String {
         if(!signedIn(c))return "Nicht bei ChatGPT angemeldet"
         val model=modelName(c)
-        return "Mit ChatGPT angemeldet · "+if(model.isEmpty())"Noch kein Modell gewählt" else "Modell $model"
+        return "Mit ChatGPT angemeldet · "+if(model.isEmpty())"Noch kein Korrekturmodell gewählt" else "Korrekturmodell $model"
     }
 
     @Synchronized fun restore(c:Context){

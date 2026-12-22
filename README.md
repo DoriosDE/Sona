@@ -209,7 +209,7 @@ Das Sprachprotokoll verwendet Mono-PCM mit je 500 ms Stille vor und nach dem Aud
 
 ## OpenAI über das ChatGPT-Abo
 
-**Experimentell.** `sona-openai` meldet sich mit der öffentlichen Codex-Client-ID `app_EMoamEEZ73f0CkXaXp7hrann` bei ChatGPT an. Der Ablauf ist in [docs/OPENAI_LOGIN.md](docs/OPENAI_LOGIN.md) beschrieben. Sona nutzt das Kontingent des ChatGPT-Abos für die Textkorrektur, ohne API-Key und ohne API-Abrechnung. Die Live-Transkription läuft mit derselben Anmeldung, bisher nur in `sona-cli`. OpenAI dokumentiert sie für Apps nicht, und die Abrechnung ist ungeklärt. Bei Plus teilen sich alle Apps, die das Abo nutzen, ein Fünf-Stunden-Kontingent.
+**Experimentell.** `sona-openai` meldet sich mit der öffentlichen Codex-Client-ID `app_EMoamEEZ73f0CkXaXp7hrann` bei ChatGPT an. Der Ablauf ist in [docs/OPENAI_LOGIN.md](docs/OPENAI_LOGIN.md) beschrieben. Sona nutzt das Kontingent des ChatGPT-Abos für die Textkorrektur, ohne API-Key und ohne API-Abrechnung. Die Live-Transkription läuft mit derselben Anmeldung in `sona-cli` und in der Android-Tastatur. OpenAI dokumentiert sie für Apps nicht. Laut OpenAI wird die Audioeingabe nicht abgerechnet. Bei Plus teilen sich alle Apps, die das Abo nutzen, ein Fünf-Stunden-Kontingent.
 
 ```sh
 cargo run --locked -p sona-cli -- openai login --profile-dir "$HOME/.sona-openai"

@@ -58,6 +58,9 @@ internal object Corrections {
 
 }
 
+/** ChatGPT sign-in is needed for speech recognition or for the correction with OpenAI. */
+internal val Context.chatgpt get()=mode==Mode.OPENAI || Corrections.reviser(this)==Reviser.OPENAI
+
 /** Claude login is needed for cloud speech recognition or for the Claude correction. */
 internal val Context.claude get()=mode==Mode.CLOUD ||
     (prefs.getBoolean("correction",false) && Corrections.reviser(this)==Reviser.ANTHROPIC)
