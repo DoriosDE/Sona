@@ -12,6 +12,8 @@ Die Einträge beschreiben den Entwicklungsverlauf. Die Zuordnung früherer Beoba
 - Die Standardanweisung der Korrektur behält den Wortlaut bei, statt den Text im Caveman-Stil zu kürzen. Das gilt auch außerhalb von Android, wenn keine eigene Anweisung gesetzt ist.
 - Android: Dunkelmodus nach Systemeinstellung.
 - Android: Der Mock ist ein Testmodus auf der Seite „Diagnose“.
+- Tastatur: Flachere Darstellung mit Symboltasten, etwa halb so hoch wie bisher. Auf der neuen Seite „Tastatur“ ist „Kompakt“ oder „Minimal“ wählbar.
+- Tastatur: „Original“ steht oben rechts statt auf der Starttaste. Meldungen verschwinden nach drei Sekunden, Fehler bleiben stehen.
 - Tastatur: Die Vorschau wächst auf bis zu vier Zeilen und zeigt immer die neuesten Wörter.
 - Tastatur: Neue Tasten „Löschen“, „Leerzeichen“ und „Enter“. „Enter“ übernimmt die Aktion des Feldes, z. B. „Suchen“.
 - Tastatur: Pegelanzeige während der Aufnahme, Vibration bei Aufnahmestart und Stopp.

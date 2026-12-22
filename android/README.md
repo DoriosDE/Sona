@@ -6,8 +6,8 @@ Die Tastatur führt den gemeinsamen Rust-Kern auf dem Gerät aus. Der Standard i
 
 1. Die testsignierte APK auf einem Gerät ab Android 9 mit ARM64 oder x86-64 installieren. Beim ersten Vosk-Diktat entpackt Sona das deutsche Modell in den privaten App-Speicher. Dafür zusätzlich rund 100 MB frei halten.
 2. Sona öffnen. Solange etwas fehlt, zeigt die Startseite die drei Schritte zur Einrichtung: die Mikrofonberechtigung erteilen, unter „Tastatur aktivieren“ die Eingabemethode „Sona Diktat“ zulassen und unter „Sona auswählen“ zur Tastatur wechseln. Android zeigt bei der Aktivierung eine Systemwarnung für Eingabemethoden an. Für den ersten Versuch ein leeres Testfeld ohne sensible Inhalte verwenden.
-3. In das Testfeld tippen, „Start“ drücken und auf „Jetzt sprechen …“ warten. Einen kurzen Satz auf Deutsch sagen. Beim ersten Laden kann es einige Sekunden dauern, bis das Mikrofon startet.
-4. Die Vorschau erscheint nur auf der Tastatur. „Stopp“ fügt den bestätigten Text ein. „Abbruch“ verwirft die Aufnahme. „Wechsel“ führt zur vorherigen Tastatur oder zur Systemauswahl.
+3. In das Testfeld tippen, die Mikrofontaste drücken und auf „Jetzt sprechen …“ warten. Einen kurzen Satz auf Deutsch sagen. Beim ersten Laden kann es einige Sekunden dauern, bis das Mikrofon startet.
+4. Die Vorschau erscheint nur auf der Tastatur. Dieselbe Taste stoppt die Aufnahme und fügt den bestätigten Text ein. Das Kreuz (Abbruch) verwirft die Aufnahme. Die Taste mit dem Tastatursymbol führt zur vorherigen Tastatur oder zur Systemauswahl.
 
    Die Vorschau wächst auf bis zu vier Zeilen, im Querformat auf zwei. Während der Aufnahme zeigt eine Pegelanzeige, ob das Mikrofon dich hört. Aufnahmestart und Stopp vibrieren, sofern die Berührungsvibration in Android eingeschaltet ist. „Löschen“ (halten zum Wiederholen), „Leerzeichen“ und „Enter“ bearbeiten den Text ohne Tastaturwechsel und ruhen während eines Diktats. „Enter“ trägt die Aktion des Feldes, z. B. „Suchen“.
 5. Für einen reproduzierbaren Test unter „Diagnose“ den „Testmodus (Mock)“ einschalten. Ausschalten stellt den vorherigen Anbieter wieder ein. Der Mock benötigt ebenfalls die Mikrofonfreigabe. Sein Ergebnis ist immer „Hallo von Sona.“.
@@ -16,12 +16,13 @@ Die Tastatur ist für normale Textfelder bestimmt. Als Passwort markierte Felder
 
 ## Aufbau der App
 
-Die Startseite zeigt, ob Sona bereit ist und wohin Aufnahme und Text gehen. Darunter führen vier Einträge zu eigenen Seiten:
+Die Startseite zeigt, ob Sona bereit ist und wohin Aufnahme und Text gehen. Darunter führen fünf Einträge zu eigenen Seiten:
 
 | Seite | Inhalt |
 |---|---|
 | Spracherkennung | Vosk, OpenAI oder Anthropic |
 | Korrektur | Schalter, Anweisungen und Modell |
+| Tastatur | Darstellung „Kompakt“ oder „Minimal“ und ein Feld zum Ausprobieren |
 | Konten | ChatGPT und Claude mit Zweck und Status, immer sichtbar |
 | Diagnose | Zeiten, letzte Korrektur, Voice-Prüfung für Anthropic, Testmodus |
 
@@ -29,11 +30,20 @@ Beim Abmelden gilt für beide Konten dieselbe Regel: Nutzt die Spracherkennung d
 
 Die App folgt dem hellen oder dunklen Modus von Android. Die Tastatur ist immer dunkel.
 
+### Darstellung der Tastatur
+
+Beide Darstellungen haben dieselben Funktionen. Der Standard ist „Kompakt“.
+
+- **Kompakt:** Über den Tasten steht dauerhaft eine Zeile mit Korrektur und Anbieter. Beim Diktat zeigt sie die Vorschau.
+- **Minimal:** Im Ruhezustand gibt es nur die Tastenzeile. Der Stift öffnet die Korrekturauswahl und ist grün, wenn die Korrektur an ist. Vorschau und Meldungen erscheinen bei Bedarf darüber. Anbieter, Sprachcode und Verbindungsstatus zeigt „Minimal“ nicht.
+
+Während eines Diktats sind Leerzeichen, Löschen und Enter ausgeblendet. Meldungen verschwinden nach drei Sekunden. Fehler und „Original“ bleiben stehen.
+
 ## Diktiersprache für Anthropic
 
 Bei jedem Diktat und bei „Voice ohne Mikrofon prüfen“ liest Sona die erste Android-Systemsprache. Ab Android 13 verwendet die App dafür LocaleManager, auf älteren Geräten die Systemressourcen. Der Rust-Provider sendet nur den unterstützten Sprachcode, beispielsweise `language=de` für de-AT oder `language=fr` für fr-CA. Regionen und Sprachvarianten entfallen. Für eine leere oder nicht unterstützte Systemsprache gilt Englisch. Es findet keine automatische Erkennung aus dem Audio statt.
 
-Die Tastatur zeigt den Code während der Aufnahme. Er erscheint auch im Prüfergebnis und im optionalen Diagnosebericht. Änderungen gelten ab der nächsten Aufnahme. Das deutsche Vosk-Modell bleibt unverändert.
+In der Darstellung „Kompakt“ zeigt die Tastatur den Code während der Aufnahme, bis die ersten Wörter erscheinen. Er erscheint auch im Prüfergebnis und im optionalen Diagnosebericht. Änderungen gelten ab der nächsten Aufnahme. Das deutsche Vosk-Modell bleibt unverändert.
 
 ## Vorschau mit Anthropic
 
@@ -57,7 +67,7 @@ Die Korrektur ist standardmäßig aus und unabhängig von der Spracherkennung. S
 1. Auf der Seite „Korrektur“ „Diktat korrigieren“ einschalten oder auf der Tastatur „Korrektur aus“ antippen und eine Anweisung wählen. Der Zustand bleibt nach dem Neustart erhalten. Bei Bedarf unter „Konten“ bei Claude anmelden.
 2. Unter „Anweisung“ stehen anfangs „Standard“ und „Caveman“. „Standard“ korrigiert Fehler, Füllwörter und Selbstkorrekturen und behält den Wortlaut bei. „Caveman“ kürzt stark. „Neue Anweisung“ legt weitere an, der Stift bearbeitet Name und Text. „Standard“ lässt sich mit „Standardtext“ zurücksetzen, aber nicht löschen, alle anderen sind löschbar. Wer die Korrektur schon vor diesem Update genutzt hat, behält „Caveman“ als Auswahl, einschließlich eines angepassten Textes. Alle Anweisungen gelten für beide Korrekturanbieter.
 
-   Die Korrekturtaste auf der Tastatur zeigt die aktuelle Anweisung oder „Korrektur aus“. Antippen öffnet die Auswahl mit „Aus“ und allen Anweisungen.
+   Die Korrekturtaste auf der Tastatur zeigt die aktuelle Anweisung oder „Korrektur aus“, bei „Minimal“ ist es der Stift. Antippen öffnet die Auswahl mit „Aus“ und allen Anweisungen.
 
 3. Nach „Stopp“ zeigt die Tastatur den erkannten Text und „Korrigiere …“. „Original“ fügt sofort den erkannten Text ein, „Abbruch“ verwirft das Diktat. Danach wird eine spätere Antwort verworfen.
 4. Der korrigierte Text wird direkt eingefügt. Solange der Cursor direkt hinter dem eingefügten Text steht, ersetzt „Original“ ihn durch den erkannten Text. Sona verfolgt dafür nur die Cursorposition und liest keinen Feldinhalt. Nach einer Cursorbewegung, einem Feldwechsel oder dem nächsten Diktat ist das Original nicht mehr wiederherstellbar.

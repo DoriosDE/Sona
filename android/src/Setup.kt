@@ -36,6 +36,7 @@ internal fun Context.systemLanguageTag():String {
 internal const val ink = 0xff172d32.toInt()
 internal const val mint = 0xffa6f3c7.toInt()
 internal const val slate = 0xff30494d.toInt()
+internal const val soft = 0xffb9cbc8.toInt()
 internal fun Context.dp(n: Int) = (resources.displayMetrics.density*n).toInt()
 internal fun Context.box(color: Int, radius: Int = 16) = GradientDrawable().apply {
     setColor(color)
@@ -64,7 +65,7 @@ internal val Context.imm get() = getSystemService(InputMethodManager::class.java
 /** One activity with a menu and its pages. */
 class Setup : Activity() {
     private enum class Page(val title:String) {
-        START("Sona"), SPEECH("Spracherkennung"), CORRECTION("Korrektur"), STYLE("Anweisung"),
+        START("Sona"), SPEECH("Spracherkennung"), CORRECTION("Korrektur"), STYLE("Anweisung"), KEYBOARD("Tastatur"),
         ACCOUNTS("Konten"), DIAGNOSTICS("Diagnose")
     }
     private val ui by lazy{Ui(this)}
@@ -175,6 +176,7 @@ class Setup : Activity() {
         when(page){
             Page.START -> startFields()
             Page.STYLE -> styleFields()
+            Page.KEYBOARD -> tryFields("Ausprobieren")
             else -> {}
         }
         render()
@@ -188,6 +190,7 @@ class Setup : Activity() {
             Page.START -> start()
             Page.SPEECH -> speech()
             Page.CORRECTION -> correction()
+            Page.KEYBOARD -> keyboard()
             Page.ACCOUNTS -> accountCards()
             Page.DIAGNOSTICS -> diagnostics()
             Page.STYLE -> {}
@@ -250,6 +253,7 @@ class Setup : Activity() {
             live.put(card().apply {
                 item(link("speech","mic","Spracherkennung",if(mode==Mode.MOCK)"Mock · Testmodus" else mode.title){open(Page.SPEECH)})
                 item(link("correction","pen","Korrektur",if(Corrections.enabled(this@Setup))Corrections.style(this@Setup).name+" · "+corrector() else "Aus",modelMissing()){open(Page.CORRECTION)})
+                item(link("keyboard","keyboard","Tastatur",look.title){open(Page.KEYBOARD)})
                 item(link("accounts","user","Konten",when {
                     gone.isNotEmpty() -> "$gone: Anmeldung fehlt"
                     Reviser.entries.any{state(it).signedIn==null} -> "Wird geprüft …"
@@ -261,9 +265,12 @@ class Setup : Activity() {
         }
     }
     private fun startFields() {
-        fixed.put(ui.heading("Diktat ausprobieren"),24)
-        fixed.put(test,8)
+        tryFields("Diktat ausprobieren")
         fixed.put(ui.note("Version "+packageManager.getPackageInfo(packageName,0).versionName),24)
+    }
+    private fun tryFields(title:String) {
+        fixed.put(ui.heading(title),24)
+        fixed.put(test,8)
     }
     private fun corrector()=when {
         Corrections.reviser(this)==Reviser.ANTHROPIC -> Reviser.ANTHROPIC.title
@@ -313,6 +320,18 @@ class Setup : Activity() {
         AlertDialog.Builder(this).setTitle("${option.title} zur Spracherkennung verwenden?").setMessage(text)
             .setNegativeButton("Zurück",null)
             .setPositiveButton("Verwenden"){_,_->useMode(option)}.show()
+    }
+
+    // Keyboard
+
+    private fun keyboard()=with(ui) {
+        live.put(heading("Darstellung"))
+        live.put(card().apply {
+            Look.entries.forEach { option ->
+                item(radio(option.name,option.title,option.detail,look==option){look=option})
+            }
+        },8)
+        live.put(note("Beide haben dieselben Funktionen."),12)
     }
 
     // Correction

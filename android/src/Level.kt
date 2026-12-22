@@ -10,7 +10,7 @@ import kotlin.math.sqrt
 /** Rolling microphone level, newest value on the right. Main thread only. */
 internal class Level(c:Context):View(c) {
     private val paint=Paint(Paint.ANTI_ALIAS_FLAG).apply{color=mint}
-    private val values=FloatArray(64)
+    private val values=FloatArray(192)
     private var next=0
     init {importantForAccessibility=IMPORTANT_FOR_ACCESSIBILITY_NO}
 

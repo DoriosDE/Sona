@@ -1,6 +1,7 @@
 package de.sona.ime
 
 import android.app.Activity
+import android.content.Context
 import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Color
@@ -13,6 +14,17 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.*
 
 internal typealias Params = LinearLayout.LayoutParams
+
+/** The build has no generated R class. */
+internal fun Context.iconId(name:String)=resources.getIdentifier("ic_$name","drawable",packageName)
+internal fun Context.icon(name:String,color:Int)=ImageView(this).apply {
+    setImageResource(iconId(name))
+    imageTintList=ColorStateList.valueOf(color)
+    scaleType=ImageView.ScaleType.CENTER
+    importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
+}
+internal fun Context.ripple(content:Drawable?,radius:Int,color:Int)=RippleDrawable(
+    ColorStateList.valueOf(color and 0xffffff or 0x28000000),content,box(Color.WHITE,radius))
 
 /** Colors and building blocks of the setup pages. Follows the light or dark mode of the system. */
 internal class Ui(private val c:Activity) {
@@ -37,13 +49,7 @@ internal class Ui(private val c:Activity) {
     fun note(value:String,color:Int=muted)=label(value,14,color)
     fun heading(value:String)=label(value,16,strong=true).apply{isAccessibilityHeading=true}
 
-    fun icon(name:String,color:Int=text)=ImageView(c).apply {
-        // The build has no generated R class.
-        setImageResource(c.resources.getIdentifier("ic_$name","drawable",c.packageName))
-        imageTintList=ColorStateList.valueOf(color)
-        scaleType=ImageView.ScaleType.CENTER
-        importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
-    }
+    fun icon(name:String,color:Int=text)=c.icon(name,color)
     fun iconButton(name:String,title:String,click:()->Unit)=icon(name).apply {
         importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_YES
         contentDescription=title
@@ -54,8 +60,7 @@ internal class Ui(private val c:Activity) {
         background=c.box(if(ok)mint else warnGround,24)
     }
 
-    private fun ripple(content:Drawable?,radius:Int)=RippleDrawable(
-        ColorStateList.valueOf(text and 0xffffff or 0x28000000),content,c.box(Color.WHITE,radius))
+    private fun ripple(content:Drawable?,radius:Int)=c.ripple(content,radius,text)
 
     fun button(value:String,primary:Boolean,click:()->Unit)=c.action(value,0,if(primary)onStrong else text,click).apply {
         typeface=medium
