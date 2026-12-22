@@ -27,6 +27,12 @@ internal class Providers(private val host:Activity):LinearLayout(host) {
     private val openaiBody=LinearLayout(host)
     private val openaiInfo=host.label("",14,slate)
     private var openaiPolling=false
+    /** Null until the credential store has been read once. */
+    private var openaiSignedIn:Boolean?=null
+    private val model=LinearLayout(host)
+    private val modelInfo=host.label("",14,slate)
+    private val openaiTitle:(String)->Unit
+    private val accountTitle:(String)->Unit
     private val openaiLogin=host.action("Mit ChatGPT anmelden",ink,Color.WHITE){
         AlertDialog.Builder(host).setTitle("Mit ChatGPT anmelden?")
             .setMessage("Sona nutzt dein ChatGPT-Abo für die Textkorrektur und, wenn du sie auswählst, für die Spracherkennung, ohne API-Key. Die Anmeldung öffnet sich im Browser. Danach leitet der Browser an Sona auf diesem Gerät zurück (localhost, Port 1455). Sona meldet sich dabei wie die Codex CLI an. Dieser Weg ist für Android-Apps nicht offiziell dokumentiert. Bei Plus teilt sich Sona das Fünf-Stunden-Kontingent mit anderen Apps, die das Abo nutzen.")
@@ -126,24 +132,11 @@ internal class Providers(private val host:Activity):LinearLayout(host) {
                 render()
             },Params(0,-1,1f).apply{if(index>0)leftMargin=host.dp(5)})
         }
-        openaiBody.orientation=VERTICAL
-        openaiInfo.setTextIsSelectable(true)
-        openaiBody.addView(openaiInfo,Params(-1,-2).apply{topMargin=host.dp(4)})
-        listOf(openaiLogin,openaiCancel,openaiModel).forEach {
-            openaiBody.addView(it,Params(-1,host.dp(50)).apply{topMargin=host.dp(8)})
-        }
-        openaiBody.addView(openaiLogout,Params(-1,host.dp(48)).apply{topMargin=host.dp(8)})
-        openaiCancel.visibility=View.GONE
-        fold(openai,"Anmeldung bei ChatGPT","foldOpenAi",openaiBody)
-        openai.visibility=View.GONE
-        addView(openai)
-        addView(account)
-        accountBody.orientation=VERTICAL
-        accountBody.addView(info,Params(-1,-2).apply{topMargin=host.dp(4)})
-        listOf(login,paste,cancel).forEach {
-            accountBody.addView(it,Params(-1,host.dp(50)).apply{topMargin=host.dp(8)})
-        }
-        accountBody.addView(edit,Params(-1,host.dp(48)).apply{topMargin=host.dp(10)})
+        model.orientation=VERTICAL
+        modelInfo.setTextIsSelectable(true)
+        model.addView(modelInfo)
+        model.addView(openaiModel,Params(-1,host.dp(50)).apply{topMargin=host.dp(8)})
+        addView(model,Params(-1,-2).apply{topMargin=host.dp(10)})
         correction.setTextColor(ink)
         correction.setOnCheckedChangeListener{_,on->
             if(on==Corrections.enabled(host))return@setOnCheckedChangeListener
@@ -157,6 +150,25 @@ internal class Providers(private val host:Activity):LinearLayout(host) {
                 .setMessage(Corrections.lastReport.ifEmpty{"Seit dem Start der App wurde noch keine Korrektur abgeschlossen."})
                 .setPositiveButton("Schließen",null).show()
         },Params(-1,host.dp(48)).apply{topMargin=host.dp(6)})
+        addView(host.label("Konten",19).apply{typeface=Typeface.DEFAULT_BOLD},Params(-1,-2).apply{topMargin=host.dp(22)})
+        openaiBody.orientation=VERTICAL
+        openaiInfo.setTextIsSelectable(true)
+        openaiBody.addView(openaiInfo,Params(-1,-2).apply{topMargin=host.dp(4)})
+        listOf(openaiLogin,openaiCancel).forEach {
+            openaiBody.addView(it,Params(-1,host.dp(50)).apply{topMargin=host.dp(8)})
+        }
+        openaiBody.addView(openaiLogout,Params(-1,host.dp(48)).apply{topMargin=host.dp(8)})
+        openaiCancel.visibility=View.GONE
+        openaiTitle=fold(openai,"foldOpenAi",openaiBody)
+        openai.visibility=View.GONE
+        addView(openai)
+        addView(account)
+        accountBody.orientation=VERTICAL
+        accountBody.addView(info,Params(-1,-2).apply{topMargin=host.dp(4)})
+        listOf(login,paste,cancel).forEach {
+            accountBody.addView(it,Params(-1,host.dp(50)).apply{topMargin=host.dp(8)})
+        }
+        accountBody.addView(edit,Params(-1,host.dp(48)).apply{topMargin=host.dp(10)})
         voice.orientation=VERTICAL
         voice.addView(verify,Params(-1,host.dp(48)).apply{topMargin=host.dp(6)})
         val report=host.action("Letzte Diagnose anzeigen",slate,Color.WHITE){
@@ -179,13 +191,14 @@ internal class Providers(private val host:Activity):LinearLayout(host) {
         voice.addView(report,Params(-1,host.dp(50)).apply{topMargin=host.dp(6)})
         accountBody.addView(voice)
         accountBody.addView(clear,Params(-1,host.dp(48)).apply{topMargin=host.dp(6)})
-        fold(account,"Anmeldung bei Claude","foldClaude",accountBody)
+        accountTitle=fold(account,"foldClaude",accountBody)
         account.visibility=View.GONE
         render()
     }
 
-    /** Puts [body] under a header that folds it. The state is kept per [key]. */
-    private fun fold(box:LinearLayout,title:String,key:String,body:View){
+    /** Puts [body] under a header that folds it. The state is kept per [key]. Returns the title setter. */
+    private fun fold(box:LinearLayout,key:String,body:View):(String)->Unit {
+        var title=""
         box.orientation=VERTICAL
         val header=host.label("",16).apply{
             typeface=Typeface.DEFAULT_BOLD
@@ -205,11 +218,35 @@ internal class Providers(private val host:Activity):LinearLayout(host) {
         show(!host.prefs.getBoolean(key,false))
         box.addView(header,Params(-1,-2).apply{topMargin=host.dp(10)})
         box.addView(body)
+        return {title=it;show(body.visibility==View.VISIBLE)}
+    }
+
+    /** Names what an account is currently needed for. */
+    private fun purpose(speech:Boolean,correction:Boolean)=
+        " · für "+listOfNotNull("Spracherkennung".takeIf{speech},"Korrektur".takeIf{correction}).joinToString(" und ")
+
+    /** The model belongs to the correction and only matters while OpenAI is selected there. */
+    private fun renderModel(){
+        model.visibility=if(Corrections.reviser(host)==Reviser.OPENAI)View.VISIBLE else View.GONE
+        openaiModel.visibility=if(openaiSignedIn==true)View.VISIBLE else View.GONE
+        val name=OpenAi.modelName(host)
+        modelInfo.text=when {
+            openaiSignedIn==null -> "Anmeldung wird geprüft …"
+            openaiSignedIn==false -> "Bitte zuerst unten bei „Konten“ mit ChatGPT anmelden."
+            name.isEmpty() -> "Noch kein Korrekturmodell gewählt"
+            else -> "Korrekturmodell: $name"
+        }
+    }
+
+    private fun showSignedIn(signedIn:Boolean){
+        openaiSignedIn=signedIn
+        openaiLogout.visibility=if(signedIn)View.VISIBLE else View.GONE
+        openaiLogin.text=if(signedIn)"Erneut mit ChatGPT anmelden" else "Mit ChatGPT anmelden"
+        renderModel()
     }
 
     private fun select(option:Mode){
         host.prefs.edit().putString("provider",option.name).apply()
-        if(!host.claude)Account.worker.execute{Bridge.loginCancel()}
         render()
     }
 
@@ -244,13 +281,17 @@ internal class Providers(private val host:Activity):LinearLayout(host) {
         correction.text="Korrektur mit "+reviser.title
         val on=Corrections.enabled(host)
         if(correction.isChecked!=on)correction.isChecked=on
+        renderModel()
         val showOpenAi=host.chatgpt
+        if(showOpenAi)openaiTitle("ChatGPT"+purpose(mode==Mode.OPENAI,reviser==Reviser.OPENAI))
         val openaiShown=openai.visibility==View.VISIBLE
         openai.visibility=if(showOpenAi)View.VISIBLE else View.GONE
         if(showOpenAi && !openaiShown && !openaiPolling)openaiTask {OpenAi.status(host)}
         voice.visibility=if(mode==Mode.CLOUD)View.VISIBLE else View.GONE
         val claude=host.claude
+        if(claude)accountTitle("Claude"+purpose(mode==Mode.CLOUD,reviser==Reviser.ANTHROPIC))
         val shown=account.visibility==View.VISIBLE
+        if(shown && !claude)Account.worker.execute{Bridge.loginCancel()}
         account.visibility=if(claude)View.VISIBLE else View.GONE
         if(claude && (!shown || mode==Mode.CLOUD))task { Account.status(host) }
     }
@@ -322,6 +363,7 @@ internal class Providers(private val host:Activity):LinearLayout(host) {
         Account.worker.execute {
             val done=try{if(OpenAi.pollLogin(host))OpenAi.status(host) else null}
                 catch(e:Exception){"Anmeldung fehlgeschlagen. "+openaiMessage(e)+openaiDetail()}
+            val signedIn=done!=null && OpenAi.signedIn(host)
             host.runOnUiThread {
                 if(host.isDestroyed){
                     SignInService.stop(host.applicationContext)
@@ -335,31 +377,33 @@ internal class Providers(private val host:Activity):LinearLayout(host) {
                 openaiCancel.visibility=View.GONE
                 openaiLogin.visibility=View.VISIBLE
                 openaiInfo.text=done
-                if(Corrections.reviser(host)==Reviser.OPENAI && OpenAi.model(host).isEmpty() && done.startsWith("Mit ChatGPT angemeldet"))chooseModel()
+                showSignedIn(signedIn)
+                if(signedIn && Corrections.reviser(host)==Reviser.OPENAI && OpenAi.model(host).isEmpty())chooseModel()
             }
         }
     }
 
     private fun chooseModel(){
-        openaiInfo.text="Modelle werden geladen …"
+        modelInfo.text="Modelle werden geladen …"
+        openaiModel.isEnabled=false
         Account.worker.execute {
             val models=try{OpenAi.models(host)}catch(e:Exception){
                 val text="Angemeldet, aber die Modellliste konnte nicht geladen werden. "+openaiMessage(e)+openaiDetail()
-                host.runOnUiThread{if(!host.isDestroyed)openaiInfo.text=text}
+                host.runOnUiThread{if(!host.isDestroyed){openaiModel.isEnabled=true;modelInfo.text=text}}
                 return@execute
             }catch(_:LinkageError){emptyList()}
             host.runOnUiThread {
                 if(host.isDestroyed)return@runOnUiThread
-                if(models.isEmpty()){openaiInfo.text="Das Abo bietet Sona derzeit kein Modell an.";return@runOnUiThread}
-                openaiInfo.text="Modell auswählen …"
+                openaiModel.isEnabled=true
+                if(models.isEmpty()){modelInfo.text="Das Abo bietet Sona derzeit kein Modell an.";return@runOnUiThread}
                 AlertDialog.Builder(host).setTitle("OpenAI-Modell")
                     .setItems(models.map{
                         if(it.slug==OpenAi.RECOMMENDED)it.name+" · empfohlen" else it.name
                     }.toTypedArray()){_,which->
                         OpenAi.selectModel(host,models[which])
-                        openaiTask {OpenAi.status(host)}
                     }
-                    .setNegativeButton("Abbrechen"){_,_->openaiTask {OpenAi.status(host)}}
+                    .setNegativeButton("Abbrechen",null)
+                    .setOnDismissListener{renderModel()}
                     .show()
             }
         }
@@ -403,9 +447,7 @@ internal class Providers(private val host:Activity):LinearLayout(host) {
             host.runOnUiThread {
                 if(host.isDestroyed)return@runOnUiThread
                 listOf(openaiLogin,openaiModel,openaiLogout).forEach{it.isEnabled=true}
-                openaiModel.visibility=if(signedIn)View.VISIBLE else View.GONE
-                openaiLogout.visibility=if(signedIn)View.VISIBLE else View.GONE
-                openaiLogin.text=if(signedIn)"Erneut mit ChatGPT anmelden" else "Mit ChatGPT anmelden"
+                showSignedIn(signedIn)
                 // Without a running sign-in, offer sign-in again instead of cancel.
                 if(!openaiPolling)showSignIn()
                 openaiInfo.text=result

@@ -2,6 +2,12 @@
 
 Die Einträge beschreiben den Entwicklungsverlauf. Die Zuordnung früherer Beobachtungen zu veröffentlichten Builds ist offen.
 
+## Unveröffentlicht
+
+- Android: Die Anmeldungen bei ChatGPT und Claude stehen in einem eigenen Abschnitt „Konten“. Jedes Konto nennt seinen Zweck und erscheint, sobald der Anbieter ausgewählt ist.
+- Android: „Korrekturmodell wählen“ steht bei der Diktatkorrektur und erscheint nur, wenn dort OpenAI ausgewählt ist.
+- Android: Nach der Anmeldung bei ChatGPT erscheint „Von ChatGPT abmelden“ sofort.
+
 ## v0.3.2 – Spracherkennung mit OpenAI in Android
 
 - Experimentell: Die Tastatur kann Diktate mit der ChatGPT-Anmeldung über `gpt-live-transcribe` erkennen. Auswahl unter „Spracherkennung“, mit Bestätigung vor der ersten Übertragung.

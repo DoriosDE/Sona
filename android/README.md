@@ -51,12 +51,12 @@ Sona meldet sich mit dem öffentlichen Codex-Client an, wie die Codex CLI ([Anme
 
 **Experimentell.** Statt Claude kann ein OpenAI-Modell korrigieren. Sona nutzt dafür dein ChatGPT-Abo, ohne API-Key und ohne API-Abrechnung. Audio geht nie an OpenAI. Es korrigiert immer nur der gewählte Anbieter, ohne automatischen Wechsel.
 
-1. In der Einrichtung unter „Diktatkorrektur“ „OpenAI · ChatGPT-Abo“ wählen und „Mit ChatGPT anmelden“ antippen.
+1. In der Einrichtung unter „Diktatkorrektur“ „OpenAI · ChatGPT-Abo“ wählen und weiter unten bei „Konten“ „Mit ChatGPT anmelden“ antippen.
 2. Die Anmeldeseite öffnet sich im Systembrowser. Nach der Anmeldung leitet der Browser an `http://localhost:1455/auth/callback` zurück (Ausweichport 1457). Diese Adresse beantwortet Sona selbst auf dem Gerät. Damit Android Sona im Hintergrund nicht einfriert, läuft während der Anmeldung ein kurzer Vordergrunddienst mit der Benachrichtigung „Sona wartet auf ChatGPT“. Android beendet ihn nach etwa drei Minuten. Der Browser meldet „Sona ist angemeldet“. Danach zu Sona zurückwechseln.
-3. Nach der Anmeldung „Korrekturmodell wählen“ antippen. Die Liste stammt aus deinem Abo. „GPT-6.1 Terra“ ist als „empfohlen“ markiert: Im Vergleich mit der Standard-Korrekturanweisung war es fast so schnell wie das schnellste Modell und lieferte die besten Ergebnisse.
+3. Nach der Anmeldung unter „Diktatkorrektur“ „Korrekturmodell wählen“ antippen. Die Liste stammt aus deinem Abo. „GPT-6.1 Terra“ ist als „empfohlen“ markiert: Im Vergleich mit der Standard-Korrekturanweisung war es fast so schnell wie das schnellste Modell und lieferte die besten Ergebnisse.
 4. Dann die Korrektur einschalten. Status, Diagnose und die Rückkehr zum Original funktionieren wie bei Claude.
 
-Die Anmeldebereiche „Anmeldung bei ChatGPT“ und „Anmeldung bei Claude“ stehen über dem Korrekturschalter und lassen sich über ihre Überschrift einklappen. Sona merkt sich den Zustand.
+Unter „Konten“ stehen die Anmeldungen der ausgewählten Anbieter, jeweils mit ihrem Zweck, z. B. „ChatGPT · für Spracherkennung“. Sie erscheinen, sobald der Anbieter ausgewählt ist, auch bei ausgeschalteter Korrektur. Beide lassen sich über ihre Überschrift einklappen. Sona merkt sich den Zustand.
 
 Sona sendet die niedrigste Reasoning-Stufe, die das Modell laut Modellliste unterstützt, und `text.verbosity: low`, falls das Modell es kann. Beides speichert Sona mit der Modellwahl. Fehlt das, etwa bei einer Modellwahl aus einem älteren Build, lädt Sona die Modellliste beim ersten Diktat einmal nach (höchstens drei Sekunden). Einmal „Korrekturmodell wählen“ behebt das dauerhaft. „Letzte Korrekturdiagnose“ zeigt die Reasoning-Stufe, die Token einschließlich Cache sowie die Zeiten für Modellliste, ersten und letzten Text sowie die Gesamtdauer.
 
@@ -66,12 +66,12 @@ Kontokennung und Refresh-Token liegen getrennt vom Claude-Zugang in `noBackupFil
 
 ### Spracherkennung mit OpenAI
 
-Experimentell. Unter „Spracherkennung“ auf „OpenAI“ tippen, die Übertragung bestätigen und mit ChatGPT anmelden. Ein Korrekturmodell ist dafür nicht nötig. Sona sendet die Aufnahme an `gpt-live-transcribe`, in der Android-Systemsprache. OpenAI hat diesen Zugang für Apps nicht freigegeben, er kann jederzeit entfallen. Laut OpenAI wird die Audioeingabe nicht abgerechnet. Technische Details: [OPENAI_LOGIN.md](../docs/OPENAI_LOGIN.md#live-transkription-experimentell).
+Experimentell. Unter „Spracherkennung“ auf „OpenAI“ tippen, die Übertragung bestätigen und unter „Konten“ mit ChatGPT anmelden. Ein Korrekturmodell ist dafür nicht nötig. Sona sendet die Aufnahme an `gpt-live-transcribe`, in der Android-Systemsprache. OpenAI hat diesen Zugang für Apps nicht freigegeben, er kann jederzeit entfallen. Laut OpenAI wird die Audioeingabe nicht abgerechnet. Technische Details: [OPENAI_LOGIN.md](../docs/OPENAI_LOGIN.md#live-transkription-experimentell).
 
 ## Anthropic Voice einrichten
 
 1. Im Sona-Fenster unter „Spracherkennung“ auf „Anthropic“ tippen und die Übertragung an den Cloud-Dienst bestätigen. Die Einstellung gilt für die gesamte Tastatur. Der aktive Modus steht über der Vorschau. Die bisherige Mock-Einstellung bleibt beim Update erhalten.
-2. „Bei Claude anmelden“ wählen, den Hinweis prüfen und bei entsprechender Genehmigung den Browser öffnen. Auf claude.ai anmelden und den angezeigten Code vollständig kopieren. Über die App-Übersicht zu Sona zurückkehren, „Autorisierungscode eingeben“ wählen und mit „Übernehmen“ bestätigen. Alternativ gibt es „Token manuell einrichten“. Das Eingabefeld ist verdeckt, Android-Autofill und das Speichern des Feldinhalts sind deaktiviert. Bei Bedarf zum Eingeben über „Wechsel“ eine vertrauenswürdige Tastatur wählen. Keine Geheimnisse im Chat, in Fehlerberichten oder in Screenshots teilen.
+2. Unter „Konten“ „Bei Claude anmelden“ wählen, den Hinweis prüfen und bei entsprechender Genehmigung den Browser öffnen. Auf claude.ai anmelden und den angezeigten Code vollständig kopieren. Über die App-Übersicht zu Sona zurückkehren, „Autorisierungscode eingeben“ wählen und mit „Übernehmen“ bestätigen. Alternativ gibt es „Token manuell einrichten“. Das Eingabefeld ist verdeckt, Android-Autofill und das Speichern des Feldinhalts sind deaktiviert. Bei Bedarf zum Eingeben über „Wechsel“ eine vertrauenswürdige Tastatur wählen. Keine Geheimnisse im Chat, in Fehlerberichten oder in Screenshots teilen.
 3. „Voice ohne Mikrofon prüfen“ öffnet eine echte TLS-Verbindung. Der Provider überträgt Authentifizierung, Protokollparameter und eine kurze synthetische Stille. Diese Prüfung öffnet kein Mikrofon und bestätigt nur den Verbindungsaufbau. Sie kann eine Token-Erneuerung auslösen.
 4. Zum Diktieren „Start“ drücken. Erst nach „Jetzt sprechen …“ sprechen. Sona überträgt das Mikrofon-Audio mit 16 kHz über WebSocket an Anthropic. Bereits gesendete Audiodaten lassen sich durch „Abbruch“ nicht zurückholen.
 5. „Lokal abmelden“ entfernt die Anmeldung und den zugehörigen Schlüssel und wählt Vosk. Die Abmeldung widerruft keine bereits ausgestellten Berechtigungen beim Anbieter. Ein einfacher Wechsel zu Vosk behält den Zugang für eine spätere Auswahl.

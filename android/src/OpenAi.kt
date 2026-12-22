@@ -97,11 +97,8 @@ internal object OpenAi {
 
     @Synchronized fun signedIn(c:Context)=try{read(c)?.let{(a,t)->t.fill(0);a.isNotEmpty()}==true}catch(_:Exception){false}
 
-    @Synchronized fun status(c:Context):String {
-        if(!signedIn(c))return "Nicht bei ChatGPT angemeldet"
-        val model=modelName(c)
-        return "Mit ChatGPT angemeldet · "+if(model.isEmpty())"Noch kein Korrekturmodell gewählt" else "Korrekturmodell $model"
-    }
+    @Synchronized fun status(c:Context)=
+        if(signedIn(c))"Mit ChatGPT angemeldet" else "Nicht bei ChatGPT angemeldet"
 
     @Synchronized fun restore(c:Context){
         if(configured)return
