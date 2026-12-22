@@ -8,6 +8,8 @@ pub struct AnthropicClient {
     pub(crate) auth: AnthropicAuth,
     stt: Option<watch::Sender<ServiceAccess>>,
     correction: Option<watch::Sender<ServiceAccess>>,
+    #[cfg(feature = "correction")]
+    http: std::sync::OnceLock<reqwest::Client>,
 }
 
 #[cfg(feature = "correction")]
@@ -44,6 +46,8 @@ impl AnthropicClient {
             stt: cfg!(feature = "stt").then(|| watch::channel(ServiceAccess::Unknown).0),
             correction: cfg!(feature = "correction")
                 .then(|| watch::channel(ServiceAccess::Unknown).0),
+            #[cfg(feature = "correction")]
+            http: Default::default(),
         }
     }
 
@@ -76,6 +80,16 @@ impl AnthropicClient {
         }
     }
 
+    /// Later corrections reuse an open connection.
+    #[cfg(feature = "correction")]
+    pub(crate) fn http(&self) -> Result<reqwest::Client> {
+        if let Some(http) = self.http.get() {
+            return Ok(http.clone());
+        }
+        let http = crate::correction::http_client()?;
+        Ok(self.http.get_or_init(|| http).clone())
+    }
+
     pub fn new(value: &str) -> Result<Self> {
         Ok(Self::with_token(AccessToken::new(value, None)?))
     }
@@ -95,6 +109,12 @@ impl AnthropicClient {
 
     pub fn auth_status(&self) -> watch::Receiver<AuthStatus> {
         self.auth.auth_status()
+    }
+
+    /// Renew a missing or expired token in the background, before the user starts to speak.
+    /// Needs a Tokio runtime context.
+    pub fn warm_up(&self) {
+        self.auth.warm_up()
     }
 
     pub async fn prepare(&self) -> Result<()> {

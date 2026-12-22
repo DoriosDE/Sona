@@ -77,6 +77,7 @@ where
 type Token = Arc<AccessToken>;
 enum Command {
     Acquire(Option<Token>, oneshot::Sender<Result<Token>>),
+    WarmUp,
     #[cfg(any(feature = "stt", feature = "correction"))]
     Denied(Token, oneshot::Sender<()>),
 }
@@ -250,6 +251,15 @@ impl Manager {
         }
     }
 
+    /// Nobody waits for this result. Being offline here must not delay the next real use.
+    async fn warm_up(&mut self) {
+        let cooling = self.retry.as_ref().is_some_and(|(t, _)| Instant::now() < *t);
+        let _ = self.get(None).await;
+        if !cooling && matches!(self.retry, Some((_, Error::Transport | Error::Timeout))) {
+            self.retry = None;
+        }
+    }
+
     async fn run(mut self, mut rx: mpsc::Receiver<Command>, background: bool) {
         loop {
             let next = self
@@ -264,6 +274,7 @@ impl Manager {
                     Some(Command::Acquire(rejected,reply))=>{
                         let _=reply.send(self.get(rejected).await);
                     }
+                    Some(Command::WarmUp)=>self.warm_up().await,
                     #[cfg(any(feature = "stt", feature = "correction"))]
                     Some(Command::Denied(t,reply))=>{
                         if self.token.as_ref().is_some_and(|old|Arc::ptr_eq(old,&t)){
@@ -314,6 +325,12 @@ impl AnthropicAuth {
     }
     pub fn auth_status(&self) -> watch::Receiver<AuthStatus> {
         self.status.subscribe()
+    }
+    /// Renew a missing or expired token in the background. Needs a Tokio runtime context.
+    pub fn warm_up(&self) {
+        if self.source.is_some() {
+            let _ = self.channel().try_send(Command::WarmUp);
+        }
     }
     /// Optional warm-up before opening the microphone, also suitable for app resume.
     pub async fn prepare(&self) -> Result<()> {
@@ -460,6 +477,40 @@ mod tests {
         assert_eq!(p.prepare().await, Err(Error::Unauthorized));
         assert_eq!(count.load(Ordering::SeqCst), 1);
         assert_eq!(*p.auth_status().borrow(), AuthStatus::SignInRequired);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn warm_up_saves_the_refresh_and_offline_does_not_block_the_next_use() {
+        let calls = Arc::new(AtomicUsize::new(0));
+        let c = calls.clone();
+        let p = AnthropicAuth::with_on_demand_source(Arc::new(move || {
+            let n = c.fetch_add(1, Ordering::SeqCst);
+            async move {
+                if n == 0 {
+                    return Err(Error::Transport);
+                }
+                AccessToken::new("ok", None)
+            }
+        }));
+        p.warm_up();
+        pass(Duration::from_millis(1)).await;
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+        p.warm_up();
+        pass(Duration::from_millis(1)).await;
+        assert_eq!(calls.load(Ordering::SeqCst), 2);
+        p.prepare().await.unwrap();
+        assert_eq!(calls.load(Ordering::SeqCst), 2);
+
+        let offline = AnthropicAuth::with_on_demand_source(Arc::new({
+            let calls = calls.clone();
+            move || {
+                calls.fetch_add(1, Ordering::SeqCst);
+                async { Err(Error::Transport) }
+            }
+        }));
+        offline.warm_up();
+        assert_eq!(offline.prepare().await, Err(Error::Transport));
+        assert_eq!(calls.load(Ordering::SeqCst), 4);
     }
 
     #[tokio::test(start_paused = true)]

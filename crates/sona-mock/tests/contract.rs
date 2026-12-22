@@ -47,12 +47,12 @@ async fn rejects_invalid_and_empty_frames() {
 #[tokio::test]
 async fn bounded_backpressure() {
     let s = Session::start(Arc::new(Count), "en").unwrap();
-    for _ in 0..100 {
+    for _ in 0..750 {
         s.try_push(&[1]).unwrap();
     }
     assert_eq!(s.try_push(&[1]), Err(Error::Busy));
     s.push(&[1]).await.unwrap();
-    assert_eq!(s.finish().await.unwrap(), "en 101");
+    assert_eq!(s.finish().await.unwrap(), "en 751");
 }
 #[tokio::test]
 async fn partial_then_cancel_or_drop() {

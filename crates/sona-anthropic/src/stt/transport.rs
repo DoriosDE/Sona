@@ -144,6 +144,12 @@ async fn send<S: AsyncRead + AsyncWrite + Unpin>(
         .map_err(map_error)
 }
 
+/// Speech recorded while connecting arrives in one burst. Right after it the server may
+/// still be working on that part. Assumes it catches up at twice the speed of speech.
+fn backlog(samples: usize, open: Duration) -> Duration {
+    Duration::from_secs_f64(samples as f64 / SAMPLE_RATE as f64).saturating_sub(open * 2)
+}
+
 /// Keep reading while sending. A pause commits one segment, never the whole session.
 /// After the end marker allow delayed corrections, with a fixed upper time bound.
 async fn exchange<S: AsyncRead + AsyncWrite + Unpin>(
@@ -162,6 +168,9 @@ async fn exchange<S: AsyncRead + AsyncWrite + Unpin>(
     keep.set_missed_tick_behavior(MissedTickBehavior::Skip);
     let mut draining = false;
     let mut had_audio = false;
+    let opened = Instant::now();
+    let mut sent = 0;
+    let mut settled = opened;
     let mut end = Instant::now();
     let mut until = end;
     loop {
@@ -170,6 +179,7 @@ async fn exchange<S: AsyncRead + AsyncWrite + Unpin>(
             frame=io.recv(), if !draining => match frame {
                 Some(samples)=>{
                     had_audio=true;
+                    sent+=samples.len();
                     let bytes = encode(samples);
                     send(&mut ws,Message::binary(bytes)).await?;
                 }
@@ -180,8 +190,9 @@ async fn exchange<S: AsyncRead + AsyncWrite + Unpin>(
                     send(&mut ws,Message::text(FLUSH)).await?;
                     draining=true;
                     let now=Instant::now();
-                    end=now+Duration::from_secs(5);
-                    until=now+Duration::from_millis(1500);
+                    settled=now+backlog(sent,now-opened);
+                    end=settled+Duration::from_secs(5);
+                    until=settled+Duration::from_millis(1500);
                 }
             },
             _=tokio::time::sleep_until(until), if draining => break,
@@ -190,7 +201,7 @@ async fn exchange<S: AsyncRead + AsyncWrite + Unpin>(
                     let update=apply(io,&text,trace)?;
                     if draining {
                         until=match update {
-                            Update::Endpoint=>end.min(Instant::now()+Duration::from_millis(350)),
+                            Update::Endpoint=>end.min(settled.max(Instant::now())+Duration::from_millis(350)),
                             Update::Interim=>end,
                             Update::Other=>until
                         }
