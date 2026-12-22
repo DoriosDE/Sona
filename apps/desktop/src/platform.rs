@@ -74,7 +74,10 @@ unsafe extern "system" fn on_key(code: i32, wparam: WPARAM, lparam: LPARAM) -> L
                 None => Key::Other,
             };
             let down = matches!(wparam as u32, WM_KEYDOWN | WM_SYSKEYDOWN);
-            let held = MODIFIERS.iter().filter(|(vk, _)| is_down(*vk)).fold(0, |h, (_, b)| h | b);
+            let held = MODIFIERS
+                .iter()
+                .filter(|(vk, _)| is_down(*vk))
+                .fold(0, |h, (_, b)| h | b);
             let active = ACTIVE.load(Ordering::SeqCst);
             let out = HOTKEY
                 .with_borrow_mut(|hotkey| hotkey.event(held, key, down, Instant::now(), active));
@@ -195,7 +198,9 @@ pub enum Inserted {
 pub fn insert(text: &str, target: Window, owner: Window) -> Result<Inserted, String> {
     // Held keys would turn Ctrl + V into another shortcut.
     let released = wait(Duration::from_millis(1500), || {
-        ![VK_CONTROL, VK_LWIN, VK_RWIN, VK_SHIFT, VK_MENU].iter().any(|vk| is_down(*vk))
+        ![VK_CONTROL, VK_LWIN, VK_RWIN, VK_SHIFT, VK_MENU]
+            .iter()
+            .any(|vk| is_down(*vk))
     });
     let before = {
         let clipboard = Clipboard::open(owner)?;
@@ -240,9 +245,11 @@ struct Clipboard;
 impl Clipboard {
     fn open(owner: Window) -> Result<Self, String> {
         // Another application may hold the clipboard for a moment.
-        wait(Duration::from_millis(500), || unsafe { OpenClipboard(owner.hwnd()) != 0 })
-            .then_some(Self)
-            .ok_or_else(|| "clipboard is busy".into())
+        wait(Duration::from_millis(500), || unsafe {
+            OpenClipboard(owner.hwnd()) != 0
+        })
+        .then_some(Self)
+        .ok_or_else(|| "clipboard is busy".into())
     }
 
     /// Everything that is plain memory. Windows derives bitmaps and metafiles from the other formats.
@@ -254,14 +261,24 @@ impl Clipboard {
             if format == 0 {
                 return formats;
             }
-            let handles = [CF_BITMAP, CF_PALETTE, CF_METAFILEPICT, CF_ENHMETAFILE, CF_OWNERDISPLAY];
+            let handles = [
+                CF_BITMAP,
+                CF_PALETTE,
+                CF_METAFILEPICT,
+                CF_ENHMETAFILE,
+                CF_OWNERDISPLAY,
+            ];
             let owned = CF_PRIVATEFIRST.into()..=u32::from(CF_GDIOBJFIRST) + 0xFF;
             if handles.iter().any(|h| u32::from(*h) == format) || owned.contains(&format) {
                 continue;
             }
             unsafe {
                 let handle = GetClipboardData(format);
-                let data = if handle.is_null() { null_mut() } else { GlobalLock(handle) };
+                let data = if handle.is_null() {
+                    null_mut()
+                } else {
+                    GlobalLock(handle)
+                };
                 if !data.is_null() {
                     let bytes = std::slice::from_raw_parts(data.cast::<u8>(), GlobalSize(handle));
                     formats.push((format, bytes.to_vec()));
@@ -305,7 +322,11 @@ impl Drop for Clipboard {
 fn put(format: u32, bytes: &[u8]) -> Result<(), String> {
     unsafe {
         let memory = GlobalAlloc(GMEM_MOVEABLE, bytes.len().max(1));
-        let data = if memory.is_null() { null_mut() } else { GlobalLock(memory) };
+        let data = if memory.is_null() {
+            null_mut()
+        } else {
+            GlobalLock(memory)
+        };
         if data.is_null() {
             return Err("out of memory for the clipboard".into());
         }

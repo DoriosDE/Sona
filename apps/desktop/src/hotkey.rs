@@ -58,7 +58,11 @@ impl Hotkey {
         match key {
             Key::Modifier(bit) => {
                 let before = complete(self.held);
-                self.held = if down { self.held | bit } else { self.held & !bit };
+                self.held = if down {
+                    self.held | bit
+                } else {
+                    self.held & !bit
+                };
                 match (before, complete(self.held)) {
                     (false, true) => {
                         out.mask_menu = true;
@@ -119,13 +123,22 @@ mod tests {
 
     impl Keys {
         fn new() -> Self {
-            Self { hotkey: Hotkey::default(), held: 0, active: false, zero: Instant::now() }
+            Self {
+                hotkey: Hotkey::default(),
+                held: 0,
+                active: false,
+                zero: Instant::now(),
+            }
         }
         fn send(&mut self, key: Key, down: bool, ms: u64) -> Outcome {
             let now = self.zero + Duration::from_millis(ms);
             let out = self.hotkey.event(self.held, key, down, now, self.active);
             if let Key::Modifier(bit) = key {
-                self.held = if down { self.held | bit } else { self.held & !bit };
+                self.held = if down {
+                    self.held | bit
+                } else {
+                    self.held & !bit
+                };
             }
             match out.action {
                 Some(Action::Start) => self.active = true,
@@ -162,7 +175,11 @@ mod tests {
         assert_eq!(k.act(WIN, true, 0), Some(Action::Start));
         assert_eq!(k.act(WIN, false, 249), None);
         assert_eq!(k.act(CTRL, false, 250), None);
-        assert_eq!(k.act(Key::Other, true, 900), None, "typing does not stop a tapped dictation");
+        assert_eq!(
+            k.act(Key::Other, true, 900),
+            None,
+            "typing does not stop a tapped dictation"
+        );
         k.act(CTRL, true, 2000);
         assert_eq!(k.act(WIN, true, 2000), Some(Action::Stop));
         assert_eq!(k.act(WIN, false, 2900), None);

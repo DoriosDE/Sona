@@ -154,7 +154,9 @@ fn main() {
     }
     tauri::Builder::default()
         .setup(|app| {
-            let window = app.get_webview_window("overlay").ok_or("overlay window missing")?;
+            let window = app
+                .get_webview_window("overlay")
+                .ok_or("overlay window missing")?;
             window.set_ignore_cursor_events(true)?;
             let overlay = Window(window.hwnd()?.0 as isize);
             overlay.never_activate();
@@ -175,7 +177,10 @@ fn main() {
 
             let (sender, actions) = unbounded_channel();
             platform::listen(sender)?;
-            let overlay = Overlay { app: app.handle().clone(), window: overlay };
+            let overlay = Overlay {
+                app: app.handle().clone(),
+                window: overlay,
+            };
             tauri::async_runtime::spawn(run(overlay, actions));
             Ok(())
         })
