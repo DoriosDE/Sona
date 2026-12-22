@@ -87,7 +87,7 @@ Oberfläche und Bedienung: [UI-Konzept](docs/UI_CONCEPT.md).
 - [ ] Globaler Tastatur-Hotkey nach [ADR-008](docs/DECISIONS.md#adr-008--hotkey-wayland-und-zwischenablage-auf-dem-desktop)
 - [ ] Mikrofonaufnahme
 - [ ] Start, Stopp und Abbruch
-- [ ] Vosk- und Anthropic-Provider
+- [ ] Vosk-, OpenAI- und Anthropic-Provider
 
 ### v0.4.1 – Diktier-Overlay
 
@@ -110,7 +110,7 @@ Oberfläche und Bedienung: [UI-Konzept](docs/UI_CONCEPT.md).
 - [ ] Grafische Providerauswahl
 - [ ] OAuth-Anmeldung und sichere Tokenverwaltung
 - [ ] Mikrofon- und Sprachauswahl
-- [ ] Vosk-Modellverwaltung
+- [ ] Vosk-Modellverwaltung: Sprachmodelle für weitere Sprachen zur Laufzeit herunterladen, für Android und Desktop. Umsetzung in Rust in `sona-vosk`. Bisher ist nur das deutsche Modell in der APK enthalten.
 - [ ] Konfigurierbare Hotkeys
 - [ ] Autostart
 
