@@ -7,6 +7,11 @@ Die Einträge beschreiben den Entwicklungsverlauf. Die Zuordnung früherer Beoba
 - Android: Die Anmeldungen bei ChatGPT und Claude stehen in einem eigenen Abschnitt „Konten“. Jedes Konto nennt seinen Zweck und erscheint, sobald der Anbieter ausgewählt ist.
 - Android: „Korrekturmodell wählen“ steht bei der Diktatkorrektur und erscheint nur, wenn dort OpenAI ausgewählt ist.
 - Android: Nach der Anmeldung bei ChatGPT erscheint „Von ChatGPT abmelden“ sofort.
+- Tastatur: Die Vorschau wächst auf bis zu vier Zeilen und zeigt immer die neuesten Wörter.
+- Tastatur: Neue Tasten „Löschen“, „Leerzeichen“ und „Enter“. „Enter“ übernimmt die Aktion des Feldes, z. B. „Suchen“.
+- Tastatur: Pegelanzeige während der Aufnahme, Vibration bei Aufnahmestart und Stopp.
+- Tastatur: Verständlicher Status statt Messwerten. Die Zeiten stehen in der Sona-App unter „Letzte Zeiten und Korrekturdiagnose“.
+- Tastatur: „Korrektur an/aus“ hat eine größere Tippfläche.
 
 ## v0.3.2 – Spracherkennung mit OpenAI in Android
 

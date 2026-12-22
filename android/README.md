@@ -8,6 +8,8 @@ Die Tastatur führt den gemeinsamen Rust-Kern auf dem Gerät aus. Der Standard i
 2. Sona öffnen, die Mikrofonberechtigung erteilen, unter „Tastatur aktivieren“ die Eingabemethode „Sona Diktat“ zulassen und unter „Sona auswählen“ zur Tastatur wechseln. Android zeigt bei der Aktivierung eine Systemwarnung für Eingabemethoden an. Für den ersten Versuch ein leeres Testfeld ohne sensible Inhalte verwenden.
 3. In das Testfeld tippen, „Start“ drücken und auf „Jetzt sprechen …“ warten. Einen kurzen Satz auf Deutsch sagen. Beim ersten Laden kann es einige Sekunden dauern, bis das Mikrofon startet.
 4. Die Vorschau erscheint nur auf der Tastatur. „Stopp“ fügt den bestätigten Text ein. „Abbruch“ verwirft die Aufnahme. „Wechsel“ führt zur vorherigen Tastatur oder zur Systemauswahl.
+
+   Die Vorschau wächst auf bis zu vier Zeilen, im Querformat auf zwei. Während der Aufnahme zeigt eine Pegelanzeige, ob das Mikrofon dich hört. Aufnahmestart und Stopp vibrieren, sofern die Berührungsvibration in Android eingeschaltet ist. „Löschen“ (halten zum Wiederholen), „Leerzeichen“ und „Enter“ bearbeiten den Text ohne Tastaturwechsel und ruhen während eines Diktats. „Enter“ trägt die Aktion des Feldes, z. B. „Suchen“.
 5. Für einen reproduzierbaren Test in der Einrichtungsansicht den Mock aktivieren und das Eingabefeld neu öffnen. Der Mock benötigt ebenfalls die Mikrofonfreigabe. Sein Ergebnis ist immer „Hallo von Sona.“.
 
 Die Tastatur ist für normale Textfelder bestimmt. Als Passwort markierte Felder und andere Eingabetypen sperren die Aufnahme. Sie fragt keinen vorhandenen Feldinhalt ab. Android stellt der Tastatur den Zugang zum aktuellen Eingabefeld bereit. Beim Feldwechsel wird der alte Aufnahmeauftrag ungültig. Der Audiostream und das Diktat werden von Sona nicht in Dateien geschrieben. Die Ziel-App verarbeitet den eingefügten Text nach ihren eigenen Regeln. Die APK fordert RECORD_AUDIO und INTERNET an. Ohne Auswahl von Anthropic verarbeiten Vosk und Mock Audio ausschließlich lokal.
@@ -43,7 +45,7 @@ Die Korrektur ist standardmäßig aus und unabhängig von der Spracherkennung. S
 3. Nach „Stopp“ zeigt die Tastatur den erkannten Text und „Korrigiere …“. „Original“ fügt sofort den erkannten Text ein, „Abbruch“ verwirft das Diktat. Danach wird eine spätere Antwort verworfen.
 4. Der korrigierte Text wird direkt eingefügt. Solange der Cursor direkt hinter dem eingefügten Text steht, ersetzt „Original“ ihn durch den erkannten Text. Sona verfolgt dafür nur die Cursorposition und liest keinen Feldinhalt. Nach einer Cursorbewegung, einem Feldwechsel oder dem nächsten Diktat ist das Original nicht mehr wiederherstellbar.
 
-Nach Stopp gehen der bestätigte Text und die Anweisungen an Claude. Bei Fehlern oder nach zehn Sekunden wird das Original eingefügt. Ein fehlendes Modell deaktiviert die Korrektur. Unter „Letzte Korrekturdiagnose“ stehen die Laufzeit und, soweit gemeldet, die Tokenzahlen. Siehe [Diktatkorrektur](../docs/DICTATION_CORRECTION.md).
+Nach Stopp gehen der bestätigte Text und die Anweisungen an Claude. Bei Fehlern oder nach zehn Sekunden wird das Original eingefügt. Ein fehlendes Modell deaktiviert die Korrektur. Unter „Letzte Zeiten und Korrekturdiagnose“ stehen die Laufzeit und, soweit gemeldet, die Tokenzahlen. Siehe [Diktatkorrektur](../docs/DICTATION_CORRECTION.md).
 
 ### Korrektur mit OpenAI über das ChatGPT-Abo
 
@@ -58,7 +60,7 @@ Sona meldet sich mit dem öffentlichen Codex-Client an, wie die Codex CLI ([Anme
 
 Unter „Konten“ stehen die Anmeldungen der ausgewählten Anbieter, jeweils mit ihrem Zweck, z. B. „ChatGPT · für Spracherkennung“. Sie erscheinen, sobald der Anbieter ausgewählt ist, auch bei ausgeschalteter Korrektur. Beide lassen sich über ihre Überschrift einklappen. Sona merkt sich den Zustand.
 
-Sona sendet die niedrigste Reasoning-Stufe, die das Modell laut Modellliste unterstützt, und `text.verbosity: low`, falls das Modell es kann. Beides speichert Sona mit der Modellwahl. Fehlt das, etwa bei einer Modellwahl aus einem älteren Build, lädt Sona die Modellliste beim ersten Diktat einmal nach (höchstens drei Sekunden). Einmal „Korrekturmodell wählen“ behebt das dauerhaft. „Letzte Korrekturdiagnose“ zeigt die Reasoning-Stufe, die Token einschließlich Cache sowie die Zeiten für Modellliste, ersten und letzten Text sowie die Gesamtdauer.
+Sona sendet die niedrigste Reasoning-Stufe, die das Modell laut Modellliste unterstützt, und `text.verbosity: low`, falls das Modell es kann. Beides speichert Sona mit der Modellwahl. Fehlt das, etwa bei einer Modellwahl aus einem älteren Build, lädt Sona die Modellliste beim ersten Diktat einmal nach (höchstens drei Sekunden). Einmal „Korrekturmodell wählen“ behebt das dauerhaft. „Letzte Zeiten und Korrekturdiagnose“ zeigt die Reasoning-Stufe, die Token einschließlich Cache sowie die Zeiten für Modellliste, ersten und letzten Text sowie die Gesamtdauer.
 
 Dieser Rückweg über localhost ist für Android-Apps nicht offiziell dokumentiert. Mehrere veröffentlichte Android-Apps nutzen ihn. Bei Plus teilt sich Sona das Fünf-Stunden-Kontingent mit allen Apps, die das Abo nutzen. Kontolimits zeigt die Korrekturdiagnose an.
 
@@ -96,7 +98,7 @@ Rust erneuert den Zugang bei Bedarf beim Verbindungsaufbau und berücksichtigt d
 
 `AudioRecord` liefert PCM16, mono, 16 kHz und bis zu 320 Samples pro Block. Eine serielle Arbeitsschleife in Kotlin ruft die JNI-Methoden in `Bridge.kt` auf. Die native Engine hält die Tokio-Runtime und das Modell für die Dauer des Arbeits-Threads. Das gemeinsame Rust-Paket `sona-vosk` nutzt den bestehenden Vertrag von `sona-core`. Rust bildet Teilergebnisse, bestätigt Abschnitte und beendet oder verwirft die Sitzung. Eine überfüllte Warteschlange bricht das Diktat ab. Android prüft zum Schluss den aktiven Auftrag und die Identität der Eingabeverbindung, bevor es den Text einmalig mit `commitText` einfügt.
 
-Nach erfolgreichem Einfügen zeigt die Tastatur zwei Zeiten. „Vorschau“ misst vom Aufnahmestart bis zum ersten empfangenen Zwischenstand. „Stopp bis Text“ misst bis zur Rückkehr von `commitText`. Die erste Modellinitialisierung und das Zeichnen des Textes in der Ziel-App sind nicht enthalten. Bei sehr kurzen Aufnahmen kann der erste Zwischenstand fehlen.
+Nach erfolgreichem Einfügen hält Sona die Zeiten des letzten Diktats bis zum Prozessende im Arbeitsspeicher. In der Sona-App stehen sie unter „Letzte Zeiten und Korrekturdiagnose“. „Erste Vorschau“ misst vom Aufnahmestart bis zum ersten empfangenen Zwischenstand. „Stopp bis Text“ misst bis zur Rückkehr von `commitText`. Die erste Modellinitialisierung und das Zeichnen des Textes in der Ziel-App sind nicht enthalten. Bei sehr kurzen Aufnahmen kann der erste Zwischenstand fehlen.
 
 ## Abnahme auf echter Hardware
 

@@ -12,8 +12,8 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 
 internal enum class Mode(val title: String, val badge: String) {
-    VOSK("Vosk","DE · OFFLINE"), CLOUD("Anthropic","ANTHROPIC · CLOUD"),
-    OPENAI("OpenAI","OPENAI · CLOUD"), MOCK("Mock","MOCK")
+    VOSK("Vosk","Vosk · offline"), CLOUD("Anthropic","Anthropic · Cloud"),
+    OPENAI("OpenAI","OpenAI · Cloud"), MOCK("Mock","Mock · Testmodus")
 }
 internal val Context.mode: Mode get() {
     val old = if (prefs.getBoolean("mock",false)) Mode.MOCK else Mode.VOSK
@@ -23,6 +23,8 @@ internal val Context.mode: Mode get() {
 /** The same thread owns the Rust engine for the setup screen and keyboard. */
 internal object Account {
     @Volatile var lastReport=""
+    /** Times of the last inserted dictation, without any text. */
+    @Volatile var lastTimes=""
     val worker = Executors.newSingleThreadExecutor()
     private const val alias=Envelope.alias
     private const val provider="AndroidKeyStore"

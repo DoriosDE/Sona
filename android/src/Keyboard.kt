@@ -1,16 +1,21 @@
 package de.sona.ime
 
+import android.content.res.Configuration
 import android.graphics.Color
+import android.graphics.drawable.InsetDrawable
 import android.inputmethodservice.InputMethodService
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock.elapsedRealtime
 import android.text.InputType
 import android.text.TextUtils
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
+import android.view.KeyEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
@@ -50,6 +55,9 @@ class Keyboard : InputMethodService() {
     private lateinit var status: TextView
     private lateinit var toggle: Button
     private lateinit var controls: LinearLayout
+    private lateinit var level: Level
+    private lateinit var enter: Button
+    private var keys=emptyList<Button>()
 
     override fun onEvaluateFullscreenMode()=false
     override fun onCreateInputView(): View {
@@ -62,18 +70,22 @@ class Keyboard : InputMethodService() {
         }
         val top=LinearLayout(this).apply{gravity=Gravity.CENTER_VERTICAL}
         status=label("",13,mint).apply{maxLines=1;ellipsize=TextUtils.TruncateAt.END}
-        toggle=action("",slate,Color.WHITE){switchCorrection()}.apply{textSize=12f}
-        top.addView(status,LinearLayout.LayoutParams(0,dp(30),1f))
-        top.addView(toggle,LinearLayout.LayoutParams(-2,dp(30)).apply{leftMargin=dp(8)})
+        level=Level(this).apply{visibility=View.GONE}
+        val state=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER_VERTICAL}
+        state.addView(status,-1,-2)
+        state.addView(level,LinearLayout.LayoutParams(-1,dp(20)).apply{topMargin=dp(4)})
+        toggle=action("",slate,Color.WHITE){switchCorrection()}.apply{textSize=13f}
+        top.addView(state,LinearLayout.LayoutParams(0,-2,1f))
+        top.addView(toggle,LinearLayout.LayoutParams(-2,dp(48)).apply{leftMargin=dp(8)})
         panel.addView(top,-1,-2)
         controls=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
         preview=label("",19,Color.WHITE).apply {
-            maxLines=1
-            ellipsize=TextUtils.TruncateAt.START
-            setHorizontallyScrolling(false)
-            gravity=Gravity.CENTER_VERTICAL
+            // Grows with the text. Bottom gravity keeps the newest words visible beyond the last line.
+            maxLines=if(resources.configuration.orientation==Configuration.ORIENTATION_LANDSCAPE)2 else 4
+            gravity=Gravity.BOTTOM
+            setPadding(0,dp(10),0,dp(14))
         }
-        controls.addView(preview,-1,dp(54))
+        controls.addView(preview,-1,-2)
         val row=LinearLayout(this)
         val back=action("Wechsel",slate,Color.WHITE) {
             discard()
@@ -89,6 +101,9 @@ class Keyboard : InputMethodService() {
             else if(!t.stopped) {
                 t.stopTime=elapsedRealtime()
                 t.stopped=true
+                buzz(record,HapticFeedbackConstants.GESTURE_END)
+                level.visibility=View.GONE
+                status.text="Aufnahme beendet"
                 record.isEnabled=false
                 record.text="Abschluss …"
             } else t.text?.let { text ->
@@ -100,9 +115,69 @@ class Keyboard : InputMethodService() {
         row.addView(record,LinearLayout.LayoutParams(0,dp(54),1.55f).apply{setMargins(dp(7),0,dp(7),0)})
         row.addView(cancel,LinearLayout.LayoutParams(0,dp(54),1f))
         controls.addView(row,-1,-2)
+        controls.addView(editingKeys(),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(7)})
         panel.addView(controls,-1,-2)
         idle()
         return panel
+    }
+
+    /** Delete, space and enter work through the editor. Sona still never reads the field content. */
+    private fun editingKeys(): LinearLayout {
+        fun key(title:String,press:()->Unit)=action(title,slate,Color.WHITE,press).apply {
+            maxLines=1
+            ellipsize=TextUtils.TruncateAt.END
+        }
+        lateinit var delete:Button
+        fun erase(){
+            tap(delete)
+            sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
+        }
+        delete=key("Löschen"){erase()}
+        delete.setOnLongClickListener {
+            val repeat=object:Runnable {
+                override fun run(){
+                    if(!delete.isPressed || !delete.isEnabled || !delete.isShown)return
+                    erase()
+                    delete.postDelayed(this,60)
+                }
+            }
+            repeat.run()
+            true
+        }
+        val space=key("Leerzeichen"){}
+        space.setOnClickListener{tap(space);sendKeyChar(' ')}
+        enter=key("Enter"){}
+        enter.setOnClickListener {
+            tap(enter)
+            val action=enterAction()
+            if(action==null)sendKeyChar('\n') else currentInputConnection?.performEditorAction(action)
+        }
+        keys=listOf(delete,space,enter)
+        return LinearLayout(this).apply {
+            addView(delete,LinearLayout.LayoutParams(0,dp(50),1f))
+            addView(space,LinearLayout.LayoutParams(0,dp(50),1.55f).apply{setMargins(dp(7),0,dp(7),0)})
+            addView(enter,LinearLayout.LayoutParams(0,dp(50),1f))
+        }
+    }
+
+    /** The action the field asks for, such as search or send. Null means a plain enter key. */
+    private fun enterAction():Int? {
+        val options=currentInputEditorInfo?.imeOptions ?: return null
+        val action=options and EditorInfo.IME_MASK_ACTION
+        val plain=options and EditorInfo.IME_FLAG_NO_ENTER_ACTION!=0 ||
+            action==EditorInfo.IME_ACTION_NONE || action==EditorInfo.IME_ACTION_UNSPECIFIED
+        return if(plain)null else action
+    }
+
+    private fun tap(view:View)=view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+    /** Follows the touch feedback setting of the system. [effect] exists since Android 11. */
+    private fun buzz(view:View,effect:Int)=view.performHapticFeedback(
+        if(Build.VERSION.SDK_INT>=30)effect else HapticFeedbackConstants.LONG_PRESS)
+
+    /** Holds the reached height during a dictation, so the keyboard does not jump when words change. */
+    private fun show(text:String){
+        preview.minLines=preview.lineCount.coerceIn(1,preview.maxLines)
+        preview.text=text
     }
 
     private fun blocked(): Boolean {
@@ -117,7 +192,9 @@ class Keyboard : InputMethodService() {
 
     private fun idle(message:String?=null) {
         if(!::preview.isInitialized)return
-        status.text="SONA   /   ${mode.badge}"
+        status.text=mode.badge
+        level.visibility=View.GONE
+        preview.minLines=1
         val locked=blocked()
         preview.text=when {
             locked -> "Kein Diktat in diesem Feld"
@@ -134,12 +211,19 @@ class Keyboard : InputMethodService() {
         cancel.contentDescription=if(undo)"Original wiederherstellen" else null
         cancel.isEnabled=undo
         cancel.alpha=if(undo)1f else .45f
-        renderToggle()
+        enter.text=enterAction()?.let{getTextForImeAction(it)} ?: "Enter"
+        renderKeys()
     }
-    private fun renderToggle() {
+    /** The correction switch and the editing keys rest while a dictation runs. */
+    private fun renderKeys() {
+        keys.forEach {
+            it.isEnabled=active==null
+            it.alpha=if(it.isEnabled)1f else .45f
+        }
         val on=Corrections.enabled(this)
         toggle.text=if(on)"Korrektur an" else "Korrektur aus"
-        toggle.background=box(if(on)mint else slate,12)
+        toggle.background=InsetDrawable(box(if(on)mint else slate,12),0,dp(6),0,dp(6))
+        toggle.setPadding(dp(12),0,dp(12),0)
         toggle.setTextColor(if(on)ink else Color.WHITE)
         toggle.contentDescription=if(on)"Korrektur ausschalten" else "Korrektur einschalten"
         toggle.isEnabled=active==null
@@ -204,6 +288,7 @@ class Keyboard : InputMethodService() {
         val t=Turn(currentInputConnection ?: return,mode)
         restore=null
         active=t
+        status.text=t.mode.badge
         preview.text=when(t.mode){
             Mode.MOCK, Mode.CLOUD, Mode.OPENAI -> "Mikrofon starten …"
             Mode.VOSK -> "Sprachmodell laden …"
@@ -213,7 +298,7 @@ class Keyboard : InputMethodService() {
         cancel.alpha=1f
         record.isEnabled=false
         record.text="Lädt …"
-        renderToggle()
+        renderKeys()
         worker.execute {
             try {
                 capture(t)
@@ -252,6 +337,7 @@ class Keyboard : InputMethodService() {
         val text=corrected ?: original
         val start=if(selStart>=0 && selEnd>=0) minOf(selStart,selEnd) else -1
         val ok=t.editor.commitText(text,1)
+        val total=elapsedRealtime()-t.stopTime
         if(ok && corrected!=null && corrected!=original && start>=0)
             restore=Restore(t.editor,start,start+corrected.length,original)
         if(active!=null || currentInputConnection!==t.editor)return
@@ -264,10 +350,8 @@ class Keyboard : InputMethodService() {
             else -> "Eingefügt"
         })
         if(ok && reason!=null)status.text="Grund: $reason"
-        else if(ok){
-            val times="Vorschau ${t.previewTime?.let{"$it ms"}?:"–"}   ·   Stopp bis Text ${elapsedRealtime()-t.stopTime} ms"
-            status.text=correction?.let{"$times   ·   Korrektur $it ms"} ?: times
-        }
+        if(ok)Account.lastTimes="Erste Vorschau nach ${t.previewTime?.let{"$it ms"}?:"–"}\n"+
+            "Stopp bis Text $total ms"+(correction?.let{", davon Korrektur $it ms"} ?: "")
     }
 
     private fun restoreOriginal() {
@@ -317,9 +401,9 @@ class Keyboard : InputMethodService() {
             }
         }
         if(Corrections.usesOpenAi(this))Bridge.openaiWarmUp()
-        val badge=when(t.mode){
-            Mode.CLOUD, Mode.OPENAI -> "${t.mode.title} · $language"
-            else -> t.mode.badge
+        val source=when(t.mode){
+            Mode.CLOUD, Mode.OPENAI -> "${t.mode.title} ($language)"
+            else -> t.mode.title
         }
         var finished=false
         try {
@@ -338,6 +422,9 @@ class Keyboard : InputMethodService() {
                 main.post {
                     if(active===t){
                         preview.text="Jetzt sprechen …"
+                        level.clear()
+                        level.visibility=View.VISIBLE
+                        buzz(record,HapticFeedbackConstants.CONFIRM)
                         record.background=box(0xffffb399.toInt())
                         record.isEnabled=true
                         record.text="■   Stopp"
@@ -346,6 +433,8 @@ class Keyboard : InputMethodService() {
                 val samples=ShortArray(320)
                 var last=""
                 var update=0L
+                var loudest=0f
+                var metered=start
                 var connected=false
                 var received=start
                 while(!t.cancelled && !t.stopped){
@@ -356,18 +445,26 @@ class Keyboard : InputMethodService() {
                     received=now
                     if(t.cancelled || mode!=t.mode)return
                     val text=Bridge.push(samples,n)
+                    loudest=maxOf(loudest,Level.of(samples,n))
+                    if(now-metered>=60){
+                        val value=loudest
+                        loudest=0f
+                        metered=now
+                        main.post{if(active===t && !t.stopped)level.push(value)}
+                    }
                     if(text.isNotEmpty() && t.previewTime==null)t.previewTime=now-start
                     if(text!=last || now-update>=250){
                         last=text
                         update=now
                         if(!connected)connected=Bridge.ready().isNotEmpty()
-                        val phase=if(connected)"Aufnahme" else "Aufnahme, verbinde …"
                         val seconds=(now-start)/1000
+                        val time="%d:%02d".format(seconds/60,seconds%60)
+                        val phase=if(connected)source else "verbinde …"
                         main.post {
                             if(active===t && !t.stopped){
-                                status.text="SONA   /   $badge   ·   $phase   ${seconds}s"
+                                status.text="Aufnahme $time · $phase"
                                 if(diagnostics && text.isNotEmpty() && t.firstDisplay==null)t.firstDisplay=elapsedRealtime()-start
-                                preview.text=text.ifBlank{"Jetzt sprechen …"}
+                                show(text.ifBlank{"Jetzt sprechen …"})
                             }
                         }
                     }
@@ -402,8 +499,8 @@ class Keyboard : InputMethodService() {
         main.post {
             if(active===t){
                 t.text=result
-                status.text="SONA   /   Korrigiere …"
-                preview.text=result
+                status.text="Korrigiere mit ${Corrections.reviser(this).badge} …"
+                show(result)
                 record.background=box(mint)
                 record.text="Original"
                 record.contentDescription="Original sofort einfügen"

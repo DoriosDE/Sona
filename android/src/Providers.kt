@@ -145,9 +145,10 @@ internal class Providers(private val host:Activity):LinearLayout(host) {
         addView(correction,Params(-1,-2).apply{topMargin=host.dp(8)})
         addView(host.action("Korrekturanweisung bearbeiten",slate,Color.WHITE){editPrompt()},
             Params(-1,host.dp(48)).apply{topMargin=host.dp(6)})
-        addView(host.action("Letzte Korrekturdiagnose",slate,Color.WHITE){
-            AlertDialog.Builder(host).setTitle("Letzte Korrektur")
-                .setMessage(Corrections.lastReport.ifEmpty{"Seit dem Start der App wurde noch keine Korrektur abgeschlossen."})
+        addView(host.action("Letzte Zeiten und Korrekturdiagnose",slate,Color.WHITE){
+            AlertDialog.Builder(host).setTitle("Diagnose seit dem Start der App")
+                .setMessage("Letztes Diktat\n"+Account.lastTimes.ifEmpty{"Noch kein Diktat eingefügt."}+
+                    "\n\nLetzte Korrektur\n"+Corrections.lastReport.ifEmpty{"Noch keine Korrektur abgeschlossen."})
                 .setPositiveButton("Schließen",null).show()
         },Params(-1,host.dp(48)).apply{topMargin=host.dp(6)})
         addView(host.label("Konten",19).apply{typeface=Typeface.DEFAULT_BOLD},Params(-1,-2).apply{topMargin=host.dp(22)})
