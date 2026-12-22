@@ -110,12 +110,13 @@ Gilt für Tokens aus dieser Anmeldung:
 Cargo-Feature `stt`, bisher nur in `sona-cli` eingebunden.
 
 - WebSocket `wss://api.openai.com/v1/realtime?intent=transcription` mit `Authorization`, `chatgpt-account-id` (falls vorhanden) und `User-Agent: sona/<Version>`.
+- Ein ungültiges Token lehnt der Server erst nach dem Verbindungsaufbau mit einem `error`-Ereignis ab (`invalid_jwt`, `invalid_api_key`). Sona erneuert es dann einmal, bevor Audio gesendet wird.
 - Festes Modell `gpt-live-transcribe`, PCM16 mit 24 kHz. Sona rechnet die 16-kHz-Aufnahme um.
 - Das Modell unterstützt keine Sprechpausenerkennung. Sona schließt die Aufnahme beim Stopp mit `input_audio_buffer.commit` ab.
 - Endtext ist nur, was der Server mit `completed` bestätigt. Nach einem Verbindungsabbruch wird Audio nicht erneut gesendet.
 - Kein Wechsel auf einen API-Key oder ein anderes Modell.
 
-Am 22.12.2026 mit einem ChatGPT-Konto und einer synthetischen deutschen Aufnahme von neun Sekunden geprüft: erster Text 0,4 bis 0,6 s nach Bereitschaft, Endtext 0,5 bis 0,8 s nach dem Stopp. Der Verbindungsaufbau dauerte 1,3 bis 1,4 s.
+Am 22.12.2026 mit einem ChatGPT-Konto und einer synthetischen deutschen Aufnahme von neun Sekunden geprüft: erster Text 0,4 bis 0,6 s nach Bereitschaft, Endtext 0,5 bis 0,8 s nach dem Stopp. Der Verbindungsaufbau dauerte 1,3 bis 1,5 s. Ein Diktat von 61 Sekunden mit Pausen kam vollständig an.
 
 OpenAI schließt Audio und Transkription beim [Abo-Zugang für Apps](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations) aus. Der Zugang kann jederzeit entfallen. Ob die Nutzung das Abo oder ein API-Guthaben belastet, ist nicht geklärt.
 

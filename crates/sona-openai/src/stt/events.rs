@@ -17,14 +17,30 @@ pub(super) struct Transcript {
 
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum Update {
-    /// The server accepted the session settings.
-    Ready,
     /// The server accepted a stretch of audio.
     Committed,
     /// The final commit found no new audio.
     Empty,
     Text,
     Other,
+}
+
+/// True once the server accepted the session settings. A rejected token arrives here,
+/// the upgrade itself succeeds with any token.
+pub(super) fn opened(text: &str, failure: &mut Option<String>) -> Result<bool> {
+    let event: Value = serde_json::from_str(text).map_err(|_| Error::Protocol)?;
+    match event["type"].as_str().ok_or(Error::Protocol)? {
+        "session.updated" => Ok(true),
+        "error" => {
+            let code = error_code(&event).unwrap_or("unknown");
+            *failure = Some(code.to_owned());
+            Err(match code {
+                "invalid_jwt" | "invalid_api_key" | "token_expired" => Error::Unauthorized,
+                _ => Error::Service,
+            })
+        }
+        _ => Ok(false),
+    }
 }
 
 impl Transcript {
@@ -42,7 +58,6 @@ impl Transcript {
         let event: Value = serde_json::from_str(text).map_err(|_| Error::Protocol)?;
         let field = |name: &str| event[name].as_str().ok_or(Error::Protocol);
         match field("type")? {
-            "session.updated" => Ok(Update::Ready),
             "input_audio_buffer.committed" => {
                 self.item(field("item_id")?);
                 Ok(Update::Committed)

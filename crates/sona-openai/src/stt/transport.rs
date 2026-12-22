@@ -1,6 +1,6 @@
 use super::{
     audio::Resampler,
-    events::{Transcript, Update},
+    events::{opened, Transcript, Update},
     OpenAiStt,
 };
 use crate::{auth::Token, failure::error_detail, oauth::USER_AGENT};
@@ -35,15 +35,18 @@ const DRAIN_TIMEOUT: Duration = Duration::from_secs(15);
 impl OpenAiStt {
     pub(super) async fn stream(&self, io: &mut Stream) -> Result<()> {
         let start = Instant::now();
-        // Retry only the upgrade. Never replay speech after a connection loss.
+        let language = io.language().to_owned();
+        let language = language.as_str();
+        // Retry only until the session is accepted. Never replay speech after a connection loss.
         let opening = self.handshake(|req| async move {
             let config = WebSocketConfig::default()
                 .max_message_size(Some(MAX_MESSAGE))
                 .max_frame_size(Some(MAX_MESSAGE));
-            connect_async_tls_with_config(req, Some(config), true, Some(tls()?))
+            let (mut ws, _) = connect_async_tls_with_config(req, Some(config), true, Some(tls()?))
                 .await
-                .map(|(socket, _)| socket)
-                .map_err(|e| self.refused(e))
+                .map_err(|e| self.refused(e))?;
+            self.begin(&mut ws, language).await?;
+            Ok(ws)
         });
         let result = timeout(OPEN_TIMEOUT, opening)
             .await
@@ -54,7 +57,12 @@ impl OpenAiStt {
             Err(Error::Rejected(403)) => ServiceAccess::Forbidden,
             Err(_) => ServiceAccess::Unavailable,
         });
-        self.exchange(result?, io, start).await
+        let ws = result?;
+        self.note(|r| {
+            r.ready = Some(start.elapsed());
+            r.failure = None;
+        });
+        self.exchange(ws, io).await
     }
 
     async fn handshake<T, F, Fut>(&self, mut open: F) -> Result<T>
@@ -108,25 +116,50 @@ impl OpenAiStt {
         }
     }
 
+    /// Apply the settings and wait until the server accepts them.
+    async fn begin<S: AsyncRead + AsyncWrite + Unpin>(
+        &self,
+        ws: &mut WebSocketStream<S>,
+        language: &str,
+    ) -> Result<()> {
+        send(ws, settings(language)).await?;
+        loop {
+            match ws.next().await.transpose().map_err(|_| Error::Transport)? {
+                Some(Message::Text(text)) => {
+                    let mut failure = None;
+                    let result = opened(&text, &mut failure);
+                    if failure.is_some() {
+                        self.note(|r| r.failure = failure);
+                    }
+                    if result? {
+                        return Ok(());
+                    }
+                }
+                Some(Message::Ping(_)) => ws.flush().await.map_err(|_| Error::Transport)?,
+                Some(Message::Close(_)) | None => return Err(Error::Transport),
+                _ => {}
+            }
+        }
+    }
+
     /// Keep reading while sending. The whole recording is one item, committed at the end.
     async fn exchange<S: AsyncRead + AsyncWrite + Unpin>(
         &self,
         mut ws: WebSocketStream<S>,
         io: &mut Stream,
-        start: Instant,
     ) -> Result<()> {
-        send(&mut ws, settings(io.language())).await?;
+        let ready = Instant::now();
+        io.ready();
         let mut transcript = Transcript::default();
         let mut resampler = Resampler::default();
-        let mut ready: Option<Instant> = None;
         let mut stopped: Option<Instant> = None;
         let mut had_audio = false;
         // The final commit was answered, no further item can follow.
         let mut closed = false;
-        let mut deadline = start + OPEN_TIMEOUT;
+        let mut deadline = ready;
         while !(closed && transcript.settled()) {
             tokio::select! {
-                frame = io.recv(), if ready.is_some() && stopped.is_none() => match frame {
+                frame = io.recv(), if stopped.is_none() => match frame {
                     Some(samples) => {
                         had_audio = true;
                         let audio = STANDARD.encode(resampler.encode(&samples));
@@ -143,7 +176,7 @@ impl OpenAiStt {
                         deadline = now + DRAIN_TIMEOUT;
                     }
                 },
-                _ = sleep_until(deadline), if ready.is_none() || stopped.is_some() => {
+                _ = sleep_until(deadline), if stopped.is_some() => {
                     return Err(Error::Timeout);
                 }
                 msg = ws.next() => match msg.transpose().map_err(|_| Error::Transport)? {
@@ -154,17 +187,12 @@ impl OpenAiStt {
                             self.note(|r| r.failure = failure);
                         }
                         match update? {
-                            Update::Ready if ready.is_none() => {
-                                ready = Some(Instant::now());
-                                self.note(|r| r.ready = Some(start.elapsed()));
-                                io.ready();
-                            }
                             Update::Committed | Update::Empty => closed |= stopped.is_some(),
                             Update::Text => self.note(|r| {
-                                r.first_text = r.first_text.or(ready.map(|t| t.elapsed()));
+                                r.first_text = r.first_text.or(Some(ready.elapsed()));
                                 r.live_texts += u32::from(stopped.is_none());
                             }),
-                            _ => {}
+                            Update::Other => {}
                         }
                     }
                     Some(Message::Ping(_)) => ws.flush().await.map_err(|_| Error::Transport)?,

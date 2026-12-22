@@ -16,8 +16,9 @@ impl Provider for Loopback {
     }
     async fn run(&self, io: &mut Stream) -> Result<()> {
         let stream = self.0.lock().unwrap().take().unwrap();
-        let (ws, _) = client_async("ws://localhost/", stream).await.unwrap();
-        self.1.exchange(ws, io, Instant::now()).await
+        let (mut ws, _) = client_async("ws://localhost/", stream).await.unwrap();
+        self.1.begin(&mut ws, io.language()).await?;
+        self.1.exchange(ws, io).await
     }
 }
 
@@ -181,6 +182,34 @@ async fn the_upgrade_renews_a_rejected_token_once() {
         .await;
     assert_eq!(result, Err(Error::Unauthorized));
     assert_eq!(*seen.lock().unwrap(), ["Bearer t0", "Bearer t1"]);
+}
+
+#[tokio::test]
+async fn a_token_rejected_after_the_upgrade_is_renewed_too() {
+    let source = Arc::new(Source(AtomicUsize::new(0)));
+    let stt = OpenAiStt::with_client(Arc::new(OpenAiClient::with_source(source)));
+    let stt = &stt;
+    let result = stt
+        .handshake(|req| async move {
+            let (near, far) = tokio::io::duplex(64 * 1024);
+            let valid = req.headers()[header::AUTHORIZATION] == "Bearer t1";
+            let server = async {
+                let mut ws = accept_async(far).await.unwrap();
+                let error = json!({"code": "invalid_jwt", "message": "private"});
+                let reply = if valid {
+                    json!({"type": "session.updated"})
+                } else {
+                    json!({"type": "error", "error": error})
+                };
+                write(&mut ws, reply).await;
+                ws
+            };
+            let client = client_async("ws://localhost/", near);
+            let (_server, client) = tokio::join!(server, client);
+            stt.begin(&mut client.unwrap().0, "de").await
+        })
+        .await;
+    assert_eq!(result, Ok(()));
 }
 
 #[test]
