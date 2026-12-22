@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Sona Android · Prototyp der Menüstruktur</title>
+<style>
+:root{--bg:#f3f6f2;--card:#fff;--text:#172d32;--muted:#4a6064;--line:#dfe6e1;--press:#e8eee9;--btn:#172d32;--onbtn:#fff;
+ --on:#a6f3c7;--accent:#1c6b58;--warn:#8a4b00;--warnbg:#fdeccf;--stage:#dbe3dd;color-scheme:light}
+:root[data-theme=dark]{--bg:#0f191b;--card:#1a282b;--text:#e7f0ed;--muted:#a5b8b5;--line:#2b3c40;--press:#24363a;--btn:#a6f3c7;--onbtn:#172d32;
+ --on:#a6f3c7;--accent:#a6f3c7;--warn:#ffd08a;--warnbg:#3b2c12;--stage:#070d0e;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--stage);color:var(--text);font:16px/1.45 Roboto,system-ui,sans-serif;-webkit-tap-highlight-color:transparent}
+#phone{position:relative;width:400px;height:min(868px,calc(100dvh - 32px));margin:16px auto;background:var(--bg);border-radius:32px;overflow:hidden;display:flex;flex-direction:column}
+@media(max-width:560px){#phone{width:100%;height:100dvh;margin:0;border-radius:0}}
+header{display:flex;align-items:center;gap:4px;min-height:64px;padding:8px 8px 4px;flex:none}
+header h1{font-size:22px;line-height:1.2;font-weight:600;margin:0;padding:0 12px;outline:none}
+header.sub h1{padding:0 4px}
+main{flex:1;overflow-y:auto;padding:4px 20px 32px;overscroll-behavior:contain}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;text-align:left}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.icon{width:48px;height:48px;display:grid;place-items:center;border-radius:24px;flex:none}
+svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.icon:active,.row:active{background:var(--press)}
+.card{background:var(--card);border-radius:16px;overflow:hidden;margin:0 0 16px}
+.pad{padding:16px}
+.row{display:flex;align-items:center;gap:16px;width:100%;min-height:72px;padding:12px 16px}
+.row+.row{border-top:1px solid var(--line)}
+.row>span{flex:1;min-width:0}
+.row b,.name{display:block;font-weight:600}
+small,.note{font-size:14px;color:var(--muted);display:block}
+p{margin:0 0 12px}
+h2{font-size:16px;font-weight:600;margin:24px 0 8px}
+.warn{color:var(--warn)}
+.state{display:flex;gap:16px;align-items:center;padding:4px 0 20px}
+.dot{width:48px;height:48px;border-radius:24px;background:var(--on);color:#172d32;display:grid;place-items:center;flex:none}
+.dot.no{background:var(--warnbg);color:var(--warn)}
+.state b{font-size:18px;font-weight:600;display:block}
+.rd{width:22px;height:22px;border:2px solid var(--muted);border-radius:50%;flex:none;display:grid;place-items:center}
+[aria-checked=true] .rd{border-color:var(--accent)}
+[aria-checked=true] .rd::after{content:"";width:10px;height:10px;border-radius:50%;background:var(--accent)}
+.sw{width:52px;height:32px;border-radius:16px;background:var(--line);border:2px solid var(--muted);position:relative;flex:none;transition:background .15s}
+.sw::after{content:"";position:absolute;width:16px;height:16px;left:6px;top:6px;border-radius:50%;background:var(--muted);transition:transform .15s}
+[aria-checked=true] .sw{background:var(--accent);border-color:var(--accent)}
+[aria-checked=true] .sw::after{background:var(--card);transform:translateX(20px) scale(1.3)}
+.btn{min-height:48px;padding:10px 20px;border-radius:14px;background:var(--btn);color:var(--onbtn);font-weight:600;text-align:center}
+.btn.alt{background:var(--press);color:var(--text)}
+.btn:active{opacity:.8}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.notice{background:var(--warnbg);color:var(--warn);border-radius:16px;padding:16px;margin:0 0 16px}
+.notice p{margin:0}.notice .btns{margin-top:12px}
+.acc{display:flex;gap:12px;justify-content:space-between;align-items:flex-start}
+.acc .name{font-size:18px}
+.tag{font-size:14px;font-weight:600;white-space:nowrap;color:var(--accent);padding-top:3px}
+.tag.no{color:var(--muted)}.tag.warn{color:var(--warn)}
+dl{margin:12px 0 0;display:grid;grid-template-columns:auto 1fr;gap:4px 16px;font-size:14px}
+dt{color:var(--muted)}dd{margin:0}
+textarea,input{font:inherit;width:100%;color:var(--text);background:var(--card);border:1px solid var(--muted);border-radius:14px;padding:12px 14px;resize:vertical}
+textarea::placeholder,input::placeholder{color:var(--muted);opacity:1}
+dialog{border:0;border-radius:24px;background:var(--card);color:var(--text);padding:24px;width:min(340px,calc(100vw - 40px))}
+dialog::backdrop{background:#0009}
+dialog h2{margin:0 0 12px;font-size:20px}
+dialog .btns{justify-content:flex-end}
+#toast{position:absolute;left:20px;right:20px;bottom:24px;background:#172d32;color:#fff;border-radius:14px;padding:14px 16px;opacity:0;transform:translateY(8px);transition:.18s ease-out;pointer-events:none}
+:root[data-theme=dark] #toast{background:#e7f0ed;color:#172d32}
+#toast.on{opacity:1;transform:none}
+.foot{text-align:center;padding-top:8px}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div id="phone"><header id="head"></header><main id="main"></main><div id="toast" role="status"></div></div>
+<dialog id="dlg" aria-labelledby="dlgT"></dialog>
+<script>
+(()=>{
+const $=s=>document.querySelector(s);
+const I={mic:'<path d="M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Z"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
+ pen:'<path d="m4 20 1-4L16 5l3 3L8 19l-4 1Z"/><path d="M14 7l3 3"/>',
+ user:'<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/>',
+ pulse:'<path d="M3 12h4l3-8 4 16 3-8h4"/>',flask:'<path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3"/>',
+ back:'<path d="M20 12H4M11 5l-7 7 7 7"/>',next:'<path d="m9 5 7 7-7 7"/>',check:'<path d="m5 13 4 4L19 7"/>',warn:'<path d="M12 7v6M12 17v.01"/>'};
+const svg=n=>`<svg viewBox="0 0 24 24" aria-hidden="true">${I[n]}</svg>`;
+const STT={vosk:{t:'Vosk',s:'Offline auf diesem Gerät, nur Deutsch. Kein Konto nötig.'},
+ openai:{t:'OpenAI',s:'Live-Erkennung in der Cloud, experimentell.',acc:'openai'},
+ claude:{t:'Anthropic',s:'Live-Erkennung in der Cloud, nur für freigegebene Zugänge.',acc:'claude'}};
+const COR={claude:{t:'Claude Haiku 4.5',acc:'claude'},openai:{t:'OpenAI',acc:'openai'}};
+const ACC={openai:{t:'ChatGPT',firm:'OpenAI'},claude:{t:'Claude',firm:'Anthropic'}};
+const MODELS=['GPT-6.1 Terra','GPT-6.1 Terra mini'];
+const STD='Formuliere kurz und prägnant. Bedeutung, Namen und Zahlen bleiben erhalten.';
+const S={stt:'openai',mock:false,corr:true,cor:'claude',model:MODELS[0],prompt:STD,setup:true,in:{openai:true,claude:true},wait:null,theme:'auto'};
+const sttAcc=()=>S.mock?null:STT[S.stt].acc, corAcc=()=>S.corr?COR[S.cor].acc:null;
+const uses=a=>[sttAcc()===a&&'Spracherkennung',corAcc()===a&&'Korrektur'].filter(Boolean);
+const missing=()=>['openai','claude'].filter(a=>uses(a).length&&!S.in[a]);
+const corName=()=>S.cor==='openai'?`OpenAI · ${S.model}`:COR.claude.t;
+function privacy(){
+  const audio=sttAcc()?`Deine Aufnahme geht an ${ACC[sttAcc()].firm}.`:'';
+  const text=corAcc()?`Der erkannte Text geht zur Korrektur an ${ACC[corAcc()].firm}.`:'';
+  return audio||text?[audio||'Deine Aufnahme bleibt auf diesem Gerät.',text].filter(Boolean).join(' '):'Alles bleibt auf diesem Gerät.';
+}
+const link=(to,ic,t,s,warn)=>`<button class="row" data-go="${to}">${svg(ic)}<span><b>${t}</b><small class="${warn?'warn':''}">${s}</small></span>${svg('next')}</button>`;
+const radio=(act,v,on,t,s)=>`<button class="row" role="radio" aria-checked="${on}" data-act="${act}" data-v="${v}"><i class="rd"></i><span><b>${t}</b>${s?`<small>${s}</small>`:''}</span></button>`;
+const toggle=(act,on,t,s)=>`<button class="row" role="switch" aria-checked="${on}" data-act="${act}"><span><b>${t}</b><small>${s}</small></span><i class="sw"></i></button>`;
+const need=a=>a&&!S.in[a]?`<div class="notice"><p>Dafür fehlt die Anmeldung bei ${ACC[a].t}.</p><div class="btns"><button class="btn" data-go="konten">Zu den Konten</button></div></div>`:'';
+
+const PAGES={
+start:['Sona',()=>{
+  const m=missing(), ok=S.setup&&!m.length;
+  const why=!S.setup?'Die Tastatur ist noch nicht eingerichtet.':m.length?`Anmeldung fehlt: ${m.map(a=>ACC[a].t).join(' und ')}`:privacy();
+  return `<div class="state"><span class="dot ${ok?'':'no'}">${svg(ok?'check':'warn')}</span><span><b>${ok?'Bereit zum Diktieren':'Noch nicht bereit'}</b><small>${why}</small></span></div>
+  ${S.setup?'':`<div class="card pad"><b class="name">Tastatur einrichten</b><small>Mikrofon freigeben, Sona aktivieren und als Tastatur auswählen.</small><div class="btns"><button class="btn" data-act="setup">Einrichten</button></div></div>`}
+  <div class="card">
+  ${link('erkennung','mic','Spracherkennung',S.mock?'Mock · Testmodus':STT[S.stt].t)}
+  ${link('korrektur','pen','Korrektur',S.corr?corName():'Aus')}
+  ${link('konten','user','Konten',m.length?`${m.map(a=>ACC[a].t).join(' und ')}: Anmeldung fehlt`:(['openai','claude'].filter(a=>S.in[a]).map(a=>ACC[a].t).join(' und ')||'Kein Konto')+' angemeldet',m.length)}
+  ${link('diagnose','pulse','Diagnose','Zeiten, letzte Korrektur, Testmodus')}
+  </div>
+  <h2><label for="try">Diktat ausprobieren</label></h2><textarea id="try" rows="3" placeholder="Hier tippen und mit Sona diktieren"></textarea>
+  <div class="card" style="margin-top:24px">${link('zustand','flask','Prototyp-Zustände','Gehört nicht zur App')}</div>
+  <small class="foot">Prototyp, alle Anmeldungen sind simuliert</small>`}],
+erkennung:['Spracherkennung',()=>`${need(sttAcc())}
+  <div class="card" role="radiogroup" aria-label="Spracherkennung">${Object.entries(STT).map(([k,v])=>radio('stt',k,!S.mock&&S.stt===k,v.t,v.s)).join('')}</div>
+  ${S.mock?'<p class="note">Der Testmodus ist an. Eine Auswahl hier beendet ihn.</p>':''}
+  <p class="note">Bei einem Fehler wechselt Sona nicht zu einem anderen Anbieter. Diktiert wird in der Sprache deines Geräts.</p>`],
+korrektur:['Korrektur',()=>`${need(corAcc())}
+  <div class="card">${toggle('corr',S.corr,'Diktat korrigieren','Kürzt und glättet den Text nach dem Stopp. Auch auf der Tastatur schaltbar.')}</div>
+  <h2>Modell</h2><div class="card" role="radiogroup" aria-label="Korrekturanbieter">${radio('cor','claude',S.cor==='claude',COR.claude.t,'Über dein Claude-Konto')}${radio('cor','openai',S.cor==='openai','OpenAI','Über dein ChatGPT-Abo')}</div>
+  ${S.cor==='openai'&&S.in.openai?`<div class="card">${`<button class="row" data-act="model"><span><b>OpenAI-Modell</b><small>${S.model}</small></span>${svg('next')}</button>`}</div>`:''}
+  <h2><label for="prompt">Anweisung</label></h2><textarea id="prompt" rows="4"></textarea>
+  <div class="btns" style="margin:8px 0 16px"><button class="btn alt" data-act="std">Standard wiederherstellen</button></div>
+  <p class="note">Bei Fehlern oder nach zehn Sekunden fügt Sona das Original ein.</p>`],
+konten:['Konten',()=>`<p class="note" style="margin-bottom:16px">Einmal anmelden, dann für Spracherkennung und Korrektur nutzbar.</p>
+  ${['openai','claude'].map(account).join('')}
+  <p class="note">Zugangsdaten liegen verschlüsselt auf diesem Gerät. Vosk braucht kein Konto.</p>`],
+diagnose:['Diagnose',()=>`<div class="card pad"><b class="name">Letztes Diktat</b><dl><dt>Erste Vorschau</dt><dd>640 ms</dd><dt>Stopp bis Text</dt><dd>1180 ms</dd><dt>davon Korrektur</dt><dd>790 ms</dd></dl></div>
+  <div class="card pad"><b class="name">Letzte Korrektur</b><dl><dt>Modell</dt><dd>${corName()}</dd><dt>Ergebnis</dt><dd>Erfolgreich</dd></dl></div>
+  <p class="note">Beispielwerte. Sona speichert nur Zeiten und Status bis zum Beenden, nie den Text.</p>
+  <h2>Für Entwickler</h2><div class="card">${toggle('mock',S.mock,'Testmodus (Mock)','Fügt immer „Hallo von Sona.“ ein, ohne Spracherkennung.')}</div>`],
+zustand:['Prototyp-Zustände',()=>`<div class="card">
+  ${[['ok','Alles angemeldet'],['nogpt','ChatGPT abgemeldet, wird aber gebraucht'],['lokal','Nur Vosk, keine Konten'],['neu','Frisch installiert']].map(([k,t])=>`<button class="row" data-act="scene" data-v="${k}"><span><b>${t}</b></span>${svg('next')}</button>`).join('')}</div>
+  <h2>Erscheinungsbild</h2><div class="card" role="radiogroup" aria-label="Erscheinungsbild">${[['auto','System'],['light','Hell'],['dark','Dunkel']].map(([k,t])=>radio('theme',k,S.theme===k,t)).join('')}</div>`]
+};
+function account(a){
+  const u=uses(a), on=S.in[a], w=S.wait===a;
+  const body=w?(a==='openai'
+    ?`<p class="note" style="margin-top:12px">Melde dich im Browser an. Sona erkennt den Abschluss selbst.</p><div class="btns"><button class="btn" data-act="done" data-v="openai">Anmeldung simulieren</button><button class="btn alt" data-act="stop">Abbrechen</button></div>`
+    :`<p class="note" style="margin:12px 0 8px"><label for="code">Melde dich im Browser an und füge den angezeigten Code hier ein.</label></p><input id="code" placeholder="Code" autocomplete="off"><div class="btns"><button class="btn" data-act="done" data-v="claude">Anmelden</button><button class="btn alt" data-act="stop">Abbrechen</button></div>`)
+   :`<div class="btns">${on?`<button class="btn alt" data-act="out" data-v="${a}">Abmelden</button>`:`<button class="btn ${u.length?'':'alt'}" data-act="login" data-v="${a}">Im Browser anmelden</button>`}</div>`;
+  return `<section class="card pad" aria-label="${ACC[a].t}"><div class="acc"><span><span class="name">${ACC[a].t}</span><small>${u.length?'Für '+u.join(' und '):'Derzeit nicht verwendet'}</small></span>
+  <span class="tag ${on?'':'no'} ${!on&&u.length&&!w?'warn':''}">${w?'Wartet …':on?'Angemeldet':'Nicht angemeldet'}</span></div>${body}</section>`;
+}
+let page='start';
+const pos={};
+function render(focus){
+  const [t,f]=PAGES[page];
+  $('#head').className=page==='start'?'':'sub';
+  $('#head').innerHTML=(page==='start'?'':`<button class="icon" data-act="back" aria-label="Zurück">${svg('back')}</button>`)+`<h1 tabindex="-1">${t}</h1>`;
+  const y=$('#main').scrollTop;
+  $('#main').innerHTML=f();
+  if($('#prompt')){$('#prompt').value=S.prompt;$('#prompt').oninput=e=>S.prompt=e.target.value;}
+  $('#main').scrollTop=focus?(pos[page]||0):y;
+  if(focus)$('h1').focus({preventScroll:true});
+  document.documentElement.dataset.theme=S.theme==='auto'?(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light'):S.theme;
+}
+function route(){pos[page]=$('#main').scrollTop;const h=location.hash.slice(1);const from=page;page=PAGES[h]?h:'start';if(page==='start')depth=0;if(from==='konten'&&page!=='konten')S.wait=null;if(page!=='start')pos[page]=0;render(true);}
+let tt;function toast(s){const t=$('#toast');t.textContent=s;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),2600);}
+function ask(title,text,yes,fn){
+  const d=$('#dlg');d.innerHTML=`<h2 id="dlgT">${title}</h2>${text}<div class="btns"><button class="btn alt" data-x>Abbrechen</button>${yes?`<button class="btn" data-y>${yes}</button>`:''}</div>`;
+  d.onclick=e=>{const b=e.target.closest('button');if(!b)return;d.close();if(b.hasAttribute('data-y'))fn();if(b.dataset.pick)fn(b.dataset.pick);};d.showModal();
+}
+const A={
+ back(){depth>0?(depth--,history.back()):location.hash='';},
+ stt(v){if(!S.mock&&S.stt===v)return;const set=()=>{S.stt=v;S.mock=false;render();};
+  v==='vosk'?set():ask(`${STT[v].t} verwenden?`,`<p>Nach dem Start geht deine Aufnahme zur Erkennung an ${ACC[v].firm}.</p>`,'Verwenden',set);},
+ corr(){S.corr=!S.corr;render();}, cor(v){S.cor=v;render();}, mock(){S.mock=!S.mock;render();}, std(){S.prompt=STD;render();toast('Standard wiederhergestellt');},
+ model(){ask('OpenAI-Modell',MODELS.map(m=>`<button class="row" data-pick="${m}" role="radio" aria-checked="${m===S.model}" style="padding:12px 0;min-height:56px"><i class="rd"></i><span>${m}</span></button>`).join(''),null,m=>{S.model=m;render();});},
+ login(v){S.wait=v;render();$(v==='claude'?'#code':'[data-act=done]').focus();},
+ stop(){S.wait=null;render();toast('Anmeldung abgebrochen');},
+ done(v){if(v==='claude'&&!$('#code').value.trim()){$('#code').focus();toast('Bitte den Code aus dem Browser einfügen');return;}S.in[v]=true;S.wait=null;render();toast(`Bei ${ACC[v].t} angemeldet`);},
+ out(v){const fall=sttAcc()===v,c=corAcc()===v;
+  const text=(fall?'Die Spracherkennung wechselt zu Vosk. ':'')+(c?'Die Korrektur wird ausgeschaltet. ':'')||'Dieses Konto wird derzeit nicht verwendet.';
+  ask(`Von ${ACC[v].t} abmelden?`,`<p>${text}</p>`,'Abmelden',()=>{if(fall)S.stt='vosk';if(c)S.corr=false;S.in[v]=false;render();toast(`Von ${ACC[v].t} abgemeldet`);});},
+ setup(){S.setup=true;render();toast('Tastatur eingerichtet');}, theme(v){S.theme=v;render();},
+ scene(v){Object.assign(S,{stt:'openai',mock:false,corr:true,cor:'claude',setup:true,in:{openai:true,claude:true},wait:null});
+  if(v==='nogpt')S.in.openai=false;
+  if(v==='lokal'||v==='neu')Object.assign(S,{stt:'vosk',corr:false,in:{openai:false,claude:false},setup:v!=='neu'});
+  pos.start=0;A.back();}
+};
+let depth=0;
+$('#phone').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.go){depth++;location.hash=b.dataset.go;}
+  else if(b.dataset.act){const {act,v}=b.dataset;A[act](v);
+   const again=[...document.querySelectorAll('#phone [data-act]')].find(x=>x.dataset.act===act&&x.dataset.v===v);if(again&&document.activeElement===document.body)again.focus({preventScroll:true});}});
+addEventListener('hashchange',route);
+matchMedia('(prefers-color-scheme:dark)').addEventListener('change',()=>render());
+window.sona={S,render,A};
+route();
+})();
+</script>
+</body>
+</html>
