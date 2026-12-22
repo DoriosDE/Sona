@@ -2,9 +2,10 @@
 
 Die Einträge beschreiben den Entwicklungsverlauf. Die Zuordnung früherer Beobachtungen zu veröffentlichten Builds ist offen.
 
-## Unveröffentlicht
+## v0.3.4 – Tastaturwechsel repariert
 
 - Android: Die Taste zur vorherigen Tastatur reagiert jetzt immer. Bisher konnte sie ins Leere laufen, wenn Android Sona selbst als vorherige Tastatur führte.
+- Android-VersionCode 47.
 
 ## v0.3.3 – Neue Android-Oberfläche und einheitliche Namen
 
