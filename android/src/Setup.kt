@@ -60,8 +60,6 @@ class Setup : Activity() {
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         val root = ScrollView(this).apply {
-            setBackgroundColor(0xfff3f6f2.toInt())
-            fitsSystemWindows = true
             isFillViewport = true
         }
         val stack = LinearLayout(this).apply {
@@ -102,7 +100,12 @@ class Setup : Activity() {
             gravity=Gravity.TOP
         },12)
         root.addView(stack)
-        setContentView(root)
+        // Shrinks the scroll view above the keyboard, which then scrolls to the focused field.
+        setContentView(FrameLayout(this).apply {
+            setBackgroundColor(0xfff3f6f2.toInt())
+            fitsSystemWindows = true
+            addView(root,-1,-1)
+        })
         stack.requestFocus()
     }
     private fun refresh() {

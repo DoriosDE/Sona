@@ -65,8 +65,6 @@ class Keyboard : InputMethodService() {
         val panel=LinearLayout(this).apply {
             orientation=LinearLayout.VERTICAL
             setPadding(dp(14),dp(10),dp(14),dp(12))
-            setBackgroundColor(ink)
-            fitsSystemWindows=true
         }
         val top=LinearLayout(this).apply{gravity=Gravity.CENTER_VERTICAL}
         status=label("",13,mint).apply{maxLines=1;ellipsize=TextUtils.TruncateAt.END}
@@ -118,7 +116,12 @@ class Keyboard : InputMethodService() {
         controls.addView(editingKeys(),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(7)})
         panel.addView(controls,-1,-2)
         idle()
-        return panel
+        // The system insets replace the padding of the view that takes them, so the panel needs a frame.
+        return FrameLayout(this).apply {
+            setBackgroundColor(ink)
+            fitsSystemWindows=true
+            addView(panel,-1,-2)
+        }
     }
 
     /** Delete, space and enter work through the editor. Sona still never reads the field content. */

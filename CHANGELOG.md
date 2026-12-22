@@ -12,6 +12,8 @@ Die Einträge beschreiben den Entwicklungsverlauf. Die Zuordnung früherer Beoba
 - Tastatur: Pegelanzeige während der Aufnahme, Vibration bei Aufnahmestart und Stopp.
 - Tastatur: Verständlicher Status statt Messwerten. Die Zeiten stehen in der Sona-App unter „Letzte Zeiten und Korrekturdiagnose“.
 - Tastatur: „Korrektur an/aus“ hat eine größere Tippfläche.
+- Tastatur: Der Inhalt hält Abstand zum Rand.
+- Android: Das Probefeld in der Sona-App bleibt über der Tastatur sichtbar.
 
 ## v0.3.2 – Spracherkennung mit OpenAI in Android
 
