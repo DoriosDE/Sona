@@ -4,7 +4,6 @@ import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.content.Context
 import android.content.SharedPreferences
-import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.InsetDrawable
 import android.inputmethodservice.InputMethodService
@@ -21,6 +20,7 @@ import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
 import android.view.View
+import android.view.Window
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import android.widget.*
@@ -66,10 +66,15 @@ class Keyboard : InputMethodService() {
     private var phase=Phase.IDLE
     /** The recognized text so far. */
     private var said=""
-    /** Provider and language, or the state of the connection. */
+    /** Provider and language. */
     private var source=""
     private var message:String?=null
     private val fade=Runnable{if(active==null && restore==null){message=null;render()}}
+
+    private lateinit var colors: Palette
+    private val ground get()=if(colors.night)colors.surface else colors.line
+    /** Buttons that are neither chosen nor the main action. */
+    private val keyGround get()=if(colors.night)colors.line else colors.surface
 
     /** Correction and status, or the preview. Hidden while it has nothing to show. */
     private lateinit var line: LinearLayout
@@ -88,11 +93,13 @@ class Keyboard : InputMethodService() {
     private lateinit var caption: TextView
     private lateinit var recording: LinearLayout
     private lateinit var level: Level
+    private lateinit var link: TextView
     private lateinit var clock: TextView
 
     override fun onEvaluateFullscreenMode()=false
     override fun onCreateInputView(): View {
         discard()
+        colors=Palette(this)
         val panel=LinearLayout(this).apply {
             orientation=LinearLayout.VERTICAL
             setPadding(dp(8),dp(8),dp(8),dp(8))
@@ -100,11 +107,10 @@ class Keyboard : InputMethodService() {
             addView(keyLine(),-1,-2)
         }
         idle()
-        // Lets the panel color reach behind the system bar instead of a gray one.
-        if(Build.VERSION.SDK_INT>=29)window.window?.isNavigationBarContrastEnforced=false
+        window.window?.let{systemBar(it)}
         // The system insets replace the padding of the view that takes them, so the panel needs a frame.
         return FrameLayout(this).apply {
-            setBackgroundColor(ink)
+            setBackgroundColor(ground)
             fitsSystemWindows=true
             addView(panel,-1,-2)
             // A view swapped in while the keyboard is open gets no insets by itself.
@@ -112,6 +118,17 @@ class Keyboard : InputMethodService() {
                 override fun onViewAttachedToWindow(view:View)=view.requestApplyInsets()
                 override fun onViewDetachedFromWindow(view:View){}
             })
+        }
+    }
+
+    /** The panel color continues behind the system bar, whose buttons need the matching contrast. */
+    @Suppress("DEPRECATION")
+    private fun systemBar(window:Window) {
+        window.navigationBarColor=ground
+        if(Build.VERSION.SDK_INT>=29)window.isNavigationBarContrastEnforced=false
+        val light=View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        window.decorView.apply {
+            systemUiVisibility=if(colors.night)systemUiVisibility and light.inv() else systemUiVisibility or light
         }
     }
 
@@ -123,12 +140,12 @@ class Keyboard : InputMethodService() {
         }
         toggle=chip(""){openPicker()}
         picker=HorizontalScrollView(this).apply{isHorizontalScrollBarEnabled=false}
-        preview=label("",17,Color.WHITE).apply {
+        preview=label("",17,colors.text).apply {
             // Grows with the text. Bottom gravity keeps the newest words visible beyond the last line.
             maxLines=if(resources.configuration.orientation==Configuration.ORIENTATION_LANDSCAPE)2 else 4
             gravity=Gravity.BOTTOM
         }
-        status=label("",13,soft).apply {
+        status=label("",13,colors.muted).apply {
             maxLines=3
             ellipsize=TextUtils.TruncateAt.END
         }
@@ -169,13 +186,13 @@ class Keyboard : InputMethodService() {
             add(enter)
         }
     }
-    private fun key(icon:String,title:String,press:()->Unit)=icon(icon,Color.WHITE).apply {
+    private fun key(icon:String,title:String,press:()->Unit)=icon(icon,colors.text).apply {
         importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_YES
         contentDescription=title
-        background=ripple(null,26,Color.WHITE)
+        background=ripple(null,26,colors.text)
         setOnClickListener{press()}
     }
-    private fun chip(title:String,press:()->Unit)=action(title,slate,Color.WHITE,press).apply {
+    private fun chip(title:String,press:()->Unit)=action(title,keyGround,colors.text,press).apply {
         textSize=14f
         maxLines=1
         minWidth=0
@@ -187,28 +204,30 @@ class Keyboard : InputMethodService() {
     }
     /** Looks 34 dp high, but takes touches on the full height. */
     private fun paint(chip:Button,on:Boolean){
-        val color=if(on)ink else Color.WHITE
-        chip.background=InsetDrawable(ripple(box(if(on)mint else slate,17),17,color),0,dp(7),0,dp(7))
+        val color=if(on)colors.onStrong else colors.text
+        chip.background=InsetDrawable(ripple(box(if(on)colors.strong else keyGround,17),17,color),0,dp(7),0,dp(7))
         chip.setPadding(dp(12),0,dp(12),0)
         chip.setTextColor(color)
         chip.compoundDrawableTintList=ColorStateList.valueOf(color)
     }
 
     private fun recordKey(){
-        mic=icon("mic",ink)
-        caption=label("",15,Color.WHITE).apply {
+        mic=icon("mic",colors.onStrong)
+        caption=label("",15,colors.text).apply {
             typeface=Typeface.DEFAULT_BOLD
             maxLines=1
             ellipsize=TextUtils.TruncateAt.END
         }
-        level=Level(this)
-        clock=label("",13,Color.WHITE).apply{fontFeatureSettings="tnum"}
+        level=Level(this,colors.accent)
+        link=label("verbinde …",13,colors.muted).apply{visibility=View.GONE}
+        clock=label("",13,colors.text).apply{fontFeatureSettings="tnum"}
         recording=LinearLayout(this).apply {
             gravity=Gravity.CENTER_VERTICAL
-            addView(View(context).apply{background=box(0xffff6b6b.toInt(),5)},Params(dp(10),dp(10)))
+            addView(View(context).apply{background=box(if(colors.night)0xffff6b6b.toInt() else 0xffc6282b.toInt(),5)},Params(dp(10),dp(10)))
             addView(level,Params(0,dp(28),1f).apply{setMargins(dp(12),0,dp(12),0)})
+            addView(link,Params(-2,-2).apply{rightMargin=dp(10)})
             addView(clock,-2,-2)
-            addView(View(context).apply{background=box(Color.WHITE,4)},Params(dp(16),dp(16)).apply{leftMargin=dp(10)})
+            addView(View(context).apply{background=box(colors.text,4)},Params(dp(16),dp(16)).apply{leftMargin=dp(10)})
         }
         record=object:LinearLayout(this){
             override fun getAccessibilityClassName():CharSequence=Button::class.java.name
@@ -336,9 +355,9 @@ class Keyboard : InputMethodService() {
                 else -> "Mikrofon starten …"
             }
         }
-        preview.setTextColor(if(said.isEmpty())soft else Color.WHITE)
+        preview.setTextColor(if(said.isEmpty())colors.muted else colors.text)
         status.text=if(busy)source else note ?: mode.badge
-        status.setTextColor(if(busy || note==null)soft else Color.WHITE)
+        status.setTextColor(if(busy || note==null)colors.muted else colors.text)
         status.gravity=Gravity.CENTER_VERTICAL or if(compact)Gravity.END else Gravity.START
         original.contentDescription=if(busy)"Original sofort einfügen" else "Original wiederherstellen"
     }
@@ -352,7 +371,7 @@ class Keyboard : InputMethodService() {
         paint(toggle,on)
         toggle.contentDescription="Korrektur wählen, aktuell "+if(on)style else "aus"
         pen.contentDescription=toggle.contentDescription
-        pen.imageTintList=ColorStateList.valueOf(if(on)mint else Color.WHITE)
+        pen.imageTintList=ColorStateList.valueOf(if(on)colors.accent else colors.text)
 
         cancel.seen(busy)
         listOf(pen,space,delete,enter).forEach{it.seen(!busy)}
@@ -380,7 +399,7 @@ class Keyboard : InputMethodService() {
             Phase.RECORDING -> "Aufnahme stoppen"
             else -> caption.text
         }
-        record.background=ripple(box(if(busy)slate else mint,26),26,if(busy)Color.WHITE else ink)
+        record.background=ripple(box(if(busy)keyGround else colors.strong,26),26,if(busy)colors.text else colors.onStrong)
         record.isEnabled=phase==Phase.RECORDING || !busy && locked()==null
         record.alpha=if(busy || record.isEnabled)1f else .45f
     }
@@ -593,6 +612,8 @@ class Keyboard : InputMethodService() {
                     if(active===t){
                         level.clear()
                         clock.text="0:00"
+                        link.visibility=View.GONE
+                        source=provider
                         phase=Phase.RECORDING
                         render()
                         buzz(record,HapticFeedbackConstants.CONFIRM)
@@ -627,11 +648,11 @@ class Keyboard : InputMethodService() {
                         if(!connected)connected=Bridge.ready().isNotEmpty()
                         val seconds=(now-start)/1000
                         val time="%d:%02d".format(seconds/60,seconds%60)
-                        val link=if(connected)provider else "verbinde …"
+                        val waiting=!connected
                         main.post {
                             if(active===t && !t.stopped){
                                 clock.text=time
-                                source=link
+                                link.seen(waiting)
                                 if(diagnostics && text.isNotEmpty() && t.firstDisplay==null)t.firstDisplay=elapsedRealtime()-start
                                 say(text.trim())
                             }

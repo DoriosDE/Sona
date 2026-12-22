@@ -28,14 +28,16 @@ Die Startseite zeigt, ob Sona bereit ist und wohin Aufnahme und Text gehen. Daru
 
 Beim Abmelden gilt für beide Konten dieselbe Regel: Nutzt die Spracherkennung das Konto, wechselt sie zu Vosk. Nutzt die Korrektur das Konto, wird sie ausgeschaltet. Alles andere bleibt unverändert. Der Dialog nennt die Folgen vorher.
 
-Die App folgt dem hellen oder dunklen Modus von Android. Die Tastatur ist immer dunkel.
+App und Tastatur folgen dem hellen oder dunklen Modus von Android.
 
 ### Darstellung der Tastatur
 
 Beide Darstellungen haben dieselben Funktionen. Der Standard ist „Kompakt“.
 
 - **Kompakt:** Über den Tasten steht dauerhaft eine Zeile mit Korrektur und Anbieter. Beim Diktat zeigt sie die Vorschau.
-- **Minimal:** Im Ruhezustand gibt es nur die Tastenzeile. Der Stift öffnet die Korrekturauswahl und ist grün, wenn die Korrektur an ist. Vorschau und Meldungen erscheinen bei Bedarf darüber. Anbieter, Sprachcode und Verbindungsstatus zeigt „Minimal“ nicht.
+- **Minimal:** Im Ruhezustand gibt es nur die Tastenzeile. Der Stift öffnet die Korrekturauswahl und ist grün, wenn die Korrektur an ist. Vorschau und Meldungen erscheinen bei Bedarf darüber. Anbieter und Sprachcode zeigt „Minimal“ nicht.
+
+Solange die Verbindung zum Anbieter fehlt, steht „verbinde …“ in der Aufnahmetaste neben der Zeit. Sona nimmt dabei schon auf.
 
 Während eines Diktats sind Leerzeichen, Löschen und Enter ausgeblendet. Meldungen verschwinden nach drei Sekunden. Fehler und „Original“ bleiben stehen.
 

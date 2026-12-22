@@ -35,8 +35,6 @@ internal fun Context.systemLanguageTag():String {
 
 internal const val ink = 0xff172d32.toInt()
 internal const val mint = 0xffa6f3c7.toInt()
-internal const val slate = 0xff30494d.toInt()
-internal const val soft = 0xffb9cbc8.toInt()
 internal fun Context.dp(n: Int) = (resources.displayMetrics.density*n).toInt()
 internal fun Context.box(color: Int, radius: Int = 16) = GradientDrawable().apply {
     setColor(color)

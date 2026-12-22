@@ -26,21 +26,25 @@ internal fun Context.icon(name:String,color:Int)=ImageView(this).apply {
 internal fun Context.ripple(content:Drawable?,radius:Int,color:Int)=RippleDrawable(
     ColorStateList.valueOf(color and 0xffffff or 0x28000000),content,box(Color.WHITE,radius))
 
-/** Colors and building blocks of the setup pages. Follows the light or dark mode of the system. */
-internal class Ui(private val c:Activity) {
-    private val night=c.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK==Configuration.UI_MODE_NIGHT_YES
+/** Colors of the app and the keyboard. Follows the light or dark mode of the system. */
+internal open class Palette(c:Context) {
+    val night=c.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK==Configuration.UI_MODE_NIGHT_YES
     private fun pick(light:Long,dark:Long)=(if(night)dark else light).toInt()
     val ground=pick(0xfff3f6f2,0xff0f191b)
-    private val surface=pick(0xffffffff,0xff1a282b)
+    val surface=pick(0xffffffff,0xff1a282b)
     val text=pick(0xff172d32,0xffe7f0ed)
     val muted=pick(0xff4a6064,0xffa5b8b5)
-    private val line=pick(0xffdfe6e1,0xff2b3c40)
-    private val quiet=pick(0xffe8eee9,0xff24363a)
-    private val strong=pick(0xff172d32,0xffa6f3c7)
-    private val onStrong=pick(0xffffffff,0xff172d32)
+    val line=pick(0xffdfe6e1,0xff2b3c40)
+    val quiet=pick(0xffe8eee9,0xff24363a)
+    val strong=pick(0xff172d32,0xffa6f3c7)
+    val onStrong=pick(0xffffffff,0xff172d32)
     val accent=pick(0xff1c6b58,0xffa6f3c7)
     val warn=pick(0xff8a4b00,0xffffd08a)
-    private val warnGround=pick(0xfffdeccf,0xff3b2c12)
+    val warnGround=pick(0xfffdeccf,0xff3b2c12)
+}
+
+/** Building blocks of the setup pages. */
+internal class Ui(private val c:Activity):Palette(c) {
     private val medium=Typeface.create("sans-serif-medium",Typeface.NORMAL)
 
     fun label(value:String,size:Int=16,color:Int=text,strong:Boolean=false)=c.label(value,size,color).apply {
