@@ -16,10 +16,8 @@ async fn reuse_model_across_sessions() {
     cancelled.cancel().await;
     let audio = std::fs::read(std::env::var_os("SONA_TEST_PCM").unwrap()).unwrap();
     assert_eq!(audio.len() % 2, 0);
-    let pcm: Vec<_> = audio
-        .chunks_exact(2)
-        .map(|p| i16::from_le_bytes([p[0], p[1]]))
-        .collect();
+    let (pairs, _) = audio.as_chunks::<2>();
+    let pcm: Vec<_> = pairs.iter().map(|p| i16::from_le_bytes(*p)).collect();
     let session = Session::start(provider.clone(), "de").unwrap();
     for frame in pcm.chunks(FRAME_SAMPLES) {
         session.push(frame).await.unwrap();

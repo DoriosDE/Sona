@@ -22,7 +22,7 @@ Die Test-APK für Android 9 oder neuer (ARM64 und x86-64) enthält deutsche Offl
 
 ## Erste Schritte
 
-Im entpackten Ordner mit Rust 1.89 oder neuer sowie einem C-Compiler für die TLS-Abhängigkeit ausführen. Beim ersten Build lädt Cargo die Abhängigkeiten aus Cargo.lock.
+Im entpackten Ordner mit Rust 1.100 oder neuer sowie einem C-Compiler für die TLS-Abhängigkeit ausführen. Mit rustup wird die in `rust-toolchain.toml` festgelegte Version automatisch verwendet. Beim ersten Build lädt Cargo die Abhängigkeiten aus Cargo.lock.
 
 ```sh
 cargo run --locked -p sona-cli -- demo
@@ -34,7 +34,7 @@ Die Demo speist synthetische Stille ein. Der Mock liefert schrittweise den feste
 
 ## Mit Docker bauen
 
-Im Projektverzeichnis mit Docker Compose v2 oder neuer ausführen. Docker Desktop muss im Linux-Modus laufen. Rust, Clippy und rustfmt in Version 1.89.0 kommen aus dem Container. Beim ersten Aufruf lädt Docker die Images und Cargo die Abhängigkeiten.
+Im Projektverzeichnis mit Docker Compose v2 oder neuer ausführen. Docker Desktop muss im Linux-Modus laufen. Rust, Clippy und rustfmt in Version 1.100.1 kommen aus dem Container. Beim ersten Aufruf lädt Docker die Images und Cargo die Abhängigkeiten.
 
 | Befehl | Ergebnis |
 |---|---|
