@@ -2,10 +2,11 @@
 
 Die Einträge beschreiben den Entwicklungsverlauf. Die Zuordnung früherer Beobachtungen zu veröffentlichten Builds ist offen.
 
-## Unveröffentlicht – Schnellerer Start mit Anthropic
+## Unveröffentlicht – Kürzere Wartezeiten beim Diktat
 
 - Die Tastatur nimmt sofort auf, während die Verbindung zu Anthropic noch aufgebaut wird. Sona puffert bis zu 15 Sekunden und sendet sie danach. Scheitert die Verbindung, geht das Gesprochene verloren.
 - Beim Einblenden der Tastatur erneuert Sona ein fehlendes oder abgelaufenes Anthropic-Token vorab. Audio wird dabei nicht gesendet.
+- Bei der Korrektur mit OpenAI erneuert Sona das Token schon während der Aufnahme statt erst nach dem Stopp.
 - Folgende Korrekturen mit Claude verwenden die offene HTTP-Verbindung wieder.
 - Nach einem kurzen Diktat mit langsamem Verbindungsaufbau wartet Sona länger auf den Endtext, damit das vorab Gesprochene vollständig ankommt.
 

@@ -197,6 +197,29 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn prepare_saves_the_renewal_and_stops_after_a_lost_sign_in() {
+        let source = Arc::new(Counting(AtomicUsize::new(0), None));
+        let client = crate::OpenAiClient::with_source(source.clone());
+        client.prepare().await.unwrap();
+        client.auth.acquire(None).await.unwrap();
+        assert_eq!(source.0.load(Ordering::SeqCst), 1);
+
+        // Offline: the next real use tries again at once.
+        let offline = Arc::new(Counting(AtomicUsize::new(0), Some(Error::Transport)));
+        let client = crate::OpenAiClient::with_source(offline.clone());
+        assert_eq!(client.prepare().await, Err(Error::Transport));
+        assert!(client.auth.acquire(None).await.is_err());
+        assert_eq!(offline.0.load(Ordering::SeqCst), 2);
+
+        let gone = Arc::new(Counting(AtomicUsize::new(0), Some(Error::Unauthorized)));
+        let client = crate::OpenAiClient::with_source(gone.clone());
+        for _ in 0..2 {
+            assert_eq!(client.prepare().await, Err(Error::Unauthorized));
+        }
+        assert_eq!(gone.0.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
     async fn expired_tokens_are_renewed_and_sign_in_is_reported() {
         let auth = OpenAiAuth::fixed(
             AccessToken::new("old", Some(SystemTime::now() + Duration::from_secs(5))).unwrap(),

@@ -26,6 +26,8 @@ internal object Corrections {
     fun reviser(c:Context)=Reviser.entries.firstOrNull{it.name==c.prefs.getString(PROVIDER,null)} ?: Reviser.ANTHROPIC
     fun choose(c:Context,r:Reviser)=c.prefs.edit().putString(PROVIDER,r.name).apply()
 
+    fun usesOpenAi(c:Context)=enabled(c) && reviser(c)==Reviser.OPENAI
+
     /** Worker thread. Only the selected provider receives the text, never the other one. */
     fun start(c:Context,text:String,language:String){
         when(reviser(c)){

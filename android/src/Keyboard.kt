@@ -166,17 +166,20 @@ class Keyboard : InputMethodService() {
         idle()
         warmUp()
     }
-    /** Renews an expired token early. Failures surface when the user starts a dictation. */
+    /**
+     * Prepares the chosen services early. Failures surface when the user starts a dictation.
+     * OpenAI is only read from storage here: every renewal replaces its refresh token, so it waits for [capture].
+     */
     private fun warmUp() {
-        if(mode!=Mode.CLOUD || blocked() || !allowed)return
-        worker.execute {
-            try {
-                Account.restore(this)
-                Bridge.cloudWarmUp()
-            } catch(_:LinkageError) {
-            } catch(_:Exception) {
-            }
+        if(blocked() || !allowed)return
+        if(mode==Mode.CLOUD)prepare {
+            Account.restore(this)
+            Bridge.cloudWarmUp()
         }
+        if(Corrections.usesOpenAi(this))prepare {OpenAi.restore(this)}
+    }
+    private fun prepare(work:()->Unit)=worker.execute {
+        try {work()} catch(_:LinkageError) {} catch(_:Exception) {}
     }
     override fun onFinishInputView(finishingInput:Boolean){discard();super.onFinishInputView(finishingInput)}
     override fun onFinishInput(){discard();super.onFinishInput()}
@@ -302,6 +305,7 @@ class Keyboard : InputMethodService() {
                 Bridge.start(path)
             }
         }
+        if(Corrections.usesOpenAi(this))Bridge.openaiWarmUp()
         val badge=if(t.mode==Mode.CLOUD)"Anthropic · $language" else t.mode.badge
         var finished=false
         try {

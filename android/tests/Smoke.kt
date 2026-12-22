@@ -137,6 +137,7 @@ fun main(args: Array<String>) {
     Bridge.openaiConfigure(account,"rt-1".toByteArray(),probe)
     check(runCatching{Bridge.correctStart("openai","bad slug","","",raw,"de")}.isFailure)
     Bridge.openaiForget()
+    check(Bridge.openaiWarmUp().isEmpty())
     check(runCatching{Bridge.openaiModels()}.isFailure)
     check(!probe.openaiSaved)
     println("JNI OpenAI sign-in URL, cancel, legacy account, configure and forget OK")

@@ -180,6 +180,17 @@ pub extern "system" fn Java_de_sona_ime_Bridge_openaiConfigure(
     })
 }
 
+/// Renews a missing or expired token while the user speaks. Returns at once, sends no text.
+#[no_mangle]
+pub extern "system" fn Java_de_sona_ime_Bridge_openaiWarmUp(env: JNIEnv, _: JObject) -> jstring {
+    call(env, |engine, _| {
+        if let Some(client) = engine.openai.clone() {
+            engine.rt.spawn(async move { client.prepare().await });
+        }
+        Ok(String::new())
+    })
+}
+
 #[no_mangle]
 pub extern "system" fn Java_de_sona_ime_Bridge_openaiForget(env: JNIEnv, _: JObject) -> jstring {
     call(env, |engine, _| {

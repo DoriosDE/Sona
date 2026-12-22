@@ -3,7 +3,7 @@ use crate::{
     auth::{AuthStatus, OpenAiAuth},
     AccessToken, OpenAiCapabilities, TokenSource,
 };
-use sona_core::{Result, ServiceAccess};
+use sona_core::{Error, Result, ServiceAccess};
 use std::sync::Arc;
 use tokio::sync::watch;
 
@@ -48,6 +48,15 @@ impl OpenAiClient {
     /// Renews on demand, one refresh at a time.
     pub fn with_source(source: Arc<dyn TokenSource>) -> Self {
         Self::from_auth(OpenAiAuth::renewable(source))
+    }
+
+    /// Renews a missing or expired token before it is needed. Sends no text.
+    /// Without effect once the user has to sign in again.
+    pub async fn prepare(&self) -> Result<()> {
+        if *self.auth_status().borrow() == AuthStatus::SignInRequired {
+            return Err(Error::Unauthorized);
+        }
+        self.auth.acquire(None).await.map(drop)
     }
 
     pub fn auth_status(&self) -> watch::Receiver<AuthStatus> {
