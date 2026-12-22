@@ -1,5 +1,5 @@
 //! The ChatGPT login: account id and refresh token.
-use crate::{open_profile, SecureStorage};
+use crate::{open_profile, write_verified, SecureStorage};
 use serde::{Deserialize, Serialize};
 use sona_core::{Error, Result};
 use sona_openai::{OpenAiAccount, OpenAiClient, OpenAiSource, RefreshStore};
@@ -52,16 +52,8 @@ impl Store {
         Ok(serde_json::from_slice(&bytes).ok())
     }
 
-    /// Writes and reads back, so a silently failing store is noticed.
     fn commit(&self, record: &Record) -> Result<()> {
-        let bytes =
-            zeroize::Zeroizing::new(serde_json::to_vec(record).map_err(|_| Error::Storage)?);
-        self.storage.write(&bytes)?;
-        let stored = zeroize::Zeroizing::new(self.storage.read()?.ok_or(Error::Storage)?);
-        if *stored != *bytes {
-            return Err(Error::Storage);
-        }
-        Ok(())
+        write_verified(self.storage.as_ref(), record)
     }
 }
 

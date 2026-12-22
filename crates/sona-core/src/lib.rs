@@ -4,8 +4,8 @@
 pub use async_trait::async_trait;
 mod correction;
 pub use correction::{
-    correction_system_prompt, Correction, Corrector, Outcome, ScriptedCorrector,
-    CAVEMAN_CORRECTION_PROMPT, CORRECTION_TIMEOUT, DEFAULT_CORRECTION_PROMPT,
+    correction_system_prompt, Correction, Corrector, Outcome, CAVEMAN_CORRECTION_PROMPT,
+    CORRECTION_TIMEOUT, DEFAULT_CORRECTION_PROMPT,
 };
 use std::{sync::Arc, time::Duration};
 use thiserror::Error;

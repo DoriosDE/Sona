@@ -99,9 +99,6 @@ pub(crate) fn http_client() -> Result<Client> {
 
 impl AnthropicCorrector {
     pub const MODEL_ID: &'static str = MODEL;
-    pub fn default_prompt() -> &'static str {
-        sona_core::DEFAULT_CORRECTION_PROMPT
-    }
 
     pub fn new(client: Arc<AnthropicClient>, prompt: String) -> Result<Self> {
         Ok(Self {

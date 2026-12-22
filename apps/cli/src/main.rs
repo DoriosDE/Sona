@@ -1,9 +1,9 @@
 //! Portable smoke test and PCM pipe. stdout carries the final text only.
 #![forbid(unsafe_code)]
+mod anthropic;
 mod correct;
-mod credentials;
-mod oauth;
 mod openai;
+mod token_helper;
 use sona_anthropic::AnthropicStt;
 use sona_core::{Error, Phase, Result, Session, Transcriber, FRAME_SAMPLES};
 use sona_mock::MockStt;
@@ -81,7 +81,7 @@ async fn run() -> Result<()> {
     }
     if matches!(mode.as_str(), "login" | "status" | "migrate" | "logout") {
         return match (source.as_deref(), path, args.next()) {
-            (Some("--oauth-dir"), Some(dir), None) => oauth::manage(&mode, dir).await,
+            (Some("--oauth-dir"), Some(dir), None) => anthropic::manage(&mode, dir).await,
             _ => Err(Error::Protocol),
         };
     }
@@ -92,8 +92,8 @@ async fn run() -> Result<()> {
     }
     let voice = || {
         match (source.as_deref(), path) {
-            (None, None) if mode == "anthropic" => credentials::client(None),
-            (Some("--token-helper"), Some(path)) => credentials::client(Some(path)),
+            (None, None) if mode == "anthropic" => token_helper::client(None),
+            (Some("--token-helper"), Some(path)) => token_helper::client(Some(path)),
             (Some("--oauth-dir"), Some(dir)) => sona_credentials::anthropic::client(dir),
             _ => Err(Error::Protocol),
         }

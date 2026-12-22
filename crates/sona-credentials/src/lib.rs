@@ -2,8 +2,8 @@
 //! the credential store of the operating system. A locked directory allows one user per profile.
 #![forbid(unsafe_code)]
 pub mod anthropic;
+mod keychain;
 pub mod openai;
-mod vault;
 
 use sona_core::{Error, Result};
 use std::{
@@ -85,7 +85,18 @@ fn open_profile(dir: &Path, service: &str, create: bool) -> Result<(Box<dyn Secu
         create_profile_dir(dir).map_err(|_| Error::Storage)?;
     }
     let lock = lock_dir(dir)?;
-    Ok((vault::open(dir, service)?, lock))
+    Ok((keychain::open(dir, service)?, lock))
+}
+
+/// Writes and reads back, so a silently failing store is noticed.
+fn write_verified(storage: &dyn SecureStorage, record: &impl serde::Serialize) -> Result<()> {
+    let bytes = zeroize::Zeroizing::new(serde_json::to_vec(record).map_err(|_| Error::Storage)?);
+    storage.write(&bytes)?;
+    let stored = zeroize::Zeroizing::new(storage.read()?.ok_or(Error::Storage)?);
+    if *stored != *bytes {
+        return Err(Error::Storage);
+    }
+    Ok(())
 }
 
 #[cfg(test)]

@@ -1,7 +1,8 @@
 //! Test the dictation correction with typed text. stdout carries the inserted text only.
-use crate::credentials;
+use crate::token_helper;
 use sona_anthropic::{AnthropicClient, AnthropicCorrector};
-use sona_core::{Correction, Corrector, Error, Outcome, Result, ScriptedCorrector};
+use sona_core::{Correction, Corrector, Error, Outcome, Result};
+use sona_mock::ScriptedCorrector;
 use std::{
     io::{self, Read},
     path::PathBuf,
@@ -52,9 +53,9 @@ fn parse(args: impl Iterator<Item = String>) -> Result<Options> {
 
 fn client(o: &Options) -> Result<Arc<AnthropicClient>> {
     Ok(Arc::new(match (&o.helper, &o.oauth_dir) {
-        (Some(path), None) => credentials::client(Some(path.clone()))?,
+        (Some(path), None) => token_helper::client(Some(path.clone()))?,
         (None, Some(dir)) => sona_credentials::anthropic::client(dir.clone())?,
-        _ => credentials::client(None)?,
+        _ => token_helper::client(None)?,
     }))
 }
 

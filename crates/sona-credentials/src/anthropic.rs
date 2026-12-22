@@ -1,5 +1,5 @@
 //! The Claude login. One profile lock across login, exchange, migration and logout.
-use crate::{check, open_profile, SecureStorage};
+use crate::{check, open_profile, write_verified, SecureStorage};
 use serde::{Deserialize, Serialize};
 use sona_anthropic::{AnthropicClient, AnthropicSource, RefreshStore};
 use sona_core::{Error, Result};
@@ -92,13 +92,7 @@ impl Profile {
             .transpose()
     }
     fn commit(&self, record: &Record) -> Result<()> {
-        let bytes = Zeroizing::new(serde_json::to_vec(record).map_err(|_| Error::Storage)?);
-        self.storage.write(&bytes)?;
-        let stored = Zeroizing::new(self.storage.read()?.ok_or(Error::Storage)?);
-        if *stored != *bytes {
-            return Err(Error::Storage);
-        }
-        Ok(())
+        write_verified(self.storage.as_ref(), record)
     }
     fn read_legacy(&self, path: &Path) -> Result<Record> {
         let mut bytes = Zeroizing::new(Vec::new());

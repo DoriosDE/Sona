@@ -95,7 +95,7 @@ async fn sends_only_the_text_and_returns_the_correction() {
     assert_eq!(body["messages"], json!([{"role":"user","content":RAW}]));
     let system = body["system"].as_str().unwrap();
     assert!(system.starts_with("The user message contains only dictated text"));
-    assert!(system.ends_with(AnthropicCorrector::default_prompt()));
+    assert!(system.ends_with(sona_core::DEFAULT_CORRECTION_PROMPT));
     assert!(!system.contains("<dictation"));
     assert_eq!(
         client.capabilities().correction,

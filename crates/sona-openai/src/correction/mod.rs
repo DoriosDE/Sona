@@ -177,10 +177,6 @@ fn valid_slug(slug: &str) -> bool {
 }
 
 impl OpenAiCorrector {
-    pub fn default_prompt() -> &'static str {
-        sona_core::DEFAULT_CORRECTION_PROMPT
-    }
-
     /// Models the signed-in plan offers. Refresh the list when the account changes.
     pub async fn models(client: &OpenAiClient) -> Result<Vec<OpenAiModel>> {
         Self::models_detailed(client).await.map_err(|(e, _)| e)

@@ -79,7 +79,7 @@ impl Engine {
 
 #[no_mangle]
 pub extern "system" fn Java_de_sona_ime_Bridge_defaultPrompt(env: JNIEnv, _: JObject) -> jstring {
-    env.new_string(AnthropicCorrector::default_prompt())
+    env.new_string(sona_core::DEFAULT_CORRECTION_PROMPT)
         .map(|s| s.into_raw())
         .unwrap_or(std::ptr::null_mut())
 }
@@ -193,7 +193,7 @@ pub extern "system" fn Java_de_sona_ime_Probe_correct(
 ) -> jstring {
     call(env, |engine, env| {
         let text: String = env.get_string(&text).map_err(|_| Error::Protocol)?.into();
-        let mut corrector = sona_core::ScriptedCorrector::new()
+        let mut corrector = sona_mock::ScriptedCorrector::new()
             .reply(
                 "wir treffen uns äh am dienstag nein am mittwoch um 14 uhr",
                 "Wir treffen uns am Mittwoch um 14 Uhr.",
@@ -209,7 +209,7 @@ pub extern "system" fn Java_de_sona_ime_Probe_correct(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sona_core::ScriptedCorrector;
+    use sona_mock::ScriptedCorrector;
     use std::time::Duration;
 
     const RAW: &str = "wir treffen uns äh am dienstag nein am mittwoch um 14 uhr";
