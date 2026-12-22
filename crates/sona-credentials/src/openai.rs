@@ -37,12 +37,15 @@ impl Record {
 /// The credential store of one profile directory, shared with the refresh-token saver.
 /// The profile stays locked as long as a client can still save a rotated token.
 #[derive(Clone)]
-pub struct Vault(Arc<dyn SecureStorage>, Arc<File>);
+pub struct Vault {
+    storage: Arc<dyn SecureStorage>,
+    _lock: Arc<File>,
+}
 
 impl Vault {
     /// A record of an older Sona (dynamic registration) counts as signed out.
     fn load(&self) -> Result<Option<Record>> {
-        let Some(bytes) = self.0.read()? else {
+        let Some(bytes) = self.storage.read()? else {
             return Ok(None);
         };
         let bytes = zeroize::Zeroizing::new(bytes);
@@ -53,8 +56,8 @@ impl Vault {
     fn commit(&self, record: &Record) -> Result<()> {
         let bytes =
             zeroize::Zeroizing::new(serde_json::to_vec(record).map_err(|_| Error::Storage)?);
-        self.0.write(&bytes)?;
-        let stored = zeroize::Zeroizing::new(self.0.read()?.ok_or(Error::Storage)?);
+        self.storage.write(&bytes)?;
+        let stored = zeroize::Zeroizing::new(self.storage.read()?.ok_or(Error::Storage)?);
         if *stored != *bytes {
             return Err(Error::Storage);
         }
@@ -87,7 +90,10 @@ pub struct Profile {
 impl Profile {
     pub fn open(dir: &Path, create: bool) -> Result<Self> {
         let (storage, lock) = open_profile(dir, SERVICE, create)?;
-        let vault = Vault(Arc::from(storage), Arc::new(lock));
+        let vault = Vault {
+            storage: Arc::from(storage),
+            _lock: Arc::new(lock),
+        };
         Ok(Self { vault })
     }
 
@@ -101,7 +107,7 @@ impl Profile {
     }
 
     pub fn delete(&self) -> Result<()> {
-        self.vault.0.delete()
+        self.vault.storage.delete()
     }
 
     pub fn client(&self) -> Result<OpenAiClient> {
@@ -122,7 +128,11 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("sona-openai-{name}-{}", std::process::id()));
         create_profile_dir(&dir).unwrap();
         let lock = lock_dir(&dir).unwrap();
-        (Vault(Arc::new(Memory::default()), Arc::new(lock)), dir)
+        let vault = Vault {
+            storage: Arc::new(Memory::default()),
+            _lock: Arc::new(lock),
+        };
+        (vault, dir)
     }
     fn cleanup(vault: Vault, dir: PathBuf) {
         drop(vault);
@@ -154,7 +164,7 @@ mod tests {
     fn records_of_the_registered_login_count_as_signed_out() {
         let (vault, dir) = fixture("registered");
         vault
-            .0
+            .storage
             .write(br#"{"host_id":"h","client_id":"oaiapp_1","subject":"u","refresh_token":"r"}"#)
             .unwrap();
         assert!(vault.load().unwrap().is_none());
