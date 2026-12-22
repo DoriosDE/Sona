@@ -9,6 +9,7 @@ internal object Bridge {
     external fun loginClient(): String
     external fun loginCancel(): String
     external fun loginFinish(code: ByteArray, rotation: Any): String
+    external fun cloudWarmUp(): String
     external fun cloudStart(diagnostic:Boolean, locale:String): String
     external fun takeReport(): String
     external fun ready(): String

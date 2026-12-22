@@ -2,6 +2,13 @@
 
 Die Einträge beschreiben den Entwicklungsverlauf. Die Zuordnung früherer Beobachtungen zu veröffentlichten Builds ist offen.
 
+## Unveröffentlicht – Schnellerer Start mit Anthropic
+
+- Die Tastatur nimmt sofort auf, während die Verbindung zu Anthropic noch aufgebaut wird. Sona puffert bis zu 15 Sekunden und sendet sie danach. Scheitert die Verbindung, geht das Gesprochene verloren.
+- Beim Einblenden der Tastatur erneuert Sona ein fehlendes oder abgelaufenes Anthropic-Token vorab. Audio wird dabei nicht gesendet.
+- Folgende Korrekturen mit Claude verwenden die offene HTTP-Verbindung wieder.
+- Nach einem kurzen Diktat mit langsamem Verbindungsaufbau wartet Sona länger auf den Endtext, damit das vorab Gesprochene vollständig ankommt.
+
 ## v0.3.0 – OpenAI als zweiter Korrekturprovider
 
 - Die Diktatkorrektur kann statt Claude Haiku 4.5 ein OpenAI-Modell über das ChatGPT-Abo nutzen, ohne API-Key und ohne API-Abrechnung. Es korrigiert immer nur der gewählte Anbieter, Audio geht nie an OpenAI.
