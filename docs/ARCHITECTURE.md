@@ -30,7 +30,7 @@ Cargo führt die Features desselben Pakets aus dem Abhängigkeitsgraphen zusamme
 
 ## Android
 
-Die Aufnahme läuft von `apps/android/src/Keyboard.kt` über `Bridge.kt` und `crates/sona-ime` zum Rust-Kern. Android zeigt die laufende Vorschau und übernimmt nach dem Stopp den bestätigten Text.
+Die Aufnahme läuft von `apps/android/src/Keyboard.kt` über `Bridge.kt` und `crates/sona-android` zum Rust-Kern. Android zeigt die laufende Vorschau und übernimmt nach dem Stopp den bestätigten Text.
 
 
 

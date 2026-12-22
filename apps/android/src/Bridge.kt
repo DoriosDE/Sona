@@ -2,7 +2,7 @@ package de.sona.ime
 
 /** All operations are serialized by the Android worker, or by the JVM smoke test. */
 internal object Bridge {
-    init { System.loadLibrary("sona_ime") }
+    init { System.loadLibrary("sona_android") }
     external fun start(model: String): String
     external fun configure(client: String, token: ByteArray, rotation: Any?): String
     external fun loginStart(): String

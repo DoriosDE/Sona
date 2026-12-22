@@ -7,5 +7,5 @@ for target in aarch64-linux-android x86_64-linux-android; do
   export "CC_${cargo_target}=$ndk/${target}28-clang" "AR_${cargo_target}=$ndk/llvm-ar"
   export "CARGO_TARGET_${cargo_target^^}_LINKER=$ndk/${target}28-clang"
   export "CARGO_TARGET_${cargo_target^^}_RUSTFLAGS=-C link-arg=-Wl,-z,max-page-size=16384 -C strip=symbols"
-  cargo build --locked -p sona-ime --release --target "$target"
+  cargo build --locked -p sona-android --release --target "$target"
 done

@@ -23,7 +23,7 @@ apps/android/native.sh
 for a in arm64-v8a x86_64; do
   mkdir -p "$out/lib/$a"
   t=aarch64; if [[ $a == x86_64 ]]; then t=x86_64; fi
-  cp "target/$t-linux-android/release/libsona_ime.so" "$out/lib/$a/"
+  cp "target/$t-linux-android/release/libsona_android.so" "$out/lib/$a/"
   unzip -p "$cache/vosk.aar" "jni/$a/libvosk.so" > "$out/lib/$a/libvosk.so"
 done
 stdlib="$cache/kotlin/kotlin-stdlib-2.1.21.jar"
@@ -33,7 +33,7 @@ cp "$cache/model.zip" "$out/assets/"
 cp apps/android/NOTICE.txt apps/android/LICENSE.txt "$out/assets/"
 "$bt/aapt2" compile --dir apps/android/res -o "$out/resources.zip"
 "$bt/aapt2" link -I "$platform" --manifest apps/android/AndroidManifest.xml -o "$out/base.apk" "$out/resources.zip"
-(cd "$out" && zip -q -0 base.apk classes.dex lib/{arm64-v8a,x86_64}/{libvosk,libsona_ime}.so assets/{model.zip,NOTICE.txt,LICENSE.txt})
+(cd "$out" && zip -q -0 base.apk classes.dex lib/{arm64-v8a,x86_64}/{libvosk,libsona_android}.so assets/{model.zip,NOTICE.txt,LICENSE.txt})
 "$bt/zipalign" -P 16 -f 4 "$out/base.apk" "$out/aligned.apk"
 key="$cache/test.p12"
 if [[ ! -f $key ]]; then

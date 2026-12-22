@@ -78,7 +78,7 @@ Die CLI erwartet headerloses, vorzeichenbehaftetes PCM16 Little Endian, mono, 16
 | sona-mock | Reproduzierbare lokale Ausgaben ohne Netzwerk |
 | sona-anthropic | Credential-Quelle, WebSocket, TLS, Zwischenstände, Segmentgrenzen und Fehler |
 | sona-vosk | Gemeinsames Modell, native Vosk-Bibliothek und getrennte Decoder pro Diktat |
-| sona-ime | JNI, Auswahl zwischen Vosk, Anthropic und Mock sowie Rückruf für rotierte Tokens |
+| sona-android | JNI, Auswahl zwischen Vosk, Anthropic und Mock sowie Rückruf für rotierte Tokens |
 | sona-cli | Providerwahl, PCM-Eingang und Textausgabe |
 
 In einem laufenden Tokio-Runtime-Kontext kann der Aufrufer pro Sitzung einen anderen Provider auswählen. Dieselbe Provider-Instanz lässt sich für mehrere Sitzungen verwenden.
