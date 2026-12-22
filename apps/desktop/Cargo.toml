@@ -14,7 +14,12 @@ tauri-build = "2.8"
 
 [dependencies]
 sona-core = { path = "../../crates/sona-core" }
+sona-anthropic = { path = "../../crates/sona-anthropic", default-features = false, features = ["stt"] }
+sona-credentials = { path = "../../crates/sona-credentials" }
+sona-openai = { path = "../../crates/sona-openai", default-features = false, features = ["stt"] }
 sona-mock = { path = "../../crates/sona-mock" }
+sona-vosk = { path = "../../crates/sona-vosk" }
+cpal = "0.18.2"
 serde = { version = "1", features = ["derive"] }
 tauri = { version = "2.13", features = ["tray-icon"] }
 tokio = { version = "1", features = ["macros", "sync", "time"] }

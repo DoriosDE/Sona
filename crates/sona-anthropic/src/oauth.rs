@@ -10,15 +10,6 @@ use zeroize::{Zeroize, Zeroizing};
 const TOKEN_URL: &str = "https://console.anthropic.com/v1/oauth/token";
 const MAX_BODY: usize = 64 * 1024;
 
-/// Per-profile secure storage implemented by the platform. Android hosts can
-/// wrap a Keystore-backed encrypted blob here. Never log the payload.
-/// read returns None only for a missing entry. delete must be idempotent.
-pub trait SecureStorage: Send + Sync + 'static {
-    fn read(&self) -> Result<Option<Vec<u8>>>;
-    fn write(&self, payload: &[u8]) -> Result<()>;
-    fn delete(&self) -> Result<()>;
-}
-
 /// Synchronous, atomic save of a replacement refresh token. Keep this operation
 /// short. On failure the source retries the save before any further exchange.
 pub trait RefreshStore: Send + Sync + 'static {
@@ -548,7 +539,7 @@ mod tests {
     async fn login_rotation_and_local_logout_keep_access_tokens_out_of_storage() {
         #[derive(Clone, Default)]
         struct TestStore(Arc<StdMutex<Option<Vec<u8>>>>);
-        impl SecureStorage for TestStore {
+        impl TestStore {
             fn read(&self) -> Result<Option<Vec<u8>>> {
                 Ok(self.0.lock().unwrap().clone())
             }

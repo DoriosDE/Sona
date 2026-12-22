@@ -1830,17 +1830,14 @@ dependencies = [
 name = "sona-cli"
 version = "0.3.4"
 dependencies = [
- "keyring",
- "ring",
  "rpassword",
- "serde",
  "serde_json",
  "sona-anthropic",
  "sona-core",
+ "sona-credentials",
  "sona-mock",
  "sona-openai",
  "sona-vosk",
- "time",
  "tokio",
  "zeroize",
 ]
@@ -1852,6 +1849,21 @@ dependencies = [
  "async-trait",
  "thiserror 2.0.21",
  "tokio",
+]
+
+[[package]]
+name = "sona-credentials"
+version = "0.3.4"
+dependencies = [
+ "keyring",
+ "ring",
+ "serde",
+ "serde_json",
+ "sona-anthropic",
+ "sona-core",
+ "sona-openai",
+ "time",
+ "zeroize",
 ]
 
 [[package]]

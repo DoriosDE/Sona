@@ -1,0 +1,54 @@
+//! Creates the speech provider once at startup. The choice comes from the environment until the
+//! settings exist. A failure never switches to another provider.
+use crate::{session_code, Code};
+use sona_anthropic::AnthropicStt;
+use sona_core::Provider;
+use sona_credentials::{anthropic, openai};
+use sona_mock::Mock;
+use sona_openai::OpenAiStt;
+use sona_vosk::{LoadError, ModelSpec, Vosk};
+use std::{path::Path, sync::Arc};
+
+pub const LANGUAGE: &str = "de";
+
+/// Blocks while Vosk reads its model. `profiles` holds one directory per account, and a loaded
+/// account stays locked until Sona ends.
+pub fn load(profiles: &Path) -> Result<Arc<dyn Provider>, Code> {
+    let name = std::env::var("SONA_PROVIDER").unwrap_or_else(|_| "vosk".into());
+    match name.as_str() {
+        "vosk" => vosk(),
+        "openai" => {
+            let client = openai::Profile::open(&profiles.join("openai"), false)
+                .and_then(|profile| profile.client())
+                .map_err(|e| session_code(&e))?;
+            Ok(Arc::new(OpenAiStt::with_client(Arc::new(client))))
+        }
+        "anthropic" => {
+            let client =
+                anthropic::client(profiles.join("anthropic")).map_err(|e| session_code(&e))?;
+            Ok(Arc::new(AnthropicStt::with_client(Arc::new(client))))
+        }
+        "mock" => Ok(Arc::new(Mock::default())),
+        _ => {
+            eprintln!("SONA_PROVIDER must be vosk, openai, anthropic or mock.");
+            Err("provider")
+        }
+    }
+}
+
+fn vosk() -> Result<Arc<dyn Provider>, Code> {
+    let model = std::env::var_os("SONA_VOSK_MODEL").ok_or_else(|| {
+        eprintln!("Set SONA_VOSK_MODEL to an unpacked Vosk model.");
+        "model"
+    })?;
+    let vosk = ModelSpec::new(model, LANGUAGE)
+        .and_then(Vosk::load)
+        .map_err(|e| {
+            eprintln!("{e}");
+            match e {
+                LoadError::LibraryPath | LoadError::Library(_) => "library",
+                _ => "model",
+            }
+        })?;
+    Ok(Arc::new(vosk))
+}

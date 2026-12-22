@@ -4,7 +4,6 @@ mod correct;
 mod credentials;
 mod oauth;
 mod openai;
-mod vault;
 use sona_anthropic::AnthropicStt;
 use sona_core::{Error, Phase, Provider, Result, Session, FRAME_SAMPLES};
 use sona_mock::Mock;
@@ -95,7 +94,7 @@ async fn run() -> Result<()> {
         match (source.as_deref(), path) {
             (None, None) if mode == "anthropic" => credentials::client(None),
             (Some("--token-helper"), Some(path)) => credentials::client(Some(path)),
-            (Some("--oauth-dir"), Some(dir)) => oauth::client(dir),
+            (Some("--oauth-dir"), Some(dir)) => sona_credentials::anthropic::client(dir),
             _ => Err(Error::Protocol),
         }
         .map(|client| AnthropicStt::with_client(Arc::new(client)))
