@@ -1,4 +1,4 @@
-# Sona 0.3.1 · Streaming-Diktat in Rust
+# Sona 0.3.2 · Streaming-Diktat in Rust
 
 Der Workspace enthält den plattformunabhängigen Diktierkern, drei Provider und eine CLI für PCM-Audio. Der Mock läuft ohne Konto und Netzwerk. Anthropic Voice ist experimentell. Das Produktziel ist eine eigenständige Desktop-Anwendung. Die Android-Diktiertastatur soll als Proof of Concept zeigen, dass der gemeinsame Rust-Kern den Diktierablauf auf beiden Plattformen steuern kann. Sona benötigt weder Home Assistant noch einen eigenen Server.
 

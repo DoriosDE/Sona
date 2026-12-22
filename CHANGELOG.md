@@ -2,11 +2,12 @@
 
 Die Einträge beschreiben den Entwicklungsverlauf. Die Zuordnung früherer Beobachtungen zu veröffentlichten Builds ist offen.
 
-## Unveröffentlicht – Spracherkennung mit OpenAI in Android
+## v0.3.2 – Spracherkennung mit OpenAI in Android
 
 - Experimentell: Die Tastatur kann Diktate mit der ChatGPT-Anmeldung über `gpt-live-transcribe` erkennen. Auswahl unter „Spracherkennung“, mit Bestätigung vor der ersten Übertragung.
 - Die Aufnahme startet auch hier sofort. Bei Fehlern zeigt die Tastatur den Fehlercode von OpenAI.
 - Laut OpenAI wird die Audioeingabe nicht abgerechnet.
+- Android-VersionCode 32.
 
 ## v0.3.1 – Kürzere Wartezeiten, Live-Transkription mit OpenAI in der CLI
 

@@ -1,4 +1,4 @@
-# Sona 0.3.1 · Android-Diktiertastatur
+# Sona 0.3.2 · Android-Diktiertastatur
 
 Die Tastatur führt den gemeinsamen Rust-Kern auf dem Gerät aus. Der Standard ist deutsche Offline-Erkennung mit Vosk. Alternativ stehen der lokale Mock und der experimentelle Cloud-Provider Anthropic Voice zur Auswahl. Die APK enthält keine persönlichen Anmeldedaten. Das Desktop-Ziel bleibt bestehen.
 
