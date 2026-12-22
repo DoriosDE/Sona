@@ -90,7 +90,9 @@ impl OpenAiStt {
     }
 
     fn request(&self, token: &Token) -> Result<Request> {
-        let mut req = ENDPOINT.into_client_request().map_err(|_| Error::Protocol)?;
+        let mut req = ENDPOINT
+            .into_client_request()
+            .map_err(|_| Error::Protocol)?;
         let headers = req.headers_mut();
         headers.insert(header::AUTHORIZATION, token.header.clone());
         headers.insert(header::USER_AGENT, HeaderValue::from_static(USER_AGENT));
