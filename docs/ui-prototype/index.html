@@ -7,13 +7,13 @@
 <style>
 :root{
   --bg:#f6f5f3; --side:#eeece8; --card:#fff; --line:#e3e0da; --text:#1f1d1a; --muted:#6f6b64;
-  --accent:#7a4fd6; --accent-soft:#efe8fb; --accent-ink:#fff; --rec:#e5484d; --warn:#c98a00; --ok:#2f9e63;
+  --accent:#7a4fd6; --accent-soft:#efe8fb; --accent-ink:#fff; --rec:#e5484d; --warn:#c98a00; --warntext:#8a5a00; --ok:#2f9e63;
   --radius:12px; --shadow:0 1px 2px rgba(0,0,0,.05),0 8px 24px rgba(0,0,0,.06);
   --font:"Segoe UI Variable","Segoe UI",system-ui,-apple-system,"Inter","Noto Sans",sans-serif;
 }
 :root[data-theme=dark]{
   --bg:#1b1a19; --side:#222120; --card:#2a2927; --line:#3a3835; --text:#f1efeb; --muted:#a29d94;
-  --accent:#a68bf0; --accent-soft:#35294f; --accent-ink:#1b1a19; --shadow:0 1px 2px rgba(0,0,0,.4),0 8px 24px rgba(0,0,0,.35);
+  --accent:#a68bf0; --warntext:#f0c069; --accent-soft:#35294f; --accent-ink:#1b1a19; --shadow:0 1px 2px rgba(0,0,0,.4),0 8px 24px rgba(0,0,0,.35);
 }
 *{box-sizing:border-box}
 body{margin:0;font:14px/1.5 var(--font);background:#d9d6d0;color:var(--text);min-height:100vh}
@@ -54,6 +54,7 @@ body{margin:0;font:14px/1.5 var(--font);background:#d9d6d0;color:var(--text);min
 .pill[data-state=correcting],.pill[data-state=error],.pill[data-state=clipboard]{width:340px}
 .pill .preview{padding:12px 0 0;font-size:14px;line-height:1.4;color:#e6e2ee;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .pill .preview:empty{display:none}
+.pill #msg small{display:block;font-size:11px;line-height:1.2;color:#b9b3c6}
 .pill .preview em{color:#9a95a6;font-style:normal}
 .pill .row{height:48px;display:flex;align-items:center;gap:12px}
 .pill .mark{width:10px;height:10px;border-radius:50%;flex:none;background:#8d8799}
@@ -134,6 +135,21 @@ textarea{width:100%;min-height:110px;resize:vertical;line-height:1.5}
 .opt[aria-checked=true] .rd{border:5px solid var(--accent);background:var(--card)}
 .opt b{display:block}
 .opt small{color:var(--muted)}
+.opt[aria-disabled=true][aria-checked=true]{background:var(--card)}
+.model{display:flex;align-items:center;gap:8px}
+.model .opt{flex:1;min-width:0}
+.model .btn{margin-bottom:10px}
+.warntext{color:var(--warntext)!important}
+.notice{display:flex;align-items:center;justify-content:space-between;gap:16px;border:1px solid var(--warn);border-radius:var(--radius);padding:12px 16px;margin-bottom:14px}
+.can{list-style:none;margin:10px 0 0;padding:0}
+.can li::before{content:"✓";color:var(--ok);font-weight:700;margin-right:8px}
+.note{color:var(--muted);font-size:13px;margin:6px 0 0}
+.row2.off{opacity:.55}
+dialog{font:inherit;color:var(--text);background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:20px;width:min(420px,calc(100% - 32px))}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+dialog h3{margin:0 0 8px}
+dialog p{margin:0;color:var(--muted)}
+dialog .end{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
 .chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
 .chip{font-size:12px;border-radius:999px;padding:1px 9px;background:var(--bg);border:1px solid var(--line);color:var(--muted)}
 .chip.ok{color:var(--ok);border-color:currentColor}
@@ -212,15 +228,18 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
   </div>
   <div class="bar">
     <label>Anbieter
-      <select id="qProvider"><option value="vosk">Vosk (lokal)</option><option value="anthropic">Anthropic Voice</option><option value="mock">Mock</option></select></label>
+      <select id="qProvider"><option value="vosk">Vosk</option><option value="openai">OpenAI</option><option value="anthropic">Anthropic</option><option value="mock">Mock</option></select></label>
     <label><span class="switch"><input type="checkbox" id="qCorr" checked><span></span></span> Korrektur</label>
+    <label>Konten
+      <select id="qAcc"><option value="both">beide angemeldet</option><option value="none">keine Anmeldung</option><option value="oldo">OpenAI abgelaufen</option><option value="olda">Anthropic abgelaufen</option><option value="nomodel">kein OpenAI-Modell gewählt</option></select></label>
     <label>Fehler simulieren
       <select id="qErr"><option value="">keiner</option><option value="mic">Kein Mikrofon</option><option value="net">Verbindung gescheitert</option><option value="slow">Korrektur zu langsam</option><option value="quota">OpenAI-Kontingent erschöpft</option><option value="switch">Fenster gewechselt</option></select></label>
     <label>Erscheinungsbild
       <select id="qTheme"><option value="auto">System</option><option value="light">Hell</option><option value="dark">Dunkel</option></select></label>
   </div>
-  <p class="help">Das Overlay ist immer dunkel, damit es auf jedem Hintergrund lesbar bleibt. Die Pille erscheint nach dem Hotkey, zeigt Pegel und wortweise Vorschau, korrigiert optional und fügt den Text ins Zielfeld ein. Im Hauptfenster werden die Einstellungen (Anbieter, Korrektur, Overlay-Position, Bewegung) wirksam. Die Diagnose füllt sich mit den Läufen aus dieser Sitzung und enthält nie Diktatinhalte.</p>
+  <p class="help">Das Overlay ist immer dunkel, damit es auf jedem Hintergrund lesbar bleibt. Die Pille erscheint nach dem Hotkey, zeigt Pegel und wortweise Vorschau, korrigiert optional und fügt den Text ins Zielfeld ein. Im Hauptfenster werden die Einstellungen (Konten, Spracherkennung, Korrektur, Overlay-Position, Bewegung) wirksam. Die Diagnose füllt sich mit den Läufen aus dieser Sitzung und enthält nie Diktatinhalte.</p>
 </div>
+<dialog id="dlg" aria-labelledby="dlgT"></dialog>
 
 <script>
 (() => {
@@ -233,10 +252,19 @@ const HK_SUB = 'Strg + Leertaste';                    // Ersatz im Browser, der 
 const PASTE_KEY = isMac ? '⌘ V' : 'Strg + V';
 
 const S = { view:'overlay', page:'start', provider:'vosk', corr:true, theme:'auto', pos:'bottom', motionOff:false,
-  loggedIn:false, oaLoggedIn:false, corrProv:'anthropic', instruction:'', autostart:true, paste:'clip', sound:false, mic:'Standardmikrofon', lang:'de', last:null, diag:[] };
+  in:{openai:true,anthropic:true}, old:{}, wait:null, corrProv:'anthropic', model:'GPT-6.1 Terra', instruction:'', autostart:true, paste:'clip', sound:false, mic:'Standardmikrofon', lang:'de', last:null, diag:[] };
 const DEFAULT_INSTR = 'Korrigiere das Diktat. Entferne Füllwörter und Selbstkorrekturen, setze Satzzeichen, schreibe Zahlen als Ziffern. Behalte Sprache und Bedeutung. Antworte nur mit dem Text.';
 S.instruction = DEFAULT_INSTR;
-const PROVIDERS = { vosk:'Vosk (lokal)', anthropic:'Anthropic Voice', mock:'Mock' };
+const PROVIDERS = { vosk:'Vosk · offline', openai:'OpenAI · Cloud', anthropic:'Anthropic · Cloud', mock:'Mock · Testmodus' };
+/* Namensregel: Anbieter und Konto = Firma, Subscription = Produkt, Modell immer mit vollem Namen. */
+const ACC = { openai:{t:'OpenAI',sub:'ChatGPT',can:['Spracherkennung','Korrektur']}, anthropic:{t:'Anthropic',sub:'Claude',can:['Spracherkennung','Korrektur']} };
+const MODELS = ['GPT-6.1 Terra','GPT-6.1-Sol','GPT-6-Luna'];  // echte Liste stammt aus dem Konto
+const plan = a => `${ACC[a].t} · ${ACC[a].sub}-Subscription`;
+const fault = a => !ACC[a] ? '' : !S.in[a] ? 'Anmeldung fehlt' : S.old[a] ? 'Anmeldung abgelaufen' : '';
+const accState = a => !S.in[a] ? 'Nicht angemeldet' : fault(a) || 'Angemeldet';
+const modelName = (a=S.corrProv) => a==='anthropic' ? 'Claude Haiku 4.5' : S.model;
+const warning = () => { const w=Object.keys(ACC).filter(a=>(S.provider===a||S.corr&&S.corrProv===a)&&fault(a)); return w.length ? w.map(a=>ACC[a].t).join(' und ')+': '+(new Set(w.map(fault)).size===1?fault(w[0]):'Anmeldung fehlt') : ''; };
+const block = () => Object.keys(ACC).every(fault) ? 'Dafür ist eine Anmeldung nötig.' : fault(S.corrProv)||!modelName() ? 'Wähle zuerst ein Modell.' : '';
 
 /* ---------- Simulierter Diktattext ---------- */
 const RAW = 'wir treffen uns am mittwoch um vierzehn uhr im büro äh nein im besprechungsraum zwei'.split(' ');
@@ -248,13 +276,14 @@ const pill = $('#pill'), screen = $('#screen');
 const bars = $('#bars');
 for (let i=0;i<15;i++) bars.appendChild(document.createElement('b'));
 const barEls = $$('b', bars);
-const STATE_LABEL = {clipboard:'In Zwischenablage',connecting:'Verbinde …',recording:'Aufnahme läuft',finishing:'Fertigstellen …',correcting:'Korrigiere …',inserted:'Eingefügt',error:''};
+const STATE_LABEL = {clipboard:'In Zwischenablage',connecting:'Verbinde …',recording:'Aufnahme läuft',finishing:'Fertigstellen …',correcting:'Korrigiere',inserted:'Eingefügt',error:''};
 function setState(st, msg){
   pill.dataset.state = st;
   const m = msg ?? STATE_LABEL[st] ?? '';
   $('#msg').textContent = m;
   $('#msg').classList.toggle('dots', st==='connecting'||st==='finishing'||st==='correcting');
   if (st==='connecting'||st==='finishing'||st==='correcting') $('#msg').textContent = m.replace(/ …$/,'');
+  if (st==='correcting') $('#msg').innerHTML = `<small>Korrigiere mit</small>${esc(modelName()||'OpenAI')}`;
   $('#srState').textContent = st==='hidden' ? '' : (m || STATE_LABEL[st]);
   if (st!=='recording' && st!=='correcting') $('#preview').innerHTML = st==='finishing' ? $('#preview').innerHTML : '';
   renderStatus();
@@ -276,19 +305,19 @@ function later(fn, ms){ const id=run.id; const t=setTimeout(()=>{ if(run && run.
 function every(fn, ms){ const id=run.id; const t=setInterval(()=>{ if(run && run.id===id) fn(); }, ms); run.ints.push(t); return t; }
 
 function begin(){
-  const err = $('#qErr').value;
+  const err = $('#qErr').value, cloud = !!ACC[S.provider];
   run = { id:++idSeq, phase:'connecting', mode:'ptt', pending:true, words:[], t0:performance.now(), timers:[], ints:[], level:0, secs:0, d:{prov:S.provider} };
-  const connectMs = S.provider==='anthropic' ? 900 : 120;
+  const connectMs = cloud ? 900 : 120;
+  if (fault(S.provider)) return fail(ACC[S.provider].t+': '+fault(S.provider));
   if (connectMs>300) later(()=>setState('connecting'), 300);
   later(()=>{
     if (err==='mic') return fail('Kein Mikrofon gefunden');
-    if (err==='net' && S.provider==='anthropic') return fail('Keine Verbindung zu Anthropic');
-    if (err==='net' && S.provider!=='anthropic') {/* lokal: unabhängig vom Netz */}
+    if (err==='net' && cloud) return fail('Keine Verbindung zu '+ACC[S.provider].t);
     run.phase='recording'; run.tRec=performance.now(); run.d.connect=Math.round(run.tRec-run.t0);
     setState('recording');
     $('#time').textContent='0:00';
     every(()=>{ run.secs++; $('#time').textContent=fmt(run.secs); }, 1000);
-    const step = S.provider==='anthropic' ? 520 : 420;
+    const step = cloud ? 520 : 420;
     every(()=>{
       if (run.words.length<RAW.length){ run.words.push(RAW[run.words.length]); setPreview(run.words); if(run.words.length===1) run.d.first=Math.round(performance.now()-run.tRec); run.level=1; }
     }, step);
@@ -319,8 +348,9 @@ function stop(){
   later(()=>{
     if (!run.words.length){ S.diag.unshift({when:new Date(), prov:PROVIDERS[S.provider], dur:fmt(run.secs), first:'–', corr:'–', res:'nichts erkannt'}); renderDiag(); setState('error','Nichts erkannt'); run.phase='error'; later(end,2200); return; }
     run.d.final = Math.round(performance.now()-run.tStop);
-    if (S.corr){ run.phase='correcting'; setState('correcting'); run.tCor=performance.now();
+    if (S.corr){ run.phase='correcting'; setState('correcting','Korrigiere mit '+(modelName()||'OpenAI')+' …'); run.tCor=performance.now();
       const slow = $('#qErr').value==='slow';
+      if (fault(S.corrProv) || !modelName()){ later(()=>{ run.d.cor=fault(S.corrProv)||'Kein Modell gewählt'; insert(raw(), run.d.cor); }, 500); return; }
       if ($('#qErr').value==='quota' && S.corrProv==='openai'){ later(()=>{ run.d.cor='Kontingent erschöpft'; insert(raw(), 'Kontingent erschöpft – Original eingefügt'); }, 700); return; }
       later(()=>{ if(slow){ run.d.cor='Zeitlimit'; insert(raw(), 'Zeitlimit nach 10 s – Original eingefügt'); } else { run.d.cor=Math.round(performance.now()-run.tCor)+' ms'; insert(clean(run.words.join(' ')), null, true); } }, slow? 10000 : 1500);
     } else insert(raw());
@@ -340,7 +370,7 @@ function insert(text, note, corrected){
   appendText(target(), text);
   S.last = { text, corrected: !!corrected, raw: raw() };
   S.diag.unshift({when:new Date(), prov:PROVIDERS[S.provider], dur:fmt(run.secs), first:run.d.first? run.d.first+' ms':'–', corr: S.corr ? (run.d.cor||'–') : 'aus', res: note ? 'Original ('+(run.d.cor||'Fehler')+')' : 'eingefügt'}); renderDiag();
-  setState('inserted', note ? (run.d.cor==='Kontingent erschöpft' ? 'Kontingent erschöpft · Original' : 'Original eingefügt') : 'Eingefügt');
+  setState('inserted', note ? (run.d.cor==='Zeitlimit' ? 'Original eingefügt' : run.d.cor+' · Original') : 'Eingefügt');
   later(end, 1200); renderLast();
 }
 function appendText(el, text){
@@ -368,6 +398,7 @@ function keyUp(){
   renderStatus();
 }
 addEventListener('keydown', e=>{
+  if ($('#dlg').open) return;
   if (e.code==='Space' && e.ctrlKey && !e.repeat){ e.preventDefault(); $('#keybtn').classList.add('down'); keyDown(); }
   else if (e.key==='Escape' && run){ e.preventDefault(); cancel(); }
   else if (e.key==='Tab' && run && run.phase==='correcting'){ e.preventDefault(); original(); }
@@ -387,21 +418,42 @@ $('#hkLabel').textContent = HK;
 $('#hkSub').textContent = HK_SUB;
 
 /* ---------- Hauptfenster ---------- */
-const PAGES = [['start','Start'],['provider','Anbieter'],['corr','Korrektur'],['mic','Mikrofon'],['keys','Kürzel'],['general','Allgemein'],['diag','Diagnose']];
+const PAGES = [['start','Start'],['accounts','Konten'],['speech','Spracherkennung'],['corr','Korrektur'],['mic','Mikrofon'],['keys','Kürzel'],['general','Allgemein'],['diag','Diagnose']];
 const nav = $('.side');
 nav.innerHTML = '<div class="brand"><i></i>Sona</div>' + PAGES.map(([k,t])=>`<button data-page="${k}">${t}</button>`).join('') + '<div class="ver">Version 0.4 (Entwurf)</div>';
 nav.addEventListener('click', e=>{ const b=e.target.closest('[data-page]'); if(b){ S.page=b.dataset.page; renderPage(); } });
 
-const CORR_NAME = { anthropic:'Anthropic', openai:'OpenAI' };
 function privacyText(){
-  const cn = CORR_NAME[S.corrProv];
-  if (S.provider==='anthropic') return 'Audio geht live an Anthropic.'+(S.corr?' Der erkannte Text geht zusätzlich zur Korrektur an '+cn+'.':'');
+  const cn = ACC[S.corrProv].t;
+  if (ACC[S.provider]) return 'Audio geht live an '+ACC[S.provider].t+'.'+(S.corr?' Der erkannte Text geht zusätzlich zur Korrektur an '+cn+'.':'');
   if (S.provider==='vosk' && S.corr) return 'Der erkannte Text geht zur Korrektur an '+cn+'. Audio bleibt auf diesem Gerät.';
   if (S.provider==='mock' && S.corr) return 'Der Testtext geht zur Korrektur an '+cn+'.';
   return 'Alles bleibt auf diesem Gerät.';
 }
-const corrOk = () => S.corrProv==='anthropic' ? S.loggedIn : S.oaLoggedIn;
-const sw = (id,checked,label,sub) => `<div class="row2"><div class="l">${label}${sub?`<small>${sub}</small>`:''}</div><label class="switch"><input type="checkbox" id="${id}" ${checked?'checked':''} aria-label="${label}"><span></span></label></div>`;
+const hint = () => Object.keys(ACC).some(fault) ? 'Anmelden kannst du dich unter „Konten“. ' : '';
+const need = list => list.filter(fault).map(a=>`<div class="notice"><span class="warntext">${S.in[a]?`Die Anmeldung bei ${ACC[a].t} ist abgelaufen.`:`Dafür fehlt die Anmeldung bei ${ACC[a].t}.`}</span><button class="btn" data-go="accounts" type="button">Zu den Konten</button></div>`).join('');
+const opt = (attr,k,on,t,sub,dis) => `<div class="opt" role="radio" tabindex="${dis?-1:0}" data-${attr}="${k}" aria-checked="${on}" ${dis?'aria-disabled="true"':''}><span class="rd"></span><div><b>${t}</b><small>${sub}</small></div></div>`;
+function ask(title,html,yes,fn){
+  const d=$('#dlg');
+  d.innerHTML=`<h3 id="dlgT">${title}</h3>${html}<div class="end"><button class="btn" data-x type="button">Abbrechen</button>${yes?`<button class="btn primary" data-y type="button">${yes}</button>`:''}</div>`;
+  $('[data-x]',d).onclick=()=>d.close();
+  if(yes) $('[data-y]',d).onclick=()=>{ d.close(); fn(); };
+  $$('[data-model]',d).forEach(o=>activate(o,()=>{ d.close(); fn(o.dataset.model); }));
+  d.showModal();
+}
+function activate(o,fn){
+  if(o.getAttribute('aria-disabled')) return;
+  o.addEventListener('click',fn);
+  o.addEventListener('keydown',e=>{ if(e.key===' '||e.key==='Enter'){ e.preventDefault(); fn(); } });
+}
+/* Die Auswahl eines Modells wählt zugleich OpenAI. Abbrechen ändert nichts. */
+const chooseModel = () => ask('OpenAI-Modell',`<div role="radiogroup" aria-label="OpenAI-Modell">${MODELS.map((m,i)=>opt('model',m,m===S.model,m,i?'':'empfohlen')).join('')}</div>`,'',m=>{ S.model=m; S.corrProv='openai'; renderPage(); });
+function signOut(a){
+  const hears=S.provider===a, corrects=S.corr&&S.corrProv===a;
+  ask(`Von ${ACC[a].t} abmelden?`,`<p>${[hears&&'Die Spracherkennung wechselt zu Vosk.',corrects&&'Die Korrektur wird ausgeschaltet.','Danach ist eine neue Anmeldung nötig.'].filter(Boolean).join(' ')}</p>`,'Abmelden',()=>{
+    S.in[a]=false; S.old[a]=false; if(hears) S.provider='vosk'; if(corrects) S.corr=false; $('#qProvider').value=S.provider; $('#qCorr').checked=S.corr; renderPage(); });
+}
+const sw = (id,checked,label,sub,dis) => `<div class="row2 ${dis?'off':''}"><div class="l">${label}${sub?`<small>${sub}</small>`:''}</div><label class="switch"><input type="checkbox" id="${id}" ${checked?'checked':''} ${dis?'disabled':''} aria-label="${label}"><span></span></label></div>`;
 const esc = s => s.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
 
 function renderPage(){
@@ -410,35 +462,38 @@ function renderPage(){
   const c=$('#content'); let h='';
   if (S.page==='start'){
     h=`<h2>Start</h2><p class="lead">Sona läuft im Tray. Zum Diktieren brauchst du dieses Fenster nicht.</p>
-    <div class="status" id="status"></div>
+    <div class="status" id="status"></div>${need(Object.keys(ACC).filter(a=>S.provider===a||S.corr&&S.corrProv===a))}
     <div class="card"><h3>Hier ausprobieren</h3><p>Halte <kbd class="k">${HK}</kbd> und sprich. Im Prototyp: <kbd class="k">${HK_SUB}</kbd> oder die Schaltfläche unter dem Bildschirm.</p>
       <div class="try field" id="tryField" tabindex="0" role="textbox" aria-label="Probierfeld"></div>
       <div class="privacy" id="privacy"></div></div>
     <div class="card" id="lastCard"></div>`;
-  } else if (S.page==='provider'){
-    const mk=(k,t,sub,extra='',dis=false)=>`<div class="opt" role="radio" ${dis?'':'tabindex="0"'} data-prov="${k}" aria-checked="${S.provider===k}" ${dis?'aria-disabled="true"':''}><span class="rd"></span><div><b>${t}</b><small>${sub}</small>${extra}</div></div>`;
-    const chip=(ok,label,state)=>`<span class="chip ${ok===null?'':(ok?'ok':'no')}">${label}: ${state}</span>`;
-    const acct=(id,name,sub,logged,sttChip,corrLabel)=>`<div class="card"><div class="row2" style="padding-top:0"><div class="l">${name}<small>${sub}</small></div>
-      <button class="btn ${logged?'':'primary'}" id="${id}" type="button">${logged?'Abmelden':'Im Browser anmelden'}</button></div>
-      <div class="chips">${sttChip}${chip(logged,'Korrektur',logged?corrLabel:'nicht angemeldet')}</div></div>`;
-    h=`<h2>Anbieter</h2><p class="lead">Spracherkennung und Korrektur werden getrennt gewählt. Kein automatischer Wechsel zu einem anderen Anbieter.</p>
-    <h3 style="font-size:14px;margin:0 0 8px">Spracherkennung</h3>
+  } else if (S.page==='accounts'){
+    h=`<h2>Konten</h2><p class="lead">Einmal anmelden, dann für alle aufgeführten Funktionen nutzbar.</p>
+    ${Object.keys(ACC).map(a=>{ const w=S.wait===a, f=S.in[a]&&S.old[a];
+      return `<section class="card" aria-label="${plan(a)}"><div class="row2" style="padding:0"><div class="l">${plan(a)}<small class="${f&&!w?'warntext':''}">${w?'Wartet auf Anmeldung …':accState(a)}</small></div>
+      ${w?`<span><button class="btn primary" data-done="${a}" type="button">Anmeldung simulieren</button> <button class="btn" data-stop type="button">Abbrechen</button></span>`
+        :S.in[a]&&!f?`<button class="btn" data-out="${a}" type="button">Abmelden</button>`
+        :`<button class="btn primary" data-in="${a}" type="button">${f?'Neu anmelden':'Im Browser anmelden'}</button>`}</div>
+      <ul class="can">${ACC[a].can.map(c=>`<li>${c}</li>`).join('')}</ul></section>`; }).join('')}
+    <p class="note">Zugangsdaten liegen im Schlüsselspeicher des Systems. Vosk braucht kein Konto.</p>`;
+  } else if (S.page==='speech'){
+    h=`<h2>Spracherkennung</h2><p class="lead">Unabhängig von der Korrektur wählbar.</p>${need([S.provider])}
     <div role="radiogroup" aria-label="Spracherkennung">
-    ${mk('vosk','Vosk (lokal)','Offline, kein Konto. Modell vosk-model-small-de-0.15.','<div class="chips"><span class="chip ok">bereit</span><span class="chip">Audio bleibt auf dem Gerät</span></div>')}
-    ${mk('anthropic','Anthropic Voice (experimentell)','Cloud-Erkennung mit Live-Vorschau. Benötigt einen gesondert autorisierten Voice-Zugang.', `<div class="chips">${chip(S.loggedIn, 'Status', S.loggedIn?'verfügbar':'nicht angemeldet')}</div>`)}
-    ${mk('mock','Mock','Fester Testtext ohne Spracherkennung.')}
-    ${mk('openai','OpenAI','Mit dem ChatGPT-Abo derzeit nicht verfügbar. Audio ist über diesen Zugang nicht möglich.','',true)}
+    ${opt('prov','vosk',S.provider==='vosk','Vosk','Offline auf diesem Gerät, nur Deutsch. Kein Konto nötig.')}
+    ${Object.keys(ACC).map(a=>opt('prov',a,S.provider===a,plan(a),fault(a)?accState(a):'Live-Erkennung in der Cloud, experimentell.',!!fault(a))).join('')}
+    ${opt('prov','mock',S.provider==='mock','Mock','Fester Testtext ohne Spracherkennung.')}
     </div>
-    <h3 style="font-size:14px;margin:22px 0 8px">Konten</h3>
-    ${acct('login','Anthropic','OAuth-Anmeldung im Browser. Tokens im Schlüsselspeicher des Systems.',S.loggedIn,chip(S.loggedIn,'Spracherkennung',S.loggedIn?'verfügbar':'nicht angemeldet'),'Claude Haiku 4.5')}
-    ${acct('oaLogin','OpenAI','Anmeldung mit dem ChatGPT-Abo im Browser, Rückruf an 127.0.0.1. Kein API-Key, keine zusätzliche Abrechnung.',S.oaLoggedIn,chip(false,'Spracherkennung','nicht möglich'),'verfügbar · Kontingent des Abos')}
-`;
+    <p class="note">${hint()}Bei einem Fehler wechselt Sona nicht zu einem anderen Anbieter.</p>
+    <div class="privacy" id="privacy"></div>`;
   } else if (S.page==='corr'){
-    h=`<h2>Korrektur</h2><p class="lead">Nach dem Stopp kann ein KI-Modell den bestätigten Text bereinigen.</p>
-    <div class="card">${sw('corrSw',S.corr,'Diktat korrigieren','Standardmäßig aus. Unabhängig vom Spracherkenner.')}
-    <div class="row2"><div class="l">Korrekturanbieter<small>${S.corrProv==='openai'?'Modell aus der Liste des Kontos. Kein Wechsel bei Fehlern.':'Festes Modell. Kein Wechsel bei Fehlern.'}</small></div>
-      <select id="corrProv" aria-label="Korrekturanbieter"><option value="anthropic">Anthropic · Claude Haiku 4.5</option><option value="openai">OpenAI · Modell aus der Liste des Kontos</option></select></div>
-    <div class="row2"><div class="l">Status<small>Anmeldung beim gewählten Korrekturanbieter</small></div><span class="chip ${corrOk()?'ok':'no'}">${corrOk()?'verfügbar':'nicht angemeldet – unter „Anbieter“ anmelden'}</span></div></div>
+    const lock=S.corr?'':block();
+    h=`<h2>Korrektur</h2><p class="lead">Nach dem Stopp kann ein KI-Modell den bestätigten Text bereinigen.</p>${S.corr?need([S.corrProv]):''}
+    <div class="card">${sw('corrSw',S.corr,'Diktat korrigieren',lock||'Standardmäßig aus. Unabhängig von der Spracherkennung.',!!lock)}</div>
+    <h3 style="font-size:14px;margin:18px 0 8px">Modell</h3>
+    <div role="radiogroup" aria-label="Korrekturmodell">
+    ${['anthropic','openai'].map(a=>{ const f=fault(a), oa=a==='openai';
+      return `<div class="model">${opt('cor',a,S.corrProv===a&&S.in[a],oa&&!S.in[a]?'OpenAI-Modell':modelName(a)||(f?'OpenAI-Modell':'OpenAI-Modell wählen'),f?accState(a):plan(a),!!f)}${oa&&!f&&S.model?'<button class="btn" id="change" type="button" aria-label="OpenAI-Modell ändern">Ändern</button>':''}</div>`; }).join('')}
+    </div>${hint()?`<p class="note" style="margin-bottom:14px">${hint()}</p>`:''}
     <div class="card"><h3>Anweisung</h3><p style="margin-bottom:10px">Eigene Anweisungen bleiben bei Updates erhalten. Eine leere Eingabe stellt den Standard wieder her.</p>
       <textarea id="instr" aria-label="Korrekturanweisung">${esc(S.instruction)}</textarea>
       <p style="margin-top:10px"><button class="btn" id="resetInstr" type="button">Standard wiederherstellen</button></p></div>
@@ -475,15 +530,16 @@ function resetTryIfEmpty(){ const t=$('#tryField'); if(t) t.innerHTML='<span cla
 
 function bindPage(){
   const priv=$('#privacy'); if(priv) priv.textContent=privacyText();
-  $$('[data-prov]').forEach(o=>{
-    const pick=()=>{ if(o.getAttribute('aria-disabled')) return; S.provider=o.dataset.prov; $('#qProvider').value=S.provider; renderPage(); };
-    o.addEventListener('click',pick);
-    o.addEventListener('keydown',e=>{ if(e.key===' '||e.key==='Enter'){ e.preventDefault(); pick(); } });
-  });
-  const ol=$('#oaLogin'); if(ol) ol.addEventListener('click',e=>{ e.stopPropagation(); S.oaLoggedIn=!S.oaLoggedIn; renderPage(); });
-  const cp=$('#corrProv'); if(cp){ cp.value=S.corrProv; cp.addEventListener('change',()=>{ S.corrProv=cp.value; renderPage(); }); }
-  const lg=$('#login'); if(lg) lg.addEventListener('click',e=>{ e.stopPropagation(); S.loggedIn=!S.loggedIn; renderPage(); });
-  const cs=$('#corrSw'); if(cs) cs.addEventListener('change',()=>{ S.corr=cs.checked; $('#qCorr').checked=S.corr; $('#privacy').textContent=privacyText(); });
+  $$('[data-go]').forEach(b=>b.addEventListener('click',()=>{ S.page=b.dataset.go; renderPage(); }));
+  $$('[data-prov]').forEach(o=>activate(o,()=>{ S.provider=o.dataset.prov; $('#qProvider').value=S.provider; renderPage(); }));
+  $$('[data-cor]').forEach(o=>activate(o,()=>{ if(!modelName(o.dataset.cor)) return chooseModel(); S.corrProv=o.dataset.cor; renderPage(); }));
+  const ch=$('#change'); if(ch) ch.addEventListener('click',chooseModel);
+  $$('[data-in]').forEach(b=>b.addEventListener('click',()=>{ const a=b.dataset.in;
+    ask(`Bei ${ACC[a].t} ${S.in[a]?'neu ':''}anmelden?`,`<p>Im Browser meldest du dich mit ${ACC[a].sub} an. Sona nutzt danach deine ${ACC[a].sub}-Subscription.${S.in[a]?' Der alte Zugang wird erst nach erfolgreicher Anmeldung ersetzt.':''}</p>`,'Browser öffnen',()=>{ S.wait=a; renderPage(); }); }));
+  $$('[data-done]').forEach(b=>b.addEventListener('click',()=>{ S.in[b.dataset.done]=true; S.old[b.dataset.done]=false; S.wait=null; renderPage(); }));
+  $$('[data-stop]').forEach(b=>b.addEventListener('click',()=>{ S.wait=null; renderPage(); }));
+  $$('[data-out]').forEach(b=>b.addEventListener('click',()=>signOut(b.dataset.out)));
+  const cs=$('#corrSw'); if(cs) cs.addEventListener('change',()=>{ S.corr=cs.checked; $('#qCorr').checked=S.corr; renderPage(); });
   const ins=$('#instr'); if(ins) ins.addEventListener('input',()=>{ S.instruction=ins.value; });
   const ri=$('#resetInstr'); if(ri) ri.addEventListener('click',()=>{ S.instruction=DEFAULT_INSTR; $('#instr').value=DEFAULT_INSTR; });
   const mb=$('#meterBtn'); if(mb) mb.addEventListener('click',()=>{
@@ -515,7 +571,7 @@ function renderStatus(){
   const el=$('#status'); if(!el) return;
   const busy = run && run.phase!=='error';
   el.className='status'+(busy?' busy':'');
-  el.innerHTML = busy ? `<i></i>Diktat läuft <span>· ${PROVIDERS[S.provider]}</span>` : `<i></i>Bereit <span>· ${PROVIDERS[S.provider]} · ${S.lang==='de'?'Deutsch':'Englisch'}</span>`;
+  el.innerHTML = busy ? `<i></i>Diktat läuft <span>· ${PROVIDERS[S.provider]}</span>` : warning() ? `<i style="background:var(--warn)"></i>Noch nicht bereit <span class="warntext">· ${warning()}</span>` : `<i></i>Bereit <span>· ${PROVIDERS[S.provider]} · ${S.lang==='de'?'Deutsch':'Englisch'}</span>`;
 }
 function renderLast(){
   const el=$('#lastCard'); if(!el) return;
@@ -528,9 +584,9 @@ function renderLast(){
 }
 function renderDiag(){
   const el=$('#diagCard'); if(!el) return;
-  const ver=`<div class="row2"><div class="l">Anbieter<small>Verbindung und Konto</small></div><span>${PROVIDERS[S.provider]} · ${S.provider==='anthropic'?(S.loggedIn?'angemeldet':'nicht angemeldet'):'lokal'}</span></div>`;
+  const ver=`<div class="row2"><div class="l">Spracherkennung</div><span>${PROVIDERS[S.provider]}</span></div>`+Object.keys(ACC).map(a=>`<div class="row2"><div class="l">${plan(a)}</div><span>${accState(a)}</span></div>`).join('');
   if(!S.diag.length){ el.innerHTML=ver+'<p style="margin-top:8px">Noch keine Läufe in dieser Sitzung. Diktiere etwas, dann erscheinen hier die Zeiten.</p>'; return; }
-  el.innerHTML=ver+`<table style="margin-top:10px"><thead><tr><th>Zeit</th><th>Anbieter</th><th class="n">Dauer</th><th class="n">Erste Vorschau</th><th class="n">Korrektur</th><th>Ergebnis</th></tr></thead><tbody>`+
+  el.innerHTML=ver+`<table style="margin-top:10px"><thead><tr><th>Zeit</th><th>Spracherkennung</th><th class="n">Dauer</th><th class="n">Erste Vorschau</th><th class="n">Korrektur</th><th>Ergebnis</th></tr></thead><tbody>`+
    S.diag.slice(0,12).map(d=>`<tr><td>${d.when.toLocaleTimeString('de-DE')}</td><td>${d.prov}</td><td class="n">${d.dur}</td><td class="n">${d.first}</td><td class="n">${d.corr}</td><td>${d.res}</td></tr>`).join('')+'</tbody></table>';
 }
 
@@ -550,7 +606,9 @@ function setTheme(t){
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>setTheme(S.theme));
 $('#qTheme').addEventListener('change',e=>{ setTheme(e.target.value); const t=$('#themeSel'); if(t) t.value=S.theme; });
 $('#qProvider').addEventListener('change',e=>{ S.provider=e.target.value; if(S.view==='main') renderPage(); });
-$('#qCorr').addEventListener('change',e=>{ S.corr=e.target.checked; if(S.view==='main') renderPage(); });
+$('#qCorr').addEventListener('change',e=>{ if(e.target.checked && block()) e.target.checked=false; S.corr=e.target.checked; if(S.view==='main') renderPage(); });
+
+$('#qAcc').addEventListener('change',e=>{ const v=e.target.value; S.in={openai:v!=='none',anthropic:v!=='none'}; S.old={openai:v==='oldo',anthropic:v==='olda'}; S.model=v==='nomodel'?'':MODELS[0]; S.wait=null; if(S.view==='main') renderPage(); });
 
 /* Start */
 resetFields(); setTheme('auto');

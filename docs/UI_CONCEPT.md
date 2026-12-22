@@ -33,7 +33,7 @@ Die folgende Beschreibung beruht auf allgemeinem Wissen über das Produkt und is
 |---|---|---|---|
 | Tray-Symbol und Menü | Status, Start, Stopp, Einstellungen, Beenden | Immer | v0.4.0 |
 | Diktier-Overlay | Aufnahme, Vorschau, Korrektur, Ergebnis | Nur während eines Diktats | v0.4.1 |
-| Hauptfenster | Einstellungen, Anbieter, Diagnose | Auf Wunsch | v0.4.3 |
+| Hauptfenster | Einstellungen, Konten, Diagnose | Auf Wunsch | v0.4.3 |
 | Ersteinrichtung | Berechtigungen, Mikrofon, Hotkey, Anbieter | Beim ersten Start | v0.4.3 |
 
 Sona läuft nach dem Start im Tray. Das Schließen des Hauptfensters beendet die Anwendung nicht.
@@ -52,7 +52,8 @@ Aufnahme                          Aufnahme mit Vorschau
                                   │ ●  ▁▃▅▇▅▃▁▂▄▆▄▂▁            0:07 │
 Korrektur                         └────────────────────────────────────┘
 ┌──────────────────────────────────┐
-│ ✦ Korrigiere …     [Original] ✕ │
+│ ✦ Korrigiere mit   [Original] ✕ │
+│   Claude Haiku 4.5 …            │
 └──────────────────────────────────┘
 ```
 
@@ -81,7 +82,7 @@ stateDiagram-v2
 | Verbinden | Ruhiger Puls statt Pegel | „Verbinde …“ | Erscheint erst nach 300 ms, damit Vosk nicht flackert |
 | Aufnahme | Pegelbalken, rote Aufnahmemarke, Laufzeit | – | Vorschau erscheint wortweise, sobald der Provider sie liefert |
 | Verarbeitung | Pegel friert ein, Fortschrittspunkte | „Fertigstellen …“ | Kurz, bis `Session::finish()` zurückkehrt |
-| Korrektur | Funkel-Symbol, Schaltflächen „Original“ und „Abbruch“ | „Korrigiere …“ | Nur mit aktivierter Korrektur, Zeitlimit zehn Sekunden. Bei Fehler oder erschöpftem OpenAI-Kontingent wird das Original eingefügt und der Grund kurz genannt |
+| Korrektur | Funkel-Symbol, Schaltflächen „Original“ und „Abbruch“ | Zweizeilig „Korrigiere mit“ und darunter der volle Modellname, z. B. „Claude Haiku 4.5 …“ | Nur mit aktivierter Korrektur, Zeitlimit zehn Sekunden. Bei Fehler, abgelehnter Anmeldung oder erschöpftem OpenAI-Kontingent wird das Original eingefügt und der Grund kurz genannt |
 | Eingefügt | Häkchen | „Eingefügt“ | Ersetzt sich nach 1,2 s durch Ausblenden |
 | In Zwischenablage | Zwischenablage-Symbol | „In Zwischenablage · Strg + V“ | Rückfall nach [ADR-007](DECISIONS.md#entscheidung-3--zwischenablage), etwa nach Fensterwechsel. Bleibt 3 s sichtbar, Grund in der Diagnose |
 | Fehler | Warnsymbol, Kurztext | z. B. „Kein Mikrofon“ | Details im Hauptfenster unter Diagnose |
@@ -115,42 +116,72 @@ Das Overlay ist ein rahmenloses, transparentes Tauri-Fenster, immer im Vordergru
 Ein schmales Fenster (etwa 880 × 600 px) mit Seitenleiste links und Inhalt rechts. Das Fenster öffnet über Tray-Menü, Doppelklick auf das Tray-Symbol oder den Zweitstart der Anwendung.
 
 ```text
-┌───────────────┬─────────────────────────────────────────────┐
-│  Sona         │  Start                                      │
-│               │                                             │
-│  ▸ Start      │  ● Bereit · Vosk (lokal) · Deutsch          │
-│    Anbieter   │                                             │
-│    Korrektur  │  ┌───────────────────────────────────────┐  │
-│    Mikrofon   │  │ Hier ausprobieren                     │  │
-│    Kürzel     │  │ Halte [Strg + Win] und sprich.        │  │
-│    Allgemein  │  │ ┌───────────────────────────────────┐ │  │
-│    Diagnose   │  │ │                                   │ │  │
-│               │  │ └───────────────────────────────────┘ │  │
-│               │  └───────────────────────────────────────┘  │
-│  Version 0.4  │  Audio bleibt auf diesem Gerät.             │
-└───────────────┴─────────────────────────────────────────────┘
+┌──────────────────────┬─────────────────────────────────────────────┐
+│  Sona                │  Start                                      │
+│                      │                                             │
+│  ▸ Start             │  ● Bereit · Vosk · offline · Deutsch        │
+│    Konten            │                                             │
+│    Spracherkennung   │  ┌───────────────────────────────────────┐  │
+│    Korrektur         │  │ Hier ausprobieren                     │  │
+│    Mikrofon          │  │ Halte [Strg + Win] und sprich.        │  │
+│    Kürzel            │  │ ┌───────────────────────────────────┐ │  │
+│    Allgemein         │  │ │                                   │ │  │
+│    Diagnose          │  │ └───────────────────────────────────┘ │  │
+│                      │  └───────────────────────────────────────┘  │
+│  Version 0.4         │  Audio bleibt auf diesem Gerät.             │
+└──────────────────────┴─────────────────────────────────────────────┘
 ```
 
 | Bereich | Inhalt | Roadmap |
 |---|---|---|
 | Start | Status, Probierfeld, Datenschutzhinweis zum gewählten Anbieter | v0.4.0 |
-| Anbieter | Spracherkennung: Vosk, Anthropic, Mock. Konten: Anthropic und OpenAI mit OAuth-Anmeldung, Abmeldung und Status je Funktion | v0.4.3 |
-| Korrektur | Schalter, Korrekturanbieter (Anthropic oder OpenAI), editierbare Anweisung mit „Standard wiederherstellen“ | v0.4.3 |
+| Konten | OpenAI und Anthropic mit Status, möglichen Funktionen und genau einer Taste je Konto | v0.4.3 |
+| Spracherkennung | Vosk, OpenAI, Anthropic, Mock | v0.4.3 |
+| Korrektur | Schalter, Modell (Claude Haiku 4.5 oder ein OpenAI-Modell), editierbare Anweisung mit „Standard wiederherstellen“ | v0.4.3 |
 | Mikrofon | Geräteauswahl, Pegeltest, Sprache | v0.4.3 |
 | Kürzel | Hotkey aufnehmen und prüfen, Konflikte anzeigen | v0.4.3 |
 | Allgemein | Autostart, Einfügemethode (Standard nach [ADR-007](DECISIONS.md#entscheidung-3--zwischenablage)), Erscheinungsbild, Overlay-Position | v0.4.2 / v0.4.3 |
 | Diagnose | Verbindungsstatus, Laufzeiten, Anfragekennungen. Ohne Zugangsdaten und Diktatinhalte | v0.4.0 |
 
-Der Bereich „Anbieter“ unterscheidet wie die [Architektur](ARCHITECTURE.md#zielstruktur-der-anbieter-crates) zwischen einkompilierten Funktionen und den Berechtigungen des Kontos. Ein Eintrag zeigt „Spracherkennung“ und „Korrektur“ getrennt mit je einem Status (verfügbar, nicht freigeschaltet, nicht angemeldet, nicht möglich).
+### Namen
 
-| Anbieter | Spracherkennung | Korrektur | Anmeldung | Hinweise in der Oberfläche |
+Die Namen gelten wie in der Android-App:
+
+| Was | Name |
+|---|---|
+| Anbieter | OpenAI, Anthropic |
+| Konto und Spracherkennung | „OpenAI · ChatGPT-Subscription“, „Anthropic · Claude-Subscription“ |
+| Statuszeile | „OpenAI · Cloud“, „Anthropic · Cloud“, „Vosk · offline“ |
+| Korrekturmodell | Immer der volle Name, z. B. „Claude Haiku 4.5“ oder „GPT-6.1 Terra“ |
+
+### Konten
+
+Jedes Konto ist eine Karte mit Status, Funktionsliste und genau einer Taste. Die Liste zeigt, was das Konto **kann**, nicht was gerade benutzt wird. Künftige Anbieter dürfen auch nur eine Funktion haben, siehe [Architektur](ARCHITECTURE.md#zielstruktur-der-anbieter-crates).
+
+| Status | Taste |
+|---|---|
+| Nicht angemeldet | „Im Browser anmelden“ |
+| Angemeldet | „Abmelden“ |
+| Anmeldung abgelaufen (Warnfarbe) | „Neu anmelden“ |
+
+- „Abgelaufen“ gilt erst, wenn der Anbieter den gespeicherten Zugang ablehnt. Netzfehler und erschöpfte Kontingente zählen nicht dazu.
+- „Neu anmelden“ ersetzt den alten Zugang erst nach erfolgreicher Anmeldung. Ein Abbruch ändert nichts.
+- „Abmelden“ stellt die Spracherkennung auf Vosk und schaltet die Korrektur aus, falls sie das Konto nutzen. Ein Dialog nennt das vorher.
+
+### Spracherkennung und Korrektur
+
+| Anbieter | Spracherkennung | Korrektur | Anmeldung | Hinweise |
 |---|---|---|---|---|
 | Vosk | Lokal, Standard | – | Keine | Modellstatus und Download |
-| Anthropic | Voice, experimentell | Claude Haiku 4.5 | OAuth im Browser | Voice-Zugang ist gesondert autorisiert und kann trotz Anmeldung fehlen |
-| OpenAI | „Nicht möglich“, bis ein autorisierter Zugang bestätigt ist (v0.3.1) | Über das ChatGPT-Abo, ab v0.3.0 | OAuth im Browser mit lokalem Rückruf auf `127.0.0.1` | Modell aus der Liste des Kontos, keine festen Namen. Kontolimit („Kontingent erschöpft“) wird in Overlay und Diagnose genannt |
+| OpenAI | Live-Erkennung, experimentell | Modell aus der Liste des Kontos | OAuth im Browser mit lokalem Rückruf auf `127.0.0.1` | Der Zugang ist für Apps nicht freigegeben und kann entfallen. „Kontingent erschöpft“ erscheint in Overlay und Diagnose |
+| Anthropic | Live-Erkennung, experimentell | Claude Haiku 4.5 | OAuth im Browser | Der Zugang zur Spracherkennung ist gesondert freigegeben und kann trotz Anmeldung fehlen |
 | Mock | Fester Testtext | – | Keine | Nur zum Ausprobieren |
 
-Die Wahl von Spracherkennung und Korrekturanbieter ist unabhängig. Vosk mit OpenAI-Korrektur ist ebenso möglich wie Anthropic Voice mit Anthropic-Korrektur. OpenAI erscheint als Spracherkenner ausgegraut mit dem Grund „Mit dem Abo derzeit nicht verfügbar“, damit der Zustand sichtbar bleibt und sich ohne Umbau ändern lässt. Es gibt keinen automatischen Wechsel zu einem anderen oder kostenpflichtigen Anbieter. Bei einem Fehler bleibt das Original.
+- Beide Funktionen sind unabhängig wählbar, z. B. Vosk mit OpenAI-Korrektur.
+- Anbieter und Modelle ohne gültige Anmeldung sind gesperrt und nennen den Grund. Vosk ist immer wählbar. Angemeldet wird nur unter „Konten“.
+- Der OpenAI-Eintrag heißt wie das gewählte Modell. „Ändern“ öffnet die Modellliste. Eine Auswahl dort stellt die Korrektur auf OpenAI um, Abbrechen ändert nichts.
+- Ist eine benötigte Anmeldung weg, bleibt die Auswahl bestehen. Startseite, Spracherkennung und Korrektur zeigen einen Hinweis mit „Zu den Konten“, das Overlay nennt z. B. „OpenAI: Anmeldung abgelaufen“. Betrifft es nur die Korrektur, fügt Sona das Original ein.
+- Es gibt keinen automatischen Wechsel zu einem anderen oder kostenpflichtigen Anbieter.
 
 ## Ersteinrichtung
 
@@ -175,8 +206,8 @@ Sona legt keine Aufnahme- oder Verlaufdatei an. Daran ändert die Desktop-Oberfl
 |---|---|
 | Vosk, Korrektur aus | „Alles bleibt auf diesem Gerät.“ |
 | Vosk, Korrektur an | „Der erkannte Text geht zur Korrektur an Anthropic.“ oder „… an OpenAI.“ je nach Korrekturanbieter |
-| Anthropic Voice, Korrektur aus | „Audio geht live an Anthropic.“ |
-| Anthropic Voice, Korrektur an | Zusätzlich der Satz zur Korrektur, mit dem gewählten Korrekturanbieter |
+| OpenAI oder Anthropic, Korrektur aus | „Audio geht live an OpenAI.“ oder „… an Anthropic.“ |
+| OpenAI oder Anthropic, Korrektur an | Zusätzlich der Satz zur Korrektur, mit dem gewählten Korrekturanbieter |
 
 Ein persistenter Verlauf wäre eine eigene Entscheidung (neuer ADR) und müsste standardmäßig aus sein.
 
@@ -228,7 +259,7 @@ Frontend-Technik ist noch offen. Ein kleines Framework ohne große Laufzeit (Sve
 | v0.4.0 | Tray-Symbol und -Menü, minimales Hauptfenster mit Start und Diagnose, Overlay nur als Text-Status |
 | v0.4.1 | Vollständiges Overlay mit Pegel, Vorschau, Zuständen, Fehleranzeige, ohne Fokus |
 | v0.4.2 | Eingefügt-Bestätigung, Schutz bei Fensterwechsel (Hinweis im Overlay statt Einfügen), Einfügemethode in „Allgemein“ |
-| v0.4.3 | Ersteinrichtung, Bereiche Anbieter, Korrektur, Mikrofon, Kürzel, Allgemein, Autostart |
+| v0.4.3 | Ersteinrichtung, Bereiche Konten, Spracherkennung, Korrektur, Mikrofon, Kürzel, Allgemein, Autostart |
 | v0.5.0 | Feinschliff, Designprüfung, Barrierefreiheit, Installer-Texte |
 
 ## Entschiedene Fragen
