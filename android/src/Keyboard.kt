@@ -175,11 +175,21 @@ class Keyboard : InputMethodService() {
         return line
     }
 
+    /**
+     * Android's history can name Sona itself as the previous keyboard. The system then reports a successful
+     * switch although nothing happens. A single other keyboard is therefore chosen directly.
+     */
+    private fun leave(){
+        val others=imm.enabledInputMethodList.filter{it.packageName!=packageName}
+        try{others.singleOrNull()?.let{switchInputMethod(it.id);return}}catch(_:IllegalArgumentException){}
+        if(switchToPreviousInputMethod())main.postDelayed(stillHere,500) else imm.showInputMethodPicker()
+    }
+    private val stillHere=Runnable{if(isInputViewShown)imm.showInputMethodPicker()}
     /** The microphone keeps its left edge in every phase. Keys that rest during a dictation make room for it. */
     private fun keyLine():View {
         val back=key("keyboard","Zur vorherigen Tastatur") {
             discard()
-            if(!switchToPreviousInputMethod()) imm.showInputMethodPicker()
+            leave()
         }
         cancel=key("close","Abbruch"){discard();idle("Abgebrochen")}
         pen=key("pen",""){if(picker.visibility==View.VISIBLE)idle() else openPicker()}
@@ -498,7 +508,7 @@ class Keyboard : InputMethodService() {
     override fun onFinishInput(){discard();super.onFinishInput()}
     override fun onWindowHidden(){discard();super.onWindowHidden()}
     override fun onWindowShown(){super.onWindowShown();if(active==null)idle()}
-    override fun onDestroy(){discard();prefs.unregisterOnSharedPreferenceChangeListener(changed);super.onDestroy()}
+    override fun onDestroy(){discard();main.removeCallbacks(stillHere);prefs.unregisterOnSharedPreferenceChangeListener(changed);super.onDestroy()}
 
     /** Positions only. Sona never reads the field content. */
     override fun onUpdateSelection(oldSelStart:Int,oldSelEnd:Int,newSelStart:Int,newSelEnd:Int,candidatesStart:Int,candidatesEnd:Int) {

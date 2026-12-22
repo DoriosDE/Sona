@@ -7,45 +7,45 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: rustup toolchain install 1.89.0 --profile minimal --component clippy
+      - run: rustup toolchain install
       - name: Check account-only build without workspace feature unification
         run: |
-          cargo +1.89.0 clippy --locked -p sona-anthropic --no-default-features --all-targets -- -D warnings
-          cargo +1.89.0 test --locked -p sona-anthropic --no-default-features
-          deps=$(cargo +1.89.0 tree --locked -p sona-anthropic --no-default-features -e normal)
+          cargo clippy --locked -p sona-anthropic --no-default-features --all-targets -- -D warnings
+          cargo test --locked -p sona-anthropic --no-default-features
+          deps=$(cargo tree --locked -p sona-anthropic --no-default-features -e normal)
           if grep -Fq tokio-tungstenite <<< "$deps"; then
             echo "Unexpected WebSocket dependency in account-only build"
             exit 1
           fi
       - name: Test standalone speech recognition
-        run: cargo +1.89.0 test --locked -p sona-anthropic --no-default-features --features stt
+        run: cargo test --locked -p sona-anthropic --no-default-features --features stt
       - name: Test standalone correction without WebSocket dependencies
         run: |
-          cargo +1.89.0 clippy --locked -p sona-anthropic --no-default-features --features correction --all-targets -- -D warnings
-          cargo +1.89.0 test --locked -p sona-anthropic --no-default-features --features correction
-          deps=$(cargo +1.89.0 tree --locked -p sona-anthropic --no-default-features --features correction -e normal)
+          cargo clippy --locked -p sona-anthropic --no-default-features --features correction --all-targets -- -D warnings
+          cargo test --locked -p sona-anthropic --no-default-features --features correction
+          deps=$(cargo tree --locked -p sona-anthropic --no-default-features --features correction -e normal)
           if grep -Fq tokio-tungstenite <<< "$deps"; then
             echo "Unexpected WebSocket dependency in correction-only build"
             exit 1
           fi
       - name: Test speech recognition and correction together
         run: |
-          cargo +1.89.0 clippy --locked -p sona-anthropic --no-default-features --features stt,correction --all-targets -- -D warnings
-          cargo +1.89.0 test --locked -p sona-anthropic --no-default-features --features stt,correction
+          cargo clippy --locked -p sona-anthropic --no-default-features --features stt,correction --all-targets -- -D warnings
+          cargo test --locked -p sona-anthropic --no-default-features --features stt,correction
   openai:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: rustup toolchain install 1.89.0 --profile minimal --component clippy
+      - run: rustup toolchain install
       - name: Check sign-in-only build
         run: |
-          cargo +1.89.0 clippy --locked -p sona-openai --no-default-features --all-targets -- -D warnings
-          cargo +1.89.0 test --locked -p sona-openai --no-default-features
+          cargo clippy --locked -p sona-openai --no-default-features --all-targets -- -D warnings
+          cargo test --locked -p sona-openai --no-default-features
       - name: Test correction independently of other providers
         run: |
-          cargo +1.89.0 clippy --locked -p sona-openai --no-default-features --features correction --all-targets -- -D warnings
-          cargo +1.89.0 test --locked -p sona-openai --no-default-features --features correction
-          deps=$(cargo +1.89.0 tree --locked -p sona-openai --no-default-features --features correction -e normal)
+          cargo clippy --locked -p sona-openai --no-default-features --features correction --all-targets -- -D warnings
+          cargo test --locked -p sona-openai --no-default-features --features correction
+          deps=$(cargo tree --locked -p sona-openai --no-default-features --features correction -e normal)
           if grep -Eq 'sona-anthropic|tokio-tungstenite' <<< "$deps"; then
             echo "Unexpected provider or WebSocket dependency in the OpenAI build"
             exit 1
@@ -53,8 +53,8 @@ jobs:
       - name: Test transcription alone and together with correction
         run: |
           for features in stt stt,correction; do
-            cargo +1.89.0 clippy --locked -p sona-openai --no-default-features --features $features --all-targets -- -D warnings
-            cargo +1.89.0 test --locked -p sona-openai --no-default-features --features $features
+            cargo clippy --locked -p sona-openai --no-default-features --features $features --all-targets -- -D warnings
+            cargo test --locked -p sona-openai --no-default-features --features $features
           done
   desktop:
     strategy:
@@ -65,15 +65,16 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-      - run: rustup toolchain install 1.89.0 --profile minimal --component rustfmt,clippy
-      - run: cargo +1.89.0 fmt --all -- --check
-      - run: cargo +1.89.0 clippy --locked --workspace --all-targets -- -D warnings
-      - run: cargo +1.89.0 test --locked --workspace
-      - run: cargo +1.89.0 run --locked -p sona-cli -- demo
+      - run: rustup toolchain install
+      - run: rustup component add rustfmt
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - run: cargo test --locked --workspace
+      - run: cargo run --locked -p sona-cli -- demo
       - name: Correct the reference dictation offline
         shell: bash
         run: |
-          out=$(echo "wir treffen uns äh am dienstag nein am mittwoch um 14 uhr" | cargo +1.89.0 run --locked -q -p sona-cli -- correct de --model scripted)
+          out=$(echo "wir treffen uns äh am dienstag nein am mittwoch um 14 uhr" | cargo run --locked -q -p sona-cli -- correct de --model scripted)
           test "$out" = "Wir treffen uns am Mittwoch um 14 Uhr."
       - name: Test Linux credential storage with an isolated keyring
         if: runner.os == 'Linux'
@@ -102,13 +103,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: rustup toolchain install 1.89.0 --profile minimal --target aarch64-linux-android,x86_64-linux-android
+      - run: rustup toolchain install
+      - run: rustup target add aarch64-linux-android x86_64-linux-android
       - name: Check Android arm64 with the runner's NDK
         run: |
           tools="$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/bin"
           export CC_aarch64_linux_android="$tools/aarch64-linux-android26-clang"
           export AR_aarch64_linux_android="$tools/llvm-ar"
-          cargo +1.89.0 check --locked --target aarch64-linux-android --workspace
+          cargo check --locked --target aarch64-linux-android --workspace
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -117,6 +119,5 @@ jobs:
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0" "ndk;27.3.13750724"
           export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.3.13750724"
-          export RUSTUP_TOOLCHAIN=1.89.0
           bash android/build.sh
           bash android/smoke.sh
