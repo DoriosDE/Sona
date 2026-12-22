@@ -2,7 +2,7 @@
 
 ## Ordner
 
-Ausführbare Anwendungen liegen unter `apps/`, gemeinsame Rust-Bibliotheken unter `crates/`. Dazu gehört auch `crates/sona-android`, die JNI-Bibliothek der Android-App. `crates/sona-credentials` speichert Anmeldungen für CLI und Desktop-App im Schlüsselspeicher des Betriebssystems und sperrt jedes Profil für einen Prozess. Android verwendet stattdessen den Keystore.
+Ausführbare Anwendungen liegen unter `apps/`, gemeinsame Rust-Bibliotheken unter `crates/`. Dazu gehört auch `crates/sona-android`, die JNI-Bibliothek der Android-App. `crates/sona-credentials` speichert Anmeldungen für CLI und Desktop-App im Schlüsselspeicher des Betriebssystems und sperrt jedes Profil für einen Prozess. Das Crate kennt keine Anbieter: Es setzt `SecretStore` aus `sona-core` um. Format und Name des Eintrags gehören zu `AnthropicLogin` und `OpenAiLogin` in den Anbieter-Crates. Android verwendet stattdessen den Keystore.
 
 ## Gemeinsamer Rust-Kern
 

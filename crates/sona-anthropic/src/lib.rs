@@ -6,6 +6,7 @@ mod client;
 mod correction;
 #[cfg(feature = "stt")]
 mod diagnostics;
+mod login;
 mod oauth;
 #[cfg(feature = "stt")]
 mod stt;
@@ -16,6 +17,7 @@ pub use client::AnthropicClient;
 pub use correction::{AnthropicCorrectionReport, AnthropicCorrector};
 #[cfg(feature = "stt")]
 pub use diagnostics::AnthropicDiagnostics;
+pub use login::AnthropicLogin;
 pub use oauth::{AnthropicOAuth, AnthropicSource, RefreshStore};
 #[cfg(feature = "stt")]
 pub use stt::AnthropicStt;

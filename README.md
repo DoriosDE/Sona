@@ -134,7 +134,7 @@ cargo run --locked -p sona-cli -- login --oauth-dir "$HOME/.sona"
 
 1. Den angezeigten Link im Browser öffnen und bei Claude anmelden.
 2. Den vollständigen Autorisierungscode in dasselbe Terminal einfügen und Enter drücken. Die Eingabe bleibt unsichtbar. Weder Passwort noch Code in den Chat eingeben.
-3. Sona tauscht den Code direkt bei Anthropic ein und speichert Client-ID und Refresh-Token im Schlüsselspeicher des Betriebssystems. Ein erfolgreicher Login ersetzt die vorherige Anmeldung in diesem Verzeichnis. Nach einem Abbruch den Befehl für einen neuen Link wiederholen.
+3. Sona tauscht den Code direkt bei Anthropic ein und speichert den Refresh-Token im Schlüsselspeicher des Betriebssystems. Ein erfolgreicher Login ersetzt die vorherige Anmeldung in diesem Verzeichnis. Nach einem Abbruch den Befehl für einen neuen Link wiederholen.
 
 Der Befehl erstellt das private Zielverzeichnis, wenn es fehlt. Unter Windows einen privaten absoluten Pfad angeben. Sona benötigt kein Home Assistant und keinen lokalen Webserver. Die Rust-Schnittstelle besteht aus `AnthropicOAuth::start()`, `authorization_url()` und `finish(code, store).await`. Sona verwendet PKCE mit S256 und unabhängigem Zufallswert für `state`. Bei `code#state` prüft Sona den mitgelieferten Wert. Bei einem kurzen Code verwendet Sona den lokal erzeugten Wert. Für Diktate fordert Sona nur `user:profile` und `user:inference` an. Die ASA-Berechtigung `org:create_api_key` entfällt.
 
@@ -146,19 +146,9 @@ Der Befehl erstellt das private Zielverzeichnis, wenn es fehlt. Unter Windows ei
 | macOS | Schlüsselbund |
 | Windows | Windows-Anmeldeinformationsverwaltung |
 
-Sona speichert den Refresh-Token, die Client-ID und die letzte bekannte Ablaufzeit im Systemdienst. Der Access-Token bleibt im Arbeitsspeicher. Der Schutz auf der Festplatte hängt vom gewählten Betriebssystemdienst und seiner Konfiguration ab. Der Dienst muss verfügbar und entsperrt sein. Bei einem Fehler gibt es keinen Rückfall auf eine Klartextdatei. Auf Linux-Systemen ohne Desktop kann der Dienst fehlen.
+Sona speichert den Refresh-Token und die letzte bekannte Ablaufzeit im Systemdienst. Der Access-Token bleibt im Arbeitsspeicher. Der Schutz auf der Festplatte hängt vom gewählten Betriebssystemdienst und seiner Konfiguration ab. Der Dienst muss verfügbar und entsperrt sein. Bei einem Fehler gibt es keinen Rückfall auf eine Klartextdatei. Auf Linux-Systemen ohne Desktop kann der Dienst fehlen.
 
 Der absolute Profilpfad bestimmt über einen Hash des kanonischen Pfads den Eintrag im Schlüsselspeicher. Dasselbe Verzeichnis für alle Aufrufe verwenden. Der Ordner enthält nur die Sperrdatei `oauth.lock` und benötigt unter Unix Modus 700. Unter Windows einen privaten Ordner verwenden. Vor einem Umzug mit dem alten Pfad abmelden. Das Löschen des Ordners allein löscht die Anmeldung nicht.
-
-#### Bestehende Anmeldung von 0.1.2 oder 0.1.3 übernehmen
-
-Nur bei bestehender `oauth.json` einmal ausführen. Die Datei muss unter Unix privat sein (Modus 600). Währenddessen alle weiteren Sona-Prozesse für dieses Profil schließen.
-
-```sh
-cargo run --locked -p sona-cli -- migrate --oauth-dir "$HOME/.sona"
-```
-
-Sona prüft das Dateiformat, schreibt den Eintrag und vergleicht ihn mit dem zurückgelesenen Inhalt. Erst danach wird die Datei entfernt. Ein identischer bereits vorhandener Eintrag erlaubt die Wiederholung. Bei unterschiedlichen Anmeldungen bleiben beide erhalten. Alte Sicherungskopien und eventuell nach einem Absturz zurückgebliebene `oauth.*.tmp` separat prüfen. Das Entfernen der Datei garantiert keine physische Löschung aller Kopien.
 
 #### Status, Verbindungsprüfung und Abmeldung
 
@@ -169,10 +159,10 @@ cargo run --locked -p sona-cli -- anthropic de --oauth-dir "$HOME/.sona" < dikta
 cargo run --locked -p sona-cli -- logout --oauth-dir "$HOME/.sona"
 ```
 
-- `status` fragt lokal den Schlüsselspeicher ab. Die UTC-Zeit bezieht sich auf den zuletzt ausgestellten Access-Token. Sie ist nach einer Migration bis zum nächsten Austausch unbekannt. Ein abgelaufener Access-Token kann mit einem gültigen Refresh-Token erneuert werden.
+- `status` fragt lokal den Schlüsselspeicher ab. Die UTC-Zeit bezieht sich auf den zuletzt ausgestellten Access-Token. Ein abgelaufener Access-Token kann mit einem gültigen Refresh-Token erneuert werden.
 - `auth-check` führt einen echten HTTPS-Austausch durch und kann den gespeicherten Refresh-Token ersetzen. Der Befehl sendet kein Audio und prüft keine Voice-Berechtigung.
 - `anthropic` fordert bei jedem CLI-Start einen frischen Access-Token an. Nur ein Prozess gleichzeitig darf das Profil verwenden. Die Option `--oauth-dir` ignoriert SONA_VOICE_TOKEN und lässt sich nicht mit `--token-helper` kombinieren.
-- `logout` löscht den lokalen Schlüsselspeichereintrag sowie eine vorhandene gültige Sona-Altdaten-Datei im angegebenen Verzeichnis. Ein Widerruf beim Anbieter erfolgt nicht. Andere Profile, externe Helfer und Umgebungsvariablen bleiben unverändert.
+- `logout` löscht den lokalen Schlüsselspeichereintrag. Ein Widerruf beim Anbieter erfolgt nicht. Andere Profile, externe Helfer und Umgebungsvariablen bleiben unverändert.
 
 Wie beim [Refresh in AI Subscription Assist](https://github.com/FezVrasta/ai-subscription-assist/blob/main/custom_components/ai_subscription_assist/__init__.py) sendet Sona den Grant-Typ `refresh_token`, die Client-ID und den Refresh-Token als JSON an `https://console.anthropic.com/v1/oauth/token`. Weiterleitungen bleiben deaktiviert. Sona verlangt eine positive Laufzeit in Sekunden (`expires_in`). Der Access-Token bleibt im Arbeitsspeicher. Enthält die Antwort einen Ersatz für den Refresh-Token, speichert die CLI den Ersatz. Andernfalls behält sie den vorigen Refresh-Token und aktualisiert die Ablaufzeit.
 

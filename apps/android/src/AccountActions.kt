@@ -204,7 +204,7 @@ internal class AccountActions(private val host:Activity,private val changed:()->
     private fun openaiMessage(e:Exception)=when(e.message){
         "login","missing or invalid authorization"->"Nicht angemeldet oder Zugang abgelehnt. Bitte bei OpenAI anmelden."
         "server refused the request (HTTP 403)"->"OpenAI erlaubt Sona die Nutzung des Abos nicht. Es wurde nichts gespeichert."
-        "stored login and legacy file differ, migration stopped"->"Anderes OpenAI-Konto. Zum Wechseln zuerst abmelden."
+        "already signed in, sign out first"->"Anderes OpenAI-Konto. Zum Wechseln zuerst abmelden."
         "operation timed out"->"Keine Antwort innerhalb der Wartezeit."
         "session cancelled"->"Anmeldung abgebrochen."
         "transport failed"->"Verbindung fehlgeschlagen."

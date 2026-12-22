@@ -54,7 +54,7 @@ fn parse(args: impl Iterator<Item = String>) -> Result<Options> {
 fn client(o: &Options) -> Result<Arc<AnthropicClient>> {
     Ok(Arc::new(match (&o.helper, &o.oauth_dir) {
         (Some(path), None) => token_helper::client(Some(path.clone()))?,
-        (None, Some(dir)) => sona_credentials::anthropic::client(dir.clone())?,
+        (None, Some(dir)) => crate::anthropic::client(dir)?,
         _ => token_helper::client(None)?,
     }))
 }

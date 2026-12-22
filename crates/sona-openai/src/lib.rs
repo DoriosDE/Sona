@@ -10,6 +10,7 @@ mod correction;
 #[cfg(any(feature = "correction", feature = "stt"))]
 mod failure;
 mod id_token;
+mod login;
 mod loopback;
 mod oauth;
 #[cfg(feature = "stt")]
@@ -21,6 +22,7 @@ pub use auth::{AccessToken, TokenSource};
 pub use client::OpenAiClient;
 #[cfg(feature = "correction")]
 pub use correction::{OpenAiCorrectionReport, OpenAiCorrector, OpenAiModel};
+pub use login::OpenAiLogin;
 pub use oauth::{
     revoke, OpenAiAccount, OpenAiOAuth, OpenAiSignInReport, OpenAiSource, RefreshStore,
     SignInResult, CLIENT_ID,

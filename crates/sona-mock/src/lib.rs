@@ -1,7 +1,9 @@
 //! Deterministic offline provider. Does not recognize actual speech.
 #![forbid(unsafe_code)]
 mod corrector;
+mod secret;
 pub use corrector::ScriptedCorrector;
+pub use secret::MemoryStore;
 use sona_core::{async_trait, Result, Stream, Transcriber};
 
 pub struct MockStt(pub String);

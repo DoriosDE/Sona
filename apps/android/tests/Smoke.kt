@@ -24,7 +24,7 @@ class Probe {
     }
 }
 fun main(args: Array<String>) {
-    check(SpeechMode.stored("CLOUD")==SpeechMode.ANTHROPIC && SpeechMode.stored("other")==null)
+    check(SpeechMode.stored("other")==null)
     check(SpeechMode.entries.all{SpeechMode.stored(it.name)==it})
     val generator=javax.crypto.KeyGenerator.getInstance("AES").apply {init(256)}
     val key=generator.generateKey()

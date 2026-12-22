@@ -16,8 +16,6 @@ import javax.crypto.SecretKey
 internal object OpenAiAccount {
     const val alias="de.sona.ime.openai.v1"
     private const val provider="AndroidKeyStore"
-    /** Preferences of the former registered sign-in, removed on the first start. */
-    private val LEGACY=arrayOf("openaiHost","openaiClient")
     private const val MODEL="openaiModel"
     private const val MODEL_NAME="openaiModelName"
     private const val SETTINGS="openaiModelSettings"
@@ -51,20 +49,11 @@ internal object OpenAiAccount {
         c.prefs.edit().putString(MODEL,model.slug).putString(MODEL_NAME,model.name)
             .putString(SETTINGS,model.settings).apply()
 
-    /**
-     * AnthropicAccount JSON and refresh token, or null without a saved sign-in. A sign-in of the former
-     * registered login (account with `client_id`) is deleted locally, without revoking it,
-     * so the user signs in again.
-     */
+    /** Account JSON and refresh token, or null without a saved sign-in. */
     private fun read(c:Context):Pair<String,ByteArray>? {
-        if(LEGACY.any{c.prefs.contains(it)})c.prefs.edit().apply{LEGACY.forEach{remove(it)}}.apply()
         if(!file(c).exists())return null
         val plain=try{Envelope.open(file(c).readFully(),key(false),alias)}catch(_:Exception){error("storage")}
-        val pair=try {Envelope.unpair(plain)} finally {plain.fill(0)}
-        if(!pair.first.contains("\"client_id\""))return pair
-        pair.second.fill(0)
-        file(c).delete()
-        return null
+        return try {Envelope.unpair(plain)} finally {plain.fill(0)}
     }
 
     private fun write(c:Context,account:String,token:ByteArray){

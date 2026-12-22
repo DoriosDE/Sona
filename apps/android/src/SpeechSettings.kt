@@ -2,10 +2,7 @@ package de.sona.ime
 
 import android.content.Context
 
-internal val Context.mode: SpeechMode get() {
-    val old = if (prefs.getBoolean("mock",false)) SpeechMode.MOCK else SpeechMode.VOSK
-    return SpeechMode.stored(prefs.getString("provider",old.name)) ?: SpeechMode.VOSK
-}
+internal val Context.mode: SpeechMode get()=SpeechMode.stored(prefs.getString("provider",null)) ?: SpeechMode.VOSK
 internal fun Context.useMode(mode:SpeechMode)=prefs.edit().putString("provider",mode.name).apply()
 
 /** The mock replaces the provider for tests and gives it back afterwards. */

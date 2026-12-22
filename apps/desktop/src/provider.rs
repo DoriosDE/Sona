@@ -1,11 +1,11 @@
 //! Creates the speech provider once at startup. The choice comes from the environment until the
 //! settings exist. A failure never switches to another provider.
 use crate::{session_code, Code};
-use sona_anthropic::AnthropicStt;
+use sona_anthropic::{AnthropicLogin, AnthropicStt};
 use sona_core::Transcriber;
-use sona_credentials::{anthropic, openai};
+use sona_credentials::Profile;
 use sona_mock::MockStt;
-use sona_openai::OpenAiStt;
+use sona_openai::{OpenAiLogin, OpenAiStt};
 use sona_vosk::{LoadError, ModelSpec, VoskStt};
 use std::{path::Path, sync::Arc};
 
@@ -18,14 +18,15 @@ pub fn load(profiles: &Path) -> Result<Arc<dyn Transcriber>, Code> {
     match name.as_str() {
         "vosk" => vosk(),
         "openai" => {
-            let client = openai::Profile::open(&profiles.join("openai"), false)
-                .and_then(|profile| profile.client())
+            let client = Profile::open(&profiles.join("openai"), OpenAiLogin::SERVICE, false)
+                .and_then(|profile| OpenAiLogin::new(profile).client())
                 .map_err(|e| session_code(&e))?;
             Ok(Arc::new(OpenAiStt::with_client(Arc::new(client))))
         }
         "anthropic" => {
-            let client =
-                anthropic::client(profiles.join("anthropic")).map_err(|e| session_code(&e))?;
+            let client = Profile::open(&profiles.join("anthropic"), AnthropicLogin::SERVICE, false)
+                .and_then(|profile| AnthropicLogin::new(profile).client())
+                .map_err(|e| session_code(&e))?;
             Ok(Arc::new(AnthropicStt::with_client(Arc::new(client))))
         }
         "mock" => Ok(Arc::new(MockStt::default())),

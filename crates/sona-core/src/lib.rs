@@ -4,7 +4,9 @@
 mod account;
 pub use account::{AuthStatus, Capabilities, ServiceAccess};
 pub use async_trait::async_trait;
+pub use secret::SecretStore;
 mod correction;
+mod secret;
 pub use correction::{
     correction_system_prompt, Correction, Corrector, Outcome, CAVEMAN_CORRECTION_PROMPT,
     CORRECTION_TIMEOUT, DEFAULT_CORRECTION_PROMPT,
@@ -39,10 +41,8 @@ pub enum Error {
     Unauthorized,
     #[error("secure credential storage unavailable, locked or invalid")]
     Storage,
-    #[error("legacy oauth.json present, use migrate or logout first")]
-    LegacyGrant,
-    #[error("stored login and legacy file differ, migration stopped")]
-    Conflict,
+    #[error("already signed in, sign out first")]
+    AlreadySignedIn,
     #[error("OAuth profile is already in use")]
     ProfileBusy,
     #[error("server refused the request (HTTP {0})")]

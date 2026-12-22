@@ -17,7 +17,7 @@ use tokio::sync::mpsc;
 const HELP: &str = "sona-cli demo | mock [lang] | anthropic [lang] [--token-helper ABSOLUTE_PATH | --oauth-dir ABSOLUTE_DIR]
 sona-cli vosk [lang] [--model MODEL_DIR]
 Use an unpacked model (--model or SONA_VOSK_MODEL). Set SONA_VOSK_LIBRARY to an absolute library path or place the native library beside sona-cli.
-sona-cli (login | status | migrate | logout) --oauth-dir ABSOLUTE_DIR
+sona-cli (login | status | logout) --oauth-dir ABSOLUTE_DIR
 sona-cli auth-check (--token-helper ABSOLUTE_PATH | --oauth-dir ABSOLUTE_DIR)
 sona-cli correct [lang] --model (claude-haiku-4-5-20251001 | scripted) [--token-helper ABSOLUTE_PATH | --oauth-dir ABSOLUTE_DIR]
 Input: raw s16le mono 16 kHz via stdin. EOF finalizes. Ctrl+C cancels.
@@ -79,9 +79,9 @@ async fn run() -> Result<()> {
             })?;
         return dictate(&mode, &language, Arc::new(vosk)).await;
     }
-    if matches!(mode.as_str(), "login" | "status" | "migrate" | "logout") {
+    if matches!(mode.as_str(), "login" | "status" | "logout") {
         return match (source.as_deref(), path, args.next()) {
-            (Some("--oauth-dir"), Some(dir), None) => anthropic::manage(&mode, dir).await,
+            (Some("--oauth-dir"), Some(dir), None) => anthropic::manage(&mode, &dir).await,
             _ => Err(Error::Protocol),
         };
     }
@@ -94,7 +94,7 @@ async fn run() -> Result<()> {
         match (source.as_deref(), path) {
             (None, None) if mode == "anthropic" => token_helper::client(None),
             (Some("--token-helper"), Some(path)) => token_helper::client(Some(path)),
-            (Some("--oauth-dir"), Some(dir)) => sona_credentials::anthropic::client(dir),
+            (Some("--oauth-dir"), Some(dir)) => anthropic::client(&dir),
             _ => Err(Error::Protocol),
         }
         .map(|client| AnthropicStt::with_client(Arc::new(client)))
