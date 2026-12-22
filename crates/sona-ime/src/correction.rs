@@ -84,6 +84,12 @@ pub extern "system" fn Java_de_sona_ime_Bridge_defaultPrompt(env: JNIEnv, _: JOb
         .unwrap_or(std::ptr::null_mut())
 }
 #[no_mangle]
+pub extern "system" fn Java_de_sona_ime_Bridge_cavemanPrompt(env: JNIEnv, _: JObject) -> jstring {
+    env.new_string(sona_core::CAVEMAN_CORRECTION_PROMPT)
+        .map(|s| s.into_raw())
+        .unwrap_or(std::ptr::null_mut())
+}
+#[no_mangle]
 pub extern "system" fn Java_de_sona_ime_Bridge_correctStart(
     env: JNIEnv,
     _: JObject,

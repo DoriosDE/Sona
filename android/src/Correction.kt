@@ -17,41 +17,59 @@ internal object Corrections {
     private const val NAME="correctionPromptName"
     private const val STYLES="correctionStyles"
     private const val STYLE="correctionStyle"
+    private const val SEEDED="correctionStylesSeeded"
     private const val PROVIDER="correctionProvider"
     const val unavailable="selected model is no longer available"
 
-    /** Always exists. Its text stays where the single prompt of earlier versions was saved. */
-    const val CAVEMAN=0
+    /** Always exists and falls back to the standard text. */
+    const val STANDARD=0
+
+    /**
+     * Adds the deletable Caveman style once. Earlier versions knew only that prompt, so an adapted text and the
+     * selection move along. Call before listening to the preferences.
+     */
+    @Synchronized fun seed(c:Context){
+        val p=c.prefs
+        if(p.getBoolean(SEEDED,false))return
+        val more=styles(c).drop(1)
+        val id=(more.maxOfOrNull{it.id} ?: STANDARD)+1
+        val text=p.getString(PROMPT,null)?.ifBlank{null} ?: Bridge.cavemanPrompt()
+        val edit=p.edit().putString(STYLES,json(listOf(Style(id,p.getString(NAME,null) ?: "Caveman",text))+more))
+            .remove(PROMPT).remove(NAME).putBoolean(SEEDED,true)
+        val used=p.contains(ENABLED) || p.contains(PROMPT)
+        if(used && p.getInt(STYLE,STANDARD)==STANDARD)edit.putInt(STYLE,id)
+        edit.apply()
+    }
     fun styles(c:Context):List<Style> {
         val more=try {
             val all=JSONArray(c.prefs.getString(STYLES,null) ?: "[]")
             List(all.length()){all.getJSONObject(it).run{Style(getInt("id"),getString("name"),getString("text"))}}
         } catch(_:org.json.JSONException){emptyList()}
-        val first=Style(CAVEMAN,c.prefs.getString(NAME,null) ?: "Caveman",c.prefs.getString(PROMPT,null).orEmpty())
+        val first=Style(STANDARD,c.prefs.getString(NAME,null) ?: "Standard",c.prefs.getString(PROMPT,null).orEmpty())
         return listOf(first)+more
     }
     fun style(c:Context):Style {
         val all=styles(c)
-        return all.firstOrNull{it.id==c.prefs.getInt(STYLE,CAVEMAN)} ?: all.first()
+        return all.firstOrNull{it.id==c.prefs.getInt(STYLE,STANDARD)} ?: all.first()
     }
     fun useStyle(c:Context,id:Int)=c.prefs.edit().putInt(STYLE,id).apply()
     /** Replaces the style [id], or adds and selects a new one for null. */
     fun saveStyle(c:Context,id:Int?,name:String,text:String){
         val edit=c.prefs.edit()
         val more=styles(c).drop(1)
-        if(id==CAVEMAN){
+        if(id==STANDARD){
             edit.putString(NAME,name)
             if(text==Bridge.defaultPrompt())edit.remove(PROMPT) else edit.putString(PROMPT,text)
         } else if(id!=null)edit.putString(STYLES,json(more.map{if(it.id==id)Style(id,name,text) else it}))
         else {
-            val next=(more.maxOfOrNull{it.id} ?: CAVEMAN)+1
+            val next=(more.maxOfOrNull{it.id} ?: STANDARD)+1
             edit.putString(STYLES,json(more+Style(next,name,text))).putInt(STYLE,next)
         }
         edit.apply()
     }
     fun deleteStyle(c:Context,id:Int){
         val edit=c.prefs.edit().putString(STYLES,json(styles(c).drop(1).filter{it.id!=id}))
-        if(style(c).id==id)edit.putInt(STYLE,CAVEMAN)
+        if(style(c).id==id)edit.putInt(STYLE,STANDARD)
         edit.apply()
     }
     private fun json(all:List<Style>)=JSONArray(all.map{

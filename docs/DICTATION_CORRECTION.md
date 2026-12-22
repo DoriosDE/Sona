@@ -6,7 +6,7 @@ Die [Android-Tastatur](../android/README.md#diktatkorrektur-mit-claude) kann den
 
 ### Anweisung und Datenschutz
 
-Der Rust-Kern setzt die feste englische Sicherheitsanweisung vor die lokal editierbare Korrekturanweisung. Standard ist ein deutscher Caveman-Prompt für knappe Texte in der Originalsprache. Eigene Anweisungen bleiben bei Updates erhalten. Eine leere Eingabe stellt den Standard wieder her.
+Der Rust-Kern setzt die feste englische Sicherheitsanweisung vor die lokal editierbare Korrekturanweisung. Standard ist eine deutsche Anweisung, die Fehler, Füllwörter und Selbstkorrekturen bereinigt und den Wortlaut behält. Android bietet zusätzlich „Caveman“ für knappe Texte an. Eigene Anweisungen bleiben bei Updates erhalten. Eine leere Eingabe stellt den Standard wieder her.
 
 Das Diktat steht als reiner Text in einer eigenen Benutzernachricht. Die Korrekturanfrage enthält keine Audiodaten und bietet keine Werkzeuge an. Diktierte Befehle und Fragen sollen als Text erhalten bleiben. Die Sicherheitsanweisung kann Fehlinterpretationen durch das Modell nicht ausschließen. Vor der Weitergabe an andere Assistenten sollten Nutzer insbesondere Namen, Zahlen, Bedingungen und Verneinungen prüfen.
 

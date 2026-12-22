@@ -43,7 +43,7 @@ class Keyboard : InputMethodService() {
         if(key=="provider"){discard();idle()}
         if(key?.startsWith("correction")==true && active==null)idle()
     }
-    override fun onCreate(){super.onCreate();prefs.registerOnSharedPreferenceChangeListener(changed)}
+    override fun onCreate(){super.onCreate();Corrections.seed(this);prefs.registerOnSharedPreferenceChangeListener(changed)}
     private val main=Handler(Looper.getMainLooper())
     private var active: Turn?=null
     private var restore: Restore?=null

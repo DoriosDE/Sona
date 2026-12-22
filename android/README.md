@@ -55,7 +55,7 @@ Nur der letzte Bericht bleibt im Arbeitsspeicher. Er enthält keine Rohdaten, Tr
 Die Korrektur ist standardmäßig aus und unabhängig von der Spracherkennung. Sie nutzt Claude Haiku 4.5. Eine Cloud-Spracherkennung überträgt unabhängig von dieser Einstellung Audio.
 
 1. Auf der Seite „Korrektur“ „Diktat korrigieren“ einschalten oder auf der Tastatur „Korrektur aus“ antippen und eine Anweisung wählen. Der Zustand bleibt nach dem Neustart erhalten. Bei Bedarf unter „Konten“ bei Claude anmelden.
-2. Unter „Anweisung“ steht anfangs nur „Caveman“. „Neue Anweisung“ legt weitere an, der Stift bearbeitet Name und Text. „Caveman“ lässt sich ändern und mit „Standardtext“ zurücksetzen, aber nicht löschen. Eine vor diesem Update angepasste Anweisung bleibt als Text von „Caveman“ erhalten. Alle Anweisungen gelten für beide Korrekturanbieter.
+2. Unter „Anweisung“ stehen anfangs „Standard“ und „Caveman“. „Standard“ korrigiert Fehler, Füllwörter und Selbstkorrekturen und behält den Wortlaut bei. „Caveman“ kürzt stark. „Neue Anweisung“ legt weitere an, der Stift bearbeitet Name und Text. „Standard“ lässt sich mit „Standardtext“ zurücksetzen, aber nicht löschen, alle anderen sind löschbar. Wer die Korrektur schon vor diesem Update genutzt hat, behält „Caveman“ als Auswahl, einschließlich eines angepassten Textes. Alle Anweisungen gelten für beide Korrekturanbieter.
 
    Die Korrekturtaste auf der Tastatur zeigt die aktuelle Anweisung oder „Korrektur aus“. Antippen öffnet die Auswahl mit „Aus“ und allen Anweisungen.
 
@@ -72,7 +72,7 @@ Sona meldet sich mit dem öffentlichen Codex-Client an, wie die Codex CLI ([Anme
 
 1. Auf der Seite „Korrektur“ das Modell „OpenAI“ wählen und unter „Konten“ bei ChatGPT „Im Browser anmelden“ antippen.
 2. Die Anmeldeseite öffnet sich im Systembrowser. Nach der Anmeldung leitet der Browser an `http://localhost:1455/auth/callback` zurück (Ausweichport 1457). Diese Adresse beantwortet Sona selbst auf dem Gerät. Damit Android Sona im Hintergrund nicht einfriert, läuft während der Anmeldung ein kurzer Vordergrunddienst mit der Benachrichtigung „Sona wartet auf ChatGPT“. Android beendet ihn nach etwa drei Minuten. Der Browser meldet „Sona ist angemeldet“. Danach zu Sona zurückwechseln.
-3. Nach der Anmeldung auf der Seite „Korrektur“ „OpenAI-Modell“ antippen. Die Liste stammt aus deinem Abo. „GPT-6.1 Terra“ ist als „empfohlen“ markiert: Im Vergleich mit der Standard-Korrekturanweisung war es fast so schnell wie das schnellste Modell und lieferte die besten Ergebnisse.
+3. Nach der Anmeldung auf der Seite „Korrektur“ „OpenAI-Modell“ antippen. Die Liste stammt aus deinem Abo. „GPT-6.1 Terra“ ist als „empfohlen“ markiert: Im Vergleich mit der Anweisung „Caveman“ war es fast so schnell wie das schnellste Modell und lieferte die besten Ergebnisse.
 4. Dann die Korrektur einschalten. Status, Diagnose und die Rückkehr zum Original funktionieren wie bei Claude.
 
 Die Seite „Konten“ zeigt beide Anmeldungen, jeweils mit ihrem Zweck, z. B. „Für Spracherkennung“ oder „Derzeit nicht verwendet“.

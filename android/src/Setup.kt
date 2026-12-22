@@ -96,6 +96,7 @@ class Setup : Activity() {
 
     override fun onCreate(state:Bundle?) {
         super.onCreate(state)
+        Corrections.seed(this)
         if(Build.VERSION.SDK_INT>=29)window.isNavigationBarContrastEnforced=false
         path+=state?.getStringArrayList("path")?.map{Page.valueOf(it)} ?: listOf(Page.START)
         editing=state?.getInt("editing",-1)?.takeIf{it>=0}
@@ -359,14 +360,14 @@ class Setup : Activity() {
     }
     private fun styleFields()=with(ui) {
         val old=original()
-        val title=field(EditText(this@Setup),"z. B. Nur Fehler").apply {
+        val title=field(EditText(this@Setup),"z. B. Stichpunkte").apply {
             // Fixed ids let Android keep the input when the activity is built again.
             id=1
             inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
             filters=arrayOf(InputFilter.LengthFilter(24))
             setText(old?.name.orEmpty())
         }
-        val body=field(EditText(this@Setup),"z. B. Korrigiere nur Rechtschreibung, Grammatik und Zeichensetzung. Behalte meinen Wortlaut bei.").apply {
+        val body=field(EditText(this@Setup),"z. B. Gliedere den Inhalt in kurze Stichpunkte. Lasse nichts weg und ergänze nichts.").apply {
             id=2
             inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             imeOptions=EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
@@ -383,7 +384,7 @@ class Setup : Activity() {
         val save=button("Speichern",true){saveStyle(title,body)}
         fixed.put(when(old?.id){
             null -> buttons(save)
-            Corrections.CAVEMAN -> buttons(save,button("Standardtext",false){body.setText(Bridge.defaultPrompt())})
+            Corrections.STANDARD -> buttons(save,button("Standardtext",false){body.setText(Bridge.defaultPrompt())})
             else -> buttons(save,button("Löschen",false){deleteStyle(old)})
         },16)
         fixed.put(note("Sona sendet die Anweisung bei jeder Korrektur an den gewählten Anbieter und stellt eine feste Sicherheitsanweisung voran."),16)
