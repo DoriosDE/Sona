@@ -1,4 +1,4 @@
-# Sona 0.3.2 · Streaming-Diktat in Rust
+# Sona 0.3.3 · Streaming-Diktat in Rust
 
 Der Workspace enthält den plattformunabhängigen Diktierkern, drei Provider und eine CLI für PCM-Audio. Der Mock läuft ohne Konto und Netzwerk. Anthropic Voice ist experimentell. Das Produktziel ist eine eigenständige Desktop-Anwendung. Die Android-Diktiertastatur soll als Proof of Concept zeigen, dass der gemeinsame Rust-Kern den Diktierablauf auf beiden Plattformen steuern kann. Sona benötigt weder Home Assistant noch einen eigenen Server.
 
@@ -179,7 +179,7 @@ Für eine App `OAuthSource::new(client_id, refresh_token, store)` erstellen und 
 
 ### Android-Tokenverwaltung
 
-Die Android-Tastatur bietet einen temporären Zugang im Arbeitsspeicher oder einen verschlüsselten OAuth-Speicher mit Android Keystore. Der Rust-Provider meldet die Token-Rotation über `RefreshStore::issued` an Kotlin. Der Browser-Login ist auch in der Android-App verfügbar. Die Desktop-Schlüsselbunde verwendet die CLI. [Android-Einrichtung und Voraussetzungen](android/README.md#anthropic-voice-einrichten)
+Die Android-Tastatur bietet einen temporären Zugang im Arbeitsspeicher oder einen verschlüsselten OAuth-Speicher mit Android Keystore. Der Rust-Provider meldet die Token-Rotation über `RefreshStore::issued` an Kotlin. Der Browser-Login ist auch in der Android-App verfügbar. Die Desktop-Schlüsselbunde verwendet die CLI. [Android-Einrichtung und Voraussetzungen](android/README.md#spracherkennung-mit-anthropic-einrichten)
 
 ### Optionaler lokaler Tokenlieferant für die CLI
 

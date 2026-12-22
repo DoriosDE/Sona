@@ -94,7 +94,8 @@ fun main(args: Array<String>) {
         }
         error("correction did not finish")
     }
-    check(Bridge.defaultPrompt().startsWith("Überarbeite den diktierten Text im Caveman-Stil."))
+    check(Bridge.defaultPrompt().startsWith("Bereinige den diktierten Text"))
+    check(Bridge.cavemanPrompt().startsWith("Überarbeite den diktierten Text im Caveman-Stil."))
     check(runCatching{Bridge.correctStart("anthropic","","","",raw,"de")}.isFailure)
     check(runCatching{Bridge.correctStart("openai","gpt-test","","",raw,"de")}.isFailure)
     check(runCatching{Bridge.correctStart("other","","","",raw,"de")}.isFailure)

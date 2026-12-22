@@ -95,13 +95,8 @@ internal object OpenAi {
         }
     }
 
+    fun saved(c:Context)=file(c).exists()
     @Synchronized fun signedIn(c:Context)=try{read(c)?.let{(a,t)->t.fill(0);a.isNotEmpty()}==true}catch(_:Exception){false}
-
-    @Synchronized fun status(c:Context):String {
-        if(!signedIn(c))return "Nicht bei ChatGPT angemeldet"
-        val model=modelName(c)
-        return "Mit ChatGPT angemeldet · "+if(model.isEmpty())"Noch kein Korrekturmodell gewählt" else "Korrekturmodell $model"
-    }
 
     @Synchronized fun restore(c:Context){
         if(configured)return
@@ -124,6 +119,7 @@ internal object OpenAi {
     @Synchronized fun pollLogin(c:Context):Boolean {
         if(Bridge.openaiLoginPoll().isEmpty())return false
         configured=true
+        c.noteAccess(Reviser.OPENAI,null)
         return true
     }
 
@@ -143,6 +139,7 @@ internal object OpenAi {
     /** Revokes at OpenAI if possible and always removes the local sign-in. */
     @Synchronized fun logout(c:Context):String {
         epoch++
+        c.noteAccess(Reviser.OPENAI,null)
         configured=false
         val saved=try{read(c)}catch(_:Exception){null}
         val revoked=saved?.let{(account,token)->
@@ -159,7 +156,7 @@ internal object OpenAi {
         check(!ks.containsAlias(alias) && !f.exists()){"storage"}
         c.prefs.edit().remove(MODEL).remove(MODEL_NAME).remove(SETTINGS).apply()
         return when(revoked){
-            true->"Von ChatGPT abgemeldet. Zugang widerrufen und gelöscht."
+            true->"Von OpenAI abgemeldet. Zugang widerrufen und gelöscht."
             false->"Lokal abgemeldet. OpenAI hat den Widerruf nicht bestätigt. Sona lässt sich auch in den ChatGPT-Einstellungen trennen."
             null->"Abgemeldet."
         }

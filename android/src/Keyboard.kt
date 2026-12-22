@@ -1,23 +1,49 @@
 package de.sona.ime
 
-import android.graphics.Color
+import android.animation.ValueAnimator
+import android.content.res.ColorStateList
+import android.content.res.Configuration
+import android.content.Context
+import android.content.SharedPreferences
+import android.graphics.Typeface
+import android.graphics.drawable.InsetDrawable
 import android.inputmethodservice.InputMethodService
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock.elapsedRealtime
 import android.text.InputType
+import android.text.SpannableString
 import android.text.TextUtils
+import android.text.style.AbsoluteSizeSpan
+import android.text.style.ForegroundColorSpan
+import android.text.style.StyleSpan
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
+import android.view.KeyEvent
 import android.view.View
+import android.view.Window
+import android.view.animation.DecelerateInterpolator
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import android.widget.*
 import java.io.File
-import android.content.SharedPreferences
 import java.util.zip.ZipInputStream
+
+/** Both looks offer the same functions. */
+internal enum class Look(val title:String,val detail:String) {
+    COMPACT("Kompakt","Zeigt Korrektur und Anbieter dauerhaft in einer Zeile über den Tasten."),
+    MINIMAL("Minimal","Nur eine Tastenzeile. Vorschau und Meldungen erscheinen bei Bedarf darüber.")
+}
+internal var Context.look:Look
+    get()=prefs.getString("keyboardLook",null).let{name->Look.entries.firstOrNull{it.name==name}} ?: Look.COMPACT
+    set(value)=prefs.edit().putString("keyboardLook",value.name).apply()
+
+/** Fades like other messages, because the status then names the account. */
+private const val CHECK_ACCESS="Zugang in Sona prüfen"
 
 class Keyboard : InputMethodService() {
     private class Turn(val editor: InputConnection, val mode: Mode) {
@@ -36,73 +62,283 @@ class Keyboard : InputMethodService() {
     private val worker=Account.worker
     private val changed=SharedPreferences.OnSharedPreferenceChangeListener { _,key ->
         if(key=="provider"){discard();idle()}
-        if(key=="correction" && active==null)idle()
+        if(key=="keyboardLook" && ::preview.isInitialized)setInputView(onCreateInputView())
+        if(key?.startsWith("correction")==true && active==null)idle()
+        if((key?.startsWith("rejected")==true || key?.startsWith("openaiModel")==true) && ::preview.isInitialized)render()
     }
-    override fun onCreate(){super.onCreate();prefs.registerOnSharedPreferenceChangeListener(changed)}
+    override fun onCreate(){super.onCreate();Corrections.seed(this);prefs.registerOnSharedPreferenceChangeListener(changed)}
     private val main=Handler(Looper.getMainLooper())
     private var active: Turn?=null
     private var restore: Restore?=null
     private var selStart=-1
     private var selEnd=-1
-    private lateinit var preview: TextView
-    private lateinit var record: Button
-    private lateinit var cancel: Button
-    private lateinit var status: TextView
+    private enum class Phase{IDLE,LOADING,RECORDING,FINISHING,CORRECTING}
+    private var phase=Phase.IDLE
+    /** The recognized text so far. */
+    private var said=""
+    /** Provider and language. */
+    private var source=""
+    private var message:String?=null
+    private val fade=Runnable{if(active==null && restore==null){message=null;render()}}
+
+    private lateinit var colors: Palette
+    private val ground get()=if(colors.night)colors.surface else colors.line
+    /** Buttons that are neither chosen nor the main action. */
+    private val keyGround get()=if(colors.night)colors.line else colors.surface
+
+    /** Correction and status, or the preview. Hidden while it has nothing to show. */
+    private lateinit var line: LinearLayout
     private lateinit var toggle: Button
-    private lateinit var controls: LinearLayout
+    private lateinit var picker: HorizontalScrollView
+    private lateinit var preview: TextView
+    private lateinit var status: TextView
+    private lateinit var original: Button
+    private lateinit var pen: ImageView
+    private lateinit var cancel: ImageView
+    private lateinit var space: ImageView
+    private lateinit var delete: ImageView
+    private lateinit var enter: ImageView
+    private lateinit var record: LinearLayout
+    private lateinit var mic: ImageView
+    private lateinit var caption: TextView
+    private lateinit var recording: LinearLayout
+    private lateinit var level: Level
+    private lateinit var link: TextView
+    private var linking: ValueAnimator?=null
+    private lateinit var clock: TextView
 
     override fun onEvaluateFullscreenMode()=false
     override fun onCreateInputView(): View {
         discard()
+        colors=Palette(this)
         val panel=LinearLayout(this).apply {
             orientation=LinearLayout.VERTICAL
-            setPadding(dp(14),dp(10),dp(14),dp(12))
-            setBackgroundColor(ink)
+            setPadding(dp(8),dp(8),dp(8),dp(8))
+            addView(infoLine(),Params(-1,-2).apply{bottomMargin=dp(4)})
+            addView(keyLine(),-1,-2)
+        }
+        idle()
+        window.window?.let{systemBar(it)}
+        // The system insets replace the padding of the view that takes them, so the panel needs a frame.
+        return FrameLayout(this).apply {
+            setBackgroundColor(ground)
             fitsSystemWindows=true
+            addView(panel,-1,-2)
+            // A view swapped in while the keyboard is open gets no insets by itself.
+            addOnAttachStateChangeListener(object:View.OnAttachStateChangeListener{
+                override fun onViewAttachedToWindow(view:View)=view.requestApplyInsets()
+                override fun onViewDetachedFromWindow(view:View){}
+            })
         }
-        val top=LinearLayout(this).apply{gravity=Gravity.CENTER_VERTICAL}
-        status=label("",13,mint).apply{maxLines=1;ellipsize=TextUtils.TruncateAt.END}
-        toggle=action("",slate,Color.WHITE){switchCorrection()}.apply{textSize=12f}
-        top.addView(status,LinearLayout.LayoutParams(0,dp(30),1f))
-        top.addView(toggle,LinearLayout.LayoutParams(-2,dp(30)).apply{leftMargin=dp(8)})
-        panel.addView(top,-1,-2)
-        controls=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
-        preview=label("",19,Color.WHITE).apply {
-            maxLines=1
-            ellipsize=TextUtils.TruncateAt.START
-            setHorizontallyScrolling(false)
+    }
+
+    /** The panel color continues behind the system bar, whose buttons need the matching contrast. */
+    @Suppress("DEPRECATION")
+    private fun systemBar(window:Window) {
+        window.navigationBarColor=ground
+        if(Build.VERSION.SDK_INT>=29)window.isNavigationBarContrastEnforced=false
+        val light=View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        window.decorView.apply {
+            systemUiVisibility=if(colors.night)systemUiVisibility and light.inv() else systemUiVisibility or light
+        }
+    }
+
+    private fun infoLine():View {
+        line=LinearLayout(this).apply {
             gravity=Gravity.CENTER_VERTICAL
+            minimumHeight=dp(48)
+            setPadding(dp(6),0,dp(6),0)
         }
-        controls.addView(preview,-1,dp(54))
-        val row=LinearLayout(this)
-        val back=action("Wechsel",slate,Color.WHITE) {
-            discard()
-            if(!switchToPreviousInputMethod()) imm.showInputMethodPicker()
+        toggle=chip(""){openPicker()}
+        picker=HorizontalScrollView(this).apply{isHorizontalScrollBarEnabled=false}
+        preview=label("",17,colors.text).apply {
+            // Grows with the text. Bottom gravity keeps the newest words visible beyond the last line.
+            maxLines=if(resources.configuration.orientation==Configuration.ORIENTATION_LANDSCAPE)2 else 4
+            gravity=Gravity.BOTTOM
         }
-        back.contentDescription="Zur vorherigen Tastatur"
-        cancel=action("Abbruch",slate,Color.WHITE) {
-            if(active==null && restore!=null)restoreOriginal() else {discard();idle("Abgebrochen")}
+        status=label("",13,colors.muted).apply {
+            maxLines=3
+            ellipsize=TextUtils.TruncateAt.END
         }
-        record=action("Start",mint,ink) {
+        original=chip("Original") {
             val t=active
-            if(t==null) begin()
-            else if(!t.stopped) {
-                t.stopTime=elapsedRealtime()
-                t.stopped=true
-                record.isEnabled=false
-                record.text="Abschluss …"
-            } else t.text?.let { text ->
+            if(t==null)restoreOriginal() else t.text?.let { text ->
                 t.original=true
                 deliver(t,text,null,null)
             }
         }
-        row.addView(back,LinearLayout.LayoutParams(0,dp(54),1f))
-        row.addView(record,LinearLayout.LayoutParams(0,dp(54),1.55f).apply{setMargins(dp(7),0,dp(7),0)})
-        row.addView(cancel,LinearLayout.LayoutParams(0,dp(54),1f))
-        controls.addView(row,-1,-2)
-        panel.addView(controls,-1,-2)
-        idle()
-        return panel
+        line.addView(toggle,Params(-2,dp(48)).apply{rightMargin=dp(8)})
+        line.addView(picker,Params(0,dp(48),1f))
+        line.addView(preview,Params(0,-2,1f))
+        line.addView(status,Params(0,-2,1f))
+        line.addView(original,Params(-2,dp(48)).apply{leftMargin=dp(8)})
+        return line
+    }
+
+    /** The microphone keeps its left edge in every phase. Keys that rest during a dictation make room for it. */
+    private fun keyLine():View {
+        val back=key("keyboard","Zur vorherigen Tastatur") {
+            discard()
+            if(!switchToPreviousInputMethod()) imm.showInputMethodPicker()
+        }
+        cancel=key("close","Abbruch"){discard();idle("Abgebrochen")}
+        pen=key("pen",""){if(picker.visibility==View.VISIBLE)idle() else openPicker()}
+        editingKeys()
+        recordKey()
+        val minimal=look==Look.MINIMAL
+        return LinearLayout(this).apply {
+            fun add(view:View)=addView(view,Params(dp(48),dp(52)))
+            add(back)
+            add(cancel)
+            add(if(minimal)pen else space)
+            addView(record,Params(0,dp(52),1f).apply{setMargins(dp(4),0,dp(4),0)})
+            if(minimal)add(space)
+            add(delete)
+            add(enter)
+        }
+    }
+    private fun key(icon:String,title:String,press:()->Unit)=icon(icon,colors.text).apply {
+        importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_YES
+        contentDescription=title
+        background=ripple(null,26,colors.text)
+        setOnClickListener{press()}
+    }
+    private fun chip(title:String,press:()->Unit)=action(title,keyGround,colors.text,press).apply {
+        textSize=14f
+        maxLines=1
+        minWidth=0
+        minimumWidth=0
+        maxWidth=dp(170)
+        ellipsize=TextUtils.TruncateAt.END
+        stateListAnimator=null
+        paint(this,false)
+    }
+    /** Looks 34 dp high, but takes touches on the full height. */
+    private fun paint(chip:Button,on:Boolean){
+        val color=if(on)colors.onStrong else colors.text
+        chip.background=InsetDrawable(ripple(box(if(on)colors.strong else keyGround,17),17,color),0,dp(7),0,dp(7))
+        chip.setPadding(dp(12),0,dp(12),0)
+        chip.setTextColor(color)
+        chip.compoundDrawableTintList=ColorStateList.valueOf(color)
+    }
+
+    private fun recordKey(){
+        mic=icon("mic",colors.onStrong)
+        caption=label("",15,colors.text).apply {
+            maxLines=2
+            gravity=Gravity.CENTER
+            ellipsize=TextUtils.TruncateAt.END
+        }
+        level=Level(this,colors.accent)
+        link=label("verbinde …",13,colors.muted).apply {
+            isSingleLine=true
+            visibility=View.GONE
+        }
+        clock=label("",13,colors.text).apply{fontFeatureSettings="tnum"}
+        recording=LinearLayout(this).apply {
+            gravity=Gravity.CENTER_VERTICAL
+            addView(View(context).apply{background=box(if(colors.night)0xffff6b6b.toInt() else 0xffc6282b.toInt(),5)},Params(dp(10),dp(10)))
+            addView(level,Params(0,dp(28),1f).apply{setMargins(dp(12),0,dp(12),0)})
+            addView(link,Params(-2,-2).apply{rightMargin=dp(10)})
+            addView(clock,-2,-2)
+            addView(View(context).apply{background=box(colors.text,4)},Params(dp(16),dp(16)).apply{leftMargin=dp(10)})
+        }
+        record=object:LinearLayout(this){
+            override fun getAccessibilityClassName():CharSequence=Button::class.java.name
+        }.apply {
+            gravity=Gravity.CENTER
+            setPadding(dp(18),0,dp(18),0)
+            addView(mic,-2,-2)
+            addView(caption,-2,-2)
+            addView(recording,-1,-1)
+            setOnClickListener {
+                val t=active
+                if(t==null)begin() else if(phase==Phase.RECORDING) {
+                    t.stopTime=elapsedRealtime()
+                    t.stopped=true
+                    buzz(record,HapticFeedbackConstants.GESTURE_END)
+                    phase=Phase.FINISHING
+                    render()
+                }
+            }
+        }
+    }
+
+    private fun resetLink(){
+        linking?.cancel()
+        linking=null
+        link.visibility=View.GONE
+        link.alpha=1f
+        link.layoutParams=Params(-2,-2).apply{rightMargin=dp(10)}
+    }
+    /** Fades out and hands its room to the level step by step. */
+    private fun hideLink(){
+        if(linking!=null || link.visibility!=View.VISIBLE)return
+        val params=link.layoutParams as Params
+        val width=link.width
+        val margin=params.rightMargin
+        linking=ValueAnimator.ofFloat(1f,0f).apply {
+            duration=280
+            interpolator=DecelerateInterpolator()
+            addUpdateListener {
+                val rest=it.animatedValue as Float
+                link.alpha=rest
+                params.width=(width*rest).toInt()
+                params.rightMargin=(margin*rest).toInt()
+                link.requestLayout()
+            }
+            start()
+        }
+    }
+
+    /** Delete, space and enter work through the editor. Sona still never reads the field content. */
+    private fun editingKeys() {
+        fun erase(){
+            typed(delete)
+            sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
+        }
+        delete=key("delete","Löschen"){erase()}
+        delete.setOnLongClickListener {
+            val repeat=object:Runnable {
+                override fun run(){
+                    if(!delete.isPressed || !delete.isShown)return
+                    erase()
+                    delete.postDelayed(this,60)
+                }
+            }
+            repeat.run()
+            true
+        }
+        space=key("space","Leerzeichen"){typed(space);sendKeyChar(' ')}
+        enter=key("enter","Enter") {
+            typed(enter)
+            val action=enterAction()
+            if(action==null)sendKeyChar('\n') else currentInputConnection?.performEditorAction(action)
+        }
+    }
+    private fun typed(key:View){
+        key.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+        if(message!=null && restore==null)idle()
+    }
+
+    /** The action the field asks for, such as search or send. Null means a plain enter key. */
+    private fun enterAction():Int? {
+        val options=currentInputEditorInfo?.imeOptions ?: return null
+        val action=options and EditorInfo.IME_MASK_ACTION
+        val plain=options and EditorInfo.IME_FLAG_NO_ENTER_ACTION!=0 ||
+            action==EditorInfo.IME_ACTION_NONE || action==EditorInfo.IME_ACTION_UNSPECIFIED
+        return if(plain)null else action
+    }
+
+    /** Follows the touch feedback setting of the system. [effect] exists since Android 11. */
+    private fun buzz(view:View,effect:Int)=view.performHapticFeedback(
+        if(Build.VERSION.SDK_INT>=30)effect else HapticFeedbackConstants.LONG_PRESS)
+
+    /** Holds the reached height during a dictation, so the keyboard does not jump when words change. */
+    private fun say(text:String){
+        preview.minLines=preview.lineCount.coerceIn(1,preview.maxLines)
+        said=text
+        renderLine()
     }
 
     private fun blocked(): Boolean {
@@ -115,43 +351,120 @@ class Keyboard : InputMethodService() {
         }
     }
 
-    private fun idle(message:String?=null) {
+    /** Ends a dictation or the selection. A message disappears after a moment, unless the user needs to [keep] it. */
+    private fun idle(text:String?=null,keep:Boolean=false) {
         if(!::preview.isInitialized)return
-        status.text="SONA   /   ${mode.badge}"
-        val locked=blocked()
-        preview.text=when {
-            locked -> "Kein Diktat in diesem Feld"
-            !allowed -> "Mikrofon in Sona freigeben"
-            else -> message ?: "Bereit zum Diktieren"
+        phase=Phase.IDLE
+        said=""
+        source=""
+        message=text
+        main.removeCallbacks(fade)
+        if(text!=null && !keep)main.postDelayed(fade,3000)
+        preview.minLines=1
+        picker.visibility=View.GONE
+        render()
+    }
+
+    private fun View.seen(on:Boolean){visibility=if(on)View.VISIBLE else View.GONE}
+
+    private fun locked()=when {
+        blocked() -> "Kein Diktat in diesem Feld"
+        !allowed -> "Mikrofon in Sona freigeben"
+        else -> null
+    }
+    /** Together with [renderLine] the only place that decides what each phase shows. */
+    private fun render() {
+        renderLine()
+        renderKeys()
+    }
+    private fun renderLine() {
+        val compact=look==Look.COMPACT
+        val busy=phase!=Phase.IDLE
+        val picking=picker.visibility==View.VISIBLE
+        val note=locked() ?: message
+        val warning=if(busy || note!=null)null else accessWarning()
+
+        toggle.seen(compact && !busy && !picking)
+        preview.seen(busy && (compact || said.isNotEmpty()))
+        status.seen(if(busy)compact && said.isEmpty() && source.isNotEmpty() else !picking && (compact || note!=null || warning!=null))
+        original.seen(phase==Phase.CORRECTING || !busy && !picking && restore!=null)
+        line.seen((0 until line.childCount).any{line.getChildAt(it).visibility==View.VISIBLE})
+
+        preview.text=said.ifEmpty {
+            when {
+                phase!=Phase.LOADING -> "Jetzt sprechen …"
+                active?.mode==Mode.VOSK -> "Sprachmodell laden …"
+                else -> "Mikrofon starten …"
+            }
         }
-        record.text="●   Start"
-        record.contentDescription=null
-        record.background=box(mint)
-        record.isEnabled=!locked && allowed
-        record.alpha=if(record.isEnabled)1f else .45f
-        val undo=restore!=null
-        cancel.text=if(undo)"Original" else "Abbruch"
-        cancel.contentDescription=if(undo)"Original wiederherstellen" else null
-        cancel.isEnabled=undo
-        cancel.alpha=if(undo)1f else .45f
-        renderToggle()
+        preview.setTextColor(if(said.isEmpty())colors.muted else colors.text)
+        status.text=if(busy)source else note ?: warning ?: mode.badge
+        status.setTextColor(when {
+            warning!=null -> colors.warn
+            busy || note==null -> colors.muted
+            else -> colors.text
+        })
+        status.gravity=Gravity.CENTER_VERTICAL or if(compact)Gravity.END else Gravity.START
+        original.contentDescription=if(busy)"Original sofort einfügen" else "Original wiederherstellen"
     }
-    private fun renderToggle() {
+    private fun renderKeys() {
+        val busy=phase!=Phase.IDLE
         val on=Corrections.enabled(this)
-        toggle.text=if(on)"Korrektur an" else "Korrektur aus"
-        toggle.background=box(if(on)mint else slate,12)
-        toggle.setTextColor(if(on)ink else Color.WHITE)
-        toggle.contentDescription=if(on)"Korrektur ausschalten" else "Korrektur einschalten"
-        toggle.isEnabled=active==null
-        toggle.alpha=if(toggle.isEnabled)1f else .6f
+        val style=Corrections.style(this).name
+        toggle.text=if(on)style else "Korrektur aus"
+        toggle.setCompoundDrawablesRelative(null,null,small("down"),null)
+        toggle.compoundDrawablePadding=dp(6)
+        paint(toggle,on)
+        toggle.contentDescription="Korrektur wählen, aktuell "+if(on)style else "aus"
+        pen.contentDescription=toggle.contentDescription
+        pen.imageTintList=ColorStateList.valueOf(if(on)colors.accent else colors.text)
+
+        cancel.seen(busy)
+        listOf(pen,space,delete,enter).forEach{it.seen(!busy)}
+        val action=enterAction()
+        enter.setImageResource(iconId(when(action){
+            null -> "enter"
+            EditorInfo.IME_ACTION_SEARCH -> "search"
+            EditorInfo.IME_ACTION_DONE -> "check"
+            EditorInfo.IME_ACTION_PREVIOUS -> "back"
+            else -> "send"
+        }))
+        enter.contentDescription=action?.let{getTextForImeAction(it)} ?: "Enter"
+
+        mic.seen(!busy)
+        recording.seen(phase==Phase.RECORDING)
+        caption.text=when(phase){
+            Phase.LOADING -> "Lädt …"
+            Phase.FINISHING -> "Abschluss …"
+            Phase.CORRECTING -> correcting()
+            else -> ""
+        }
+        caption.typeface=if(phase==Phase.CORRECTING)Typeface.DEFAULT else Typeface.DEFAULT_BOLD
+        caption.seen(caption.text.isNotEmpty())
+        record.contentDescription=when(phase){
+            Phase.IDLE -> "Diktat starten"
+            Phase.RECORDING -> "Aufnahme stoppen"
+            else -> caption.text.toString().replace('\n',' ')
+        }
+        record.background=ripple(box(if(busy)keyGround else colors.strong,26),26,if(busy)colors.text else colors.onStrong)
+        record.isEnabled=phase==Phase.RECORDING || !busy && locked()==null
+        record.alpha=if(busy || record.isEnabled)1f else .45f
     }
+    /** The full model name needs its own line. */
+    private fun correcting():CharSequence {
+        val lead="Korrigiere mit"
+        return SpannableString("$lead\n${Corrections.modelName(this) ?: "OpenAI"} …").apply {
+            setSpan(AbsoluteSizeSpan(12,true),0,lead.length,0)
+            setSpan(StyleSpan(Typeface.BOLD),lead.length,length,0)
+            setSpan(ForegroundColorSpan(colors.muted),0,lead.length,0)
+        }
+    }
+    private fun small(name:String)=getDrawable(iconId(name))?.mutate()?.apply{setBounds(0,0,dp(16),dp(16))}
+
     private fun discard() {
         active?.cancelled=true
         active=null
         restore=null
-        if(::preview.isInitialized){
-            preview.text=""
-        }
     }
     override fun onStartInput(info:EditorInfo?,restarting:Boolean) {
         discard()
@@ -176,7 +489,7 @@ class Keyboard : InputMethodService() {
             Account.restore(this)
             Bridge.cloudWarmUp()
         }
-        if(mode==Mode.OPENAI || Corrections.usesOpenAi(this))prepare {OpenAi.restore(this)}
+        if(mode==Mode.OPENAI || Corrections.uses(this,Reviser.OPENAI))prepare {OpenAi.restore(this)}
     }
     private fun prepare(work:()->Unit)=worker.execute {
         try {work()} catch(_:LinkageError) {} catch(_:Exception) {}
@@ -195,37 +508,32 @@ class Keyboard : InputMethodService() {
         val r=restore ?: return
         if(newSelStart!=r.end || newSelEnd!=r.end){
             restore=null
-            if(active==null)idle("Eingefügt")
+            if(active==null)idle()
         }
     }
 
     private fun begin() {
         if(blocked() || !allowed){idle();return}
+        if(account(mode)?.let{fault(it)}!=null){idle(CHECK_ACCESS);return}
         val t=Turn(currentInputConnection ?: return,mode)
         restore=null
         active=t
-        preview.text=when(t.mode){
-            Mode.MOCK, Mode.CLOUD, Mode.OPENAI -> "Mikrofon starten …"
-            Mode.VOSK -> "Sprachmodell laden …"
-        }
-        cancel.text="Abbruch"
-        cancel.isEnabled=true
-        cancel.alpha=1f
-        record.isEnabled=false
-        record.text="Lädt …"
-        renderToggle()
+        idle()
+        phase=Phase.LOADING
+        render()
         worker.execute {
             try {
                 capture(t)
             } catch(_:LinkageError) {
                 fail(t,"Native Bibliothek fehlt")
             } catch(e:Exception) {
+                account(t.mode)?.let{noteAccess(it,e.message ?: "")}
                 fail(t,when(e.message){
                     "no speech recognized","no audio supplied" -> "Keine Sprache erkannt"
                     "audio queue full; retry this frame or cancel" -> "Gerät überlastet"
                     "storage","secure credential storage unavailable, locked or invalid" -> "Schlüsselspeicher prüfen"
-                    "login","missing or invalid authorization" -> "Zugang in Sona prüfen"
-                    "server refused the request (HTTP 403)" -> "Voice-Zugriff verweigert"
+                    "login",DENIED -> CHECK_ACCESS
+                    "server refused the request (HTTP 403)" -> "Zugriff verweigert"
                     "server refused the request (HTTP 429)" -> "Limit erreicht · später versuchen"
                     "transport failed","operation timed out" -> "Verbindung fehlgeschlagen"
                     "mic" -> "Mikrofon nicht verfügbar"
@@ -239,8 +547,7 @@ class Keyboard : InputMethodService() {
     private fun fail(t:Turn,msg:String,reason:String="")=main.post {
         if(active===t){
             discard()
-            idle(msg)
-            if(reason.isNotEmpty())status.text="Grund: $reason"
+            idle(if(reason.isEmpty())msg else "$msg\nGrund: $reason",keep=msg!=CHECK_ACCESS)
         }
     }
 
@@ -252,46 +559,71 @@ class Keyboard : InputMethodService() {
         val text=corrected ?: original
         val start=if(selStart>=0 && selEnd>=0) minOf(selStart,selEnd) else -1
         val ok=t.editor.commitText(text,1)
+        val total=elapsedRealtime()-t.stopTime
         if(ok && corrected!=null && corrected!=original && start>=0)
             restore=Restore(t.editor,start,start+corrected.length,original)
         if(active!=null || currentInputConnection!==t.editor)return
-        idle(when {
+        val result=when {
             !ok -> "Einfügen fehlgeschlagen"
             problem==Corrections.unavailable -> "Modell nicht verfügbar · Original eingefügt"
             problem!=null -> "Korrektur nicht verfügbar · Original eingefügt"
             t.original -> "Original eingefügt"
             corrected!=null -> "Korrigiert eingefügt"
             else -> "Eingefügt"
-        })
-        if(ok && reason!=null)status.text="Grund: $reason"
-        else if(ok){
-            val times="Vorschau ${t.previewTime?.let{"$it ms"}?:"–"}   ·   Stopp bis Text ${elapsedRealtime()-t.stopTime} ms"
-            status.text=correction?.let{"$times   ·   Korrektur $it ms"} ?: times
         }
+        idle(if(ok && reason!=null)"$result\nGrund: $reason" else result,keep=!ok || problem!=null)
+        if(ok)Account.lastTimes="Erste Vorschau nach ${t.previewTime?.let{"$it ms"}?:"–"}\n"+
+            "Stopp bis Text $total ms"+(correction?.let{", davon Korrektur $it ms"} ?: "")
     }
 
     private fun restoreOriginal() {
         val r=restore ?: return
         restore=null
         val valid=currentInputConnection===r.editor && selStart==r.end && selEnd==r.end
-        if(!valid){idle("Original nicht mehr wiederherstellbar");return}
+        if(!valid){idle("Original nicht mehr wiederherstellbar",keep=true);return}
         r.editor.beginBatchEdit()
         val ok=try {
             r.editor.setComposingRegion(r.start,r.end) && r.editor.commitText(r.original,1)
         } finally {r.editor.endBatchEdit()}
-        idle(if(ok)"Original wiederhergestellt" else "Wiederherstellen fehlgeschlagen")
+        idle(if(ok)"Original wiederhergestellt" else "Wiederherstellen fehlgeschlagen",keep=!ok)
     }
 
-    private fun switchCorrection() {
+    /** Takes the place of the status, so the keyboard needs no extra window. */
+    private fun openPicker() {
         if(active!=null)return
-        if(Corrections.enabled(this)){
+        val on=Corrections.enabled(this)
+        if(!on)correctionBlock()?.let{idle("$it\nIn der Sona-App.");return}
+        idle()
+        val current=Corrections.style(this).id
+        val list=LinearLayout(this)
+        fun entry(title:String,chosen:Boolean,pick:()->Unit)=list.addView(chip(title,pick).apply {
+            isSelected=chosen
+            if(chosen){
+                setCompoundDrawablesRelative(small("check"),null,null,null)
+                compoundDrawablePadding=dp(6)
+                picker.post{picker.scrollTo(maxOf(0,left-dp(48)),0)}
+            }
+            paint(this,chosen)
+        },Params(-2,dp(48)).apply{if(list.childCount>0)leftMargin=dp(8)})
+        entry("Aus",!on){
             Corrections.disable(this)
-            idle("Korrektur aus")
-        }else{
-            Corrections.enable(this)
-            idle("Korrektur an · "+Corrections.reviser(this).badge)
+            chosen("Korrektur aus")
         }
+        Corrections.styles(this).forEach { style ->
+            entry(style.name,on && style.id==current){
+                Corrections.useStyle(this,style.id)
+                Corrections.enable(this)
+                chosen("Korrektur an · "+style.name)
+            }
+        }
+        picker.removeAllViews()
+        picker.addView(list)
+        picker.scrollTo(0,0)
+        picker.visibility=View.VISIBLE
+        render()
     }
+    /** The compact look already shows the choice on its button. */
+    private fun chosen(text:String)=idle(if(look==Look.MINIMAL)text else null)
 
     private fun capture(t:Turn) {
         if(t.cancelled)return
@@ -316,10 +648,10 @@ class Keyboard : InputMethodService() {
                 Bridge.start(path)
             }
         }
-        if(Corrections.usesOpenAi(this))Bridge.openaiWarmUp()
-        val badge=when(t.mode){
-            Mode.CLOUD, Mode.OPENAI -> "${t.mode.title} · $language"
-            else -> t.mode.badge
+        if(Corrections.uses(this,Reviser.OPENAI))Bridge.openaiWarmUp()
+        val provider=when(t.mode){
+            Mode.CLOUD, Mode.OPENAI -> "${t.mode.title} ($language)"
+            else -> t.mode.title
         }
         var finished=false
         try {
@@ -337,15 +669,20 @@ class Keyboard : InputMethodService() {
                 val start=elapsedRealtime()
                 main.post {
                     if(active===t){
-                        preview.text="Jetzt sprechen …"
-                        record.background=box(0xffffb399.toInt())
-                        record.isEnabled=true
-                        record.text="■   Stopp"
+                        level.clear()
+                        clock.text="0:00"
+                        resetLink()
+                        source=provider
+                        phase=Phase.RECORDING
+                        render()
+                        buzz(record,HapticFeedbackConstants.CONFIRM)
                     }
                 }
                 val samples=ShortArray(320)
                 var last=""
                 var update=0L
+                var loudest=0f
+                var metered=start
                 var connected=false
                 var received=start
                 while(!t.cancelled && !t.stopped){
@@ -356,18 +693,27 @@ class Keyboard : InputMethodService() {
                     received=now
                     if(t.cancelled || mode!=t.mode)return
                     val text=Bridge.push(samples,n)
+                    loudest=maxOf(loudest,Level.of(samples,n))
+                    if(now-metered>=60){
+                        val value=loudest
+                        loudest=0f
+                        metered=now
+                        main.post{if(active===t && !t.stopped)level.push(value)}
+                    }
                     if(text.isNotEmpty() && t.previewTime==null)t.previewTime=now-start
                     if(text!=last || now-update>=250){
                         last=text
                         update=now
                         if(!connected)connected=Bridge.ready().isNotEmpty()
-                        val phase=if(connected)"Aufnahme" else "Aufnahme, verbinde …"
                         val seconds=(now-start)/1000
+                        val time="%d:%02d".format(seconds/60,seconds%60)
+                        val waiting=!connected
                         main.post {
                             if(active===t && !t.stopped){
-                                status.text="SONA   /   $badge   ·   $phase   ${seconds}s"
+                                clock.text=time
+                                if(waiting)link.visibility=View.VISIBLE else hideLink()
                                 if(diagnostics && text.isNotEmpty() && t.firstDisplay==null)t.firstDisplay=elapsedRealtime()-start
-                                preview.text=text.ifBlank{"Jetzt sprechen …"}
+                                say(text.trim())
                             }
                         }
                     }
@@ -402,29 +748,27 @@ class Keyboard : InputMethodService() {
         main.post {
             if(active===t){
                 t.text=result
-                status.text="SONA   /   Korrigiere …"
-                preview.text=result
-                record.background=box(mint)
-                record.text="Original"
-                record.contentDescription="Original sofort einfügen"
-                record.isEnabled=true
-                record.alpha=1f
+                phase=Phase.CORRECTING
+                said=result
+                render()
             }
         }
         val started=elapsedRealtime()
         var corrected:String?=null
         var problem:String?=null
         var begun=false
+        val reviser=Corrections.reviser(this)
         try {
-            Corrections.start(this,result,language)
+            Corrections.start(this,reviser,result,language)
             begun=true
             while(!t.cancelled && !t.original){
                 val r=Bridge.correctPoll()
-                if(r.isNotEmpty()){corrected=r;break}
+                if(r.isNotEmpty()){corrected=r;noteAccess(reviser,null);break}
                 Thread.sleep(20)
             }
         } catch(e:Exception){
             problem=e.message ?: "error"
+            noteAccess(reviser,problem)
         } finally {
             Bridge.correctCancel()
         }

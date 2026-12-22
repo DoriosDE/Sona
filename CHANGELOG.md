@@ -2,6 +2,32 @@
 
 Die Einträge beschreiben den Entwicklungsverlauf. Die Zuordnung früherer Beobachtungen zu veröffentlichten Builds ist offen.
 
+## v0.3.3 – Neue Android-Oberfläche und einheitliche Namen
+
+- Android: Die App hat jetzt eine Startseite mit Menü. Spracherkennung, Korrektur, Konten und Diagnose haben eigene Seiten. Die Einrichtung erscheint nur, solange etwas fehlt.
+- Android: Einheitliche Namen. Anbieter und Konten heißen „OpenAI · ChatGPT-Subscription“ und „Anthropic · Claude-Subscription“, die Korrektur nennt immer das genaue Modell, auch auf der Tastatur.
+- Android: Die Seite „Konten“ steht im Menü oben und zeigt je Konto Status, mögliche Funktionen und genau eine Taste.
+- Android: Sona merkt sich, wenn ein Anbieter die Anmeldung ablehnt, und zeigt „Anmeldung abgelaufen“, in der App und auf der Tastatur. „Neu anmelden“ ersetzt den alten Zugang erst nach Erfolg.
+- Android: Anbieter und Modelle sind nur mit gültiger Anmeldung wählbar. „Ändern“ öffnet die Modellliste von OpenAI direkt am Eintrag.
+- Android: Mehrere Korrekturanweisungen mit eigenem Namen. Neu ist „Standard“: Fehler, Füllwörter und Selbstkorrekturen werden bereinigt, der Wortlaut bleibt. „Caveman“ ist löschbar und bleibt ausgewählt, wenn die Korrektur schon genutzt wurde, auch mit angepasstem Text. Die Korrekturtaste auf der Tastatur zeigt die aktuelle und öffnet die Auswahl mit „Aus“ und allen Anweisungen.
+- Android: Die Abmeldung ändert nur, was das Konto genutzt hat. Bisher wechselte die Spracherkennung nach der Abmeldung von Anthropic immer zu Vosk, auch wenn OpenAI eingestellt war.
+- Android: „Token manuell einrichten“ für Anthropic entfällt, die Anmeldung läuft über den Browser. Gespeicherte Zugänge bleiben erhalten.
+- Die Standardanweisung der Korrektur behält den Wortlaut bei, statt den Text im Caveman-Stil zu kürzen. Das gilt auch außerhalb von Android, wenn keine eigene Anweisung gesetzt ist.
+- Android: Dunkelmodus nach Systemeinstellung.
+- Android: Der Mock ist ein Testmodus auf der Seite „Diagnose“.
+- Tastatur: Flachere Darstellung mit Symboltasten, etwa halb so hoch wie bisher. Auf der neuen Seite „Tastatur“ ist „Kompakt“ oder „Minimal“ wählbar.
+- Tastatur: Folgt dem hellen oder dunklen Modus von Android, auch die Systemleiste darunter.
+- Tastatur: „verbinde …“ steht in der Aufnahmetaste neben der Zeit und blendet weich aus, sobald die Verbindung steht.
+- Tastatur: „Original“ steht oben rechts statt auf der Starttaste. Meldungen verschwinden nach drei Sekunden, Fehler bleiben stehen.
+- Tastatur: Die Vorschau wächst auf bis zu vier Zeilen und zeigt immer die neuesten Wörter.
+- Tastatur: Neue Tasten „Löschen“, „Leerzeichen“ und „Enter“. „Enter“ übernimmt die Aktion des Feldes, z. B. „Suchen“.
+- Tastatur: Pegelanzeige während der Aufnahme, Vibration bei Aufnahmestart und Stopp.
+- Tastatur: Verständlicher Status statt Messwerten. Die Zeiten stehen in der Sona-App auf der Seite „Diagnose“.
+- Tastatur: Die Korrekturtaste hat eine größere Tippfläche.
+- Tastatur: Der Inhalt hält Abstand zum Rand.
+- Android: Das Probefeld in der Sona-App bleibt über der Tastatur sichtbar.
+- Android-VersionCode 46.
+
 ## v0.3.2 – Spracherkennung mit OpenAI in Android
 
 - Experimentell: Die Tastatur kann Diktate mit der ChatGPT-Anmeldung über `gpt-live-transcribe` erkennen. Auswahl unter „Spracherkennung“, mit Bestätigung vor der ersten Übertragung.
