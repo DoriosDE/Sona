@@ -62,7 +62,7 @@ dialog .btns{justify-content:flex-end}
 #toast.on{opacity:1;transform:none}
 .split{display:flex;align-items:center;padding-right:8px}.split+.split,.card>div+.row{border-top:1px solid var(--line)}
 .split .row{flex:1;min-width:0}.split small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.split.model{border-top:1px solid var(--line)}.split.model small{white-space:normal}.split.model .row{padding-right:0}
+.row:disabled{opacity:.5;cursor:default}.split.model+.split.model{border-top:1px solid var(--line)}.split.model small{white-space:normal}.split.model .row{padding-right:0}
 .roles{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:6px;font-size:15px}.roles li{display:flex;align-items:center;gap:10px}
 .roles svg{width:20px;height:20px;color:var(--accent)}
 .change{min-width:48px;min-height:48px;padding:0 8px;font-weight:600;color:var(--accent);flex:none}
@@ -141,6 +141,9 @@ const radio=(act,v,on,t,s)=>`<button class="row" role="radio" aria-checked="${on
 const toggle=(act,on,t,s)=>`<button class="row" role="switch" aria-checked="${on}" data-act="${act}"><span><b>${t}</b><small>${s}</small></span><i class="sw"></i></button>`;
 const need=a=>a&&!S.in[a]?`<div class="notice"><p>Dafür fehlt die Anmeldung bei ${ACC[a].t}.</p><div class="btns"><button class="btn" data-go="konten">Zu den Konten</button></div></div>`:'';
 
+/* Ein Modell ist nur mit aktiver Anmeldung wählbar. Sona wechselt nie von selbst zu einem anderen Anbieter. */
+const reviser=(a,name)=>{const on=S.in[a];
+  return `<div class="split model">${radio('cor',a,on&&S.cor===a,name,plan(a)).replace('<button',on?'<button':'<button disabled')}${!on?`<button class="change" data-go="konten" aria-label="Bei ${ACC[a].t} anmelden">Anmelden</button>`:a==='openai'&&S.model?'<button class="change" data-act="model" aria-label="OpenAI-Modell ändern">Ändern</button>':''}</div>`;};
 const PAGES={
 start:['Sona',()=>{
   const m=missing(), ok=S.setup&&!m.length;
@@ -165,8 +168,8 @@ korrektur:['Korrektur',()=>`${need(corAcc())}
   <div class="card">${toggle('corr',S.corr,'Diktat korrigieren','Überarbeitet den Text nach dem Stopp. Auch auf der Tastatur schaltbar.')}</div>
   <h2 id="sty">Anweisung</h2><div class="card"><div role="radiogroup" aria-labelledby="sty">${S.styles.map(x=>`<div class="split">${radio('style',x.id,S.style===x.id,esc(x.name),esc(x.text.replace(/\s+/g,' ').slice(0,80)))}<button class="icon" data-act="edit" data-v="${x.id}" aria-label="${esc(x.name)} bearbeiten">${svg('pen')}</button></div>`).join('')}</div>
   <button class="row" data-act="edit" data-v="0">${svg('plus')}<span><b>Neue Anweisung</b></span></button></div>
-  <h2>Modell</h2><div class="card" role="radiogroup" aria-label="Korrekturanbieter">${radio('cor','claude',S.cor==='claude',COR.claude.t,plan('claude'))}<div class="split model">${radio('cor','openai',S.cor==='openai',S.model||'OpenAI-Modell wählen',plan('openai'))}${S.in.openai&&S.model?'<button class="change" data-act="model" aria-label="OpenAI-Modell ändern">Ändern</button>':''}</div></div>
-  <p class="note">Der erkannte Text und die Anweisung gehen an ${ACC[COR[S.cor].acc].t}. Bei Fehlern oder nach zehn Sekunden fügt Sona das Original ein.</p>`],
+  <h2>Modell</h2><div class="card" role="radiogroup" aria-label="Korrekturmodell">${reviser('claude',COR.claude.t)}${reviser('openai',S.in.openai?S.model||'OpenAI-Modell wählen':'OpenAI-Modell')}</div>
+  <p class="note">${S.in[S.cor]?`Der erkannte Text und die Anweisung gehen an ${ACC[S.cor].t}. `:''}Bei Fehlern oder nach zehn Sekunden fügt Sona das Original ein.</p>`],
 tastatur:['Tastatur',()=>`<h2 id="look" style="margin-top:8px">Darstellung</h2>
   <div class="card" role="radiogroup" aria-labelledby="look">${Object.entries(LOOK).map(([k,v])=>radio('look',k,S.look===k,v.t,v.s)).join('')}</div>
   <p class="note">Beide haben dieselben Funktionen.</p>
