@@ -14,7 +14,7 @@ import android.view.inputmethod.EditorInfo
 import android.widget.*
 
 /** Sign-in and sign-out for both accounts. Holds the state that the setup pages show. Main thread only. */
-internal class Accounts(private val host:Activity,private val changed:()->Unit) {
+internal class AccountActions(private val host:Activity,private val changed:()->Unit) {
     class State {
         /** Null until the credential store has been read once. */
         var signedIn:Boolean?=null
@@ -36,71 +36,71 @@ internal class Accounts(private val host:Activity,private val changed:()->Unit) 
 
     fun load(){
         openaiTask {""}
-        claudeTask {claudeNote()}
+        anthropicTask {anthropicNote()}
     }
 
     /** The saved access stays in use until the new sign-in succeeds. */
-    fun signIn(r:Reviser)=if(r==Reviser.OPENAI)signInOpenAi() else signInClaude()
-    private fun question(r:Reviser)="Bei ${r.company} ${if(host.saved(r))"neu " else ""}anmelden?"
+    fun signIn(r:CloudProvider)=if(r==CloudProvider.OPENAI)signInOpenAi() else signInAnthropic()
+    private fun question(r:CloudProvider)="Bei ${r.company} ${if(host.saved(r))"neu " else ""}anmelden?"
 
     private fun signInOpenAi(){
-        AlertDialog.Builder(host).setTitle(question(Reviser.OPENAI))
+        AlertDialog.Builder(host).setTitle(question(CloudProvider.OPENAI))
             .setMessage("Sona nutzt dein ChatGPT-Abo für die Textkorrektur und, wenn du sie auswählst, für die Spracherkennung, ohne API-Key. Die Anmeldung öffnet sich im Browser. Danach leitet der Browser an Sona auf diesem Gerät zurück (localhost, Port 1455). Sona meldet sich dabei wie die Codex CLI an. Dieser Weg ist für Android-Apps nicht offiziell dokumentiert. Bei Plus teilt sich Sona das Fünf-Stunden-Kontingent mit anderen Apps, die das Abo nutzen.")
             .setNegativeButton("Zurück",null).setPositiveButton("Browser öffnen"){_,_->startOpenAi()}.show()
     }
 
-    private fun signInClaude(){
-        AlertDialog.Builder(host).setTitle(question(Reviser.ANTHROPIC))
+    private fun signInAnthropic(){
+        AlertDialog.Builder(host).setTitle(question(CloudProvider.ANTHROPIC))
             .setMessage("Dieser experimentelle Login nutzt die öffentliche Client-ID von Claude Code. Auch wenn im Browser Claude Code steht, erhält Sona die Tokens und ersetzt bei Erfolg den bisherigen Zugang. Anthropic schließt diesen Login für Drittanbieter-Apps aus. Nur mit ausdrücklicher Genehmigung verwenden.")
             .setNegativeButton("Zurück",null).setPositiveButton("Browser öffnen"){_,_->
-                claudeTask {
+                anthropicTask {
                     val uri=Uri.parse(Bridge.anthropicLoginStart())
                     check(uri.scheme=="https" && uri.authority=="claude.ai")
                     host.runOnUiThread {
                         if(!host.isDestroyed && !host.isFinishing){
                             try {host.startActivity(Intent(Intent.ACTION_VIEW,uri).addCategory(Intent.CATEGORY_BROWSABLE))}
-                            catch(_:RuntimeException){claudeTask {Bridge.anthropicLoginCancel();"Browser konnte nicht geöffnet werden."}}
+                            catch(_:RuntimeException){anthropicTask {Bridge.anthropicLoginCancel();"Browser konnte nicht geöffnet werden."}}
                         }
                     }
                     "Bei Claude anmelden, den vollständigen Code kopieren und hier eingeben."
                 }
             }.show()
     }
-    fun cancelClaude()=claudeTask {Bridge.anthropicLoginCancel();"Anmeldung abgebrochen."}
+    fun cancelAnthropic()=anthropicTask {Bridge.anthropicLoginCancel();"Anmeldung abgebrochen."}
 
     /** Both accounts follow the same rule: whatever used the account is switched off, nothing else. */
-    fun signOut(reviser:Reviser){
-        val openai=reviser==Reviser.OPENAI
-        val hears=host.mode==reviser.mode
-        val corrects=Corrections.uses(host,reviser)
+    fun signOut(provider:CloudProvider){
+        val openai=provider==CloudProvider.OPENAI
+        val hears=host.mode==provider.mode
+        val corrects=Corrections.uses(host,provider)
         val text=listOfNotNull(
             "Die Spracherkennung wechselt zu Vosk.".takeIf{hears},
             "Die Korrektur wird ausgeschaltet.".takeIf{corrects},
             if(openai)"Sona widerruft den Zugang bei OpenAI und löscht ihn samt Modellwahl auf diesem Gerät."
             else "Sona löscht den Zugang auf diesem Gerät. Bei Anthropic wird nichts widerrufen.")
-        AlertDialog.Builder(host).setTitle("Von ${reviser.company} abmelden?")
+        AlertDialog.Builder(host).setTitle("Von ${provider.company} abmelden?")
             .setMessage(text.joinToString("\n\n"))
             .setNegativeButton("Zurück",null).setPositiveButton("Abmelden"){_,_->
-                host.leaveMode(reviser.mode)
+                host.leaveMode(provider.mode)
                 if(corrects)Corrections.disable(host)
-                if(openai)openaiTask {OpenAi.logout(host)}
-                else claudeTask {Account.logout(host);"Lokal abgemeldet."}
+                if(openai)openaiTask {OpenAiAccount.logout(host)}
+                else anthropicTask {AnthropicAccount.logout(host);"Lokal abgemeldet."}
             }.show()
     }
 
-    fun checkVoice()=claudeTask({voiceNote=it}) {
-        Account.restore(host)
-        check(host.mode==Mode.CLOUD){"cancelled"}
+    fun checkVoice()=anthropicTask({voiceNote=it}) {
+        AnthropicAccount.restore(host)
+        check(host.mode==SpeechMode.ANTHROPIC){"cancelled"}
         val language=Bridge.anthropicStart(false,host.systemLanguageTag())
         try {
             while(Bridge.ready().isEmpty()){
-                check(host.mode==Mode.CLOUD && !host.isDestroyed){"cancelled"}
+                check(host.mode==SpeechMode.ANTHROPIC && !host.isDestroyed){"cancelled"}
                 Thread.sleep(25)
             }
-            host.noteAccess(Reviser.ANTHROPIC,null)
-            "Verbunden · language=$language · "+Account.status(host)
+            host.noteAccess(CloudProvider.ANTHROPIC,null)
+            "Verbunden · language=$language · "+AnthropicAccount.status(host)
         } catch(e:Exception){
-            host.noteAccess(Reviser.ANTHROPIC,e.message ?: "")
+            host.noteAccess(CloudProvider.ANTHROPIC,e.message ?: "")
             throw e
         } finally {Bridge.end(false)}
     }
@@ -114,10 +114,10 @@ internal class Accounts(private val host:Activity,private val changed:()->Unit) 
 
     private fun startOpenAi(){
         openaiTask {
-            val uri=Uri.parse(OpenAi.startLogin(host))
+            val uri=Uri.parse(OpenAiAccount.startLogin(host))
             check(uri.scheme=="https" && uri.authority=="auth.openai.com"){"protocol"}
             host.runOnUiThread {
-                if(host.isDestroyed || host.isFinishing){Account.worker.execute{OpenAi.cancelLogin()};return@runOnUiThread}
+                if(host.isDestroyed || host.isFinishing){Engine.worker.execute{OpenAiAccount.cancelLogin()};return@runOnUiThread}
                 try {
                     // Keeps Sona reachable on localhost:1455 while the browser is in front.
                     SignInService.start(host)
@@ -126,7 +126,7 @@ internal class Accounts(private val host:Activity,private val changed:()->Unit) 
                     pollOpenAi()
                 } catch(_:RuntimeException){
                     SignInService.stop(host)
-                    openaiTask {OpenAi.cancelLogin();"Browser konnte nicht geöffnet werden."}
+                    openaiTask {OpenAiAccount.cancelLogin();"Browser konnte nicht geöffnet werden."}
                 }
             }
             "Im Browser mit ChatGPT anmelden. Sona wartet bis zu fünf Minuten."
@@ -136,14 +136,14 @@ internal class Accounts(private val host:Activity,private val changed:()->Unit) 
     /** Short polls on the shared worker, so the keyboard is never blocked by the sign-in. */
     private fun pollOpenAi(){
         if(!openai.pending)return
-        Account.worker.execute {
-            val done=try{if(OpenAi.pollLogin(host))"" else null}
+        Engine.worker.execute {
+            val done=try{if(OpenAiAccount.pollLogin(host))"" else null}
                 catch(e:Exception){"Anmeldung fehlgeschlagen. "+openaiMessage(e)+openaiDetail()}
-            val signedIn=done!=null && OpenAi.signedIn(host)
+            val signedIn=done!=null && OpenAiAccount.signedIn(host)
             host.runOnUiThread {
                 if(host.isDestroyed){
                     SignInService.stop(host.applicationContext)
-                    Account.worker.execute{OpenAi.cancelLogin()}
+                    Engine.worker.execute{OpenAiAccount.cancelLogin()}
                     return@runOnUiThread
                 }
                 if(!openai.pending)return@runOnUiThread
@@ -153,7 +153,7 @@ internal class Accounts(private val host:Activity,private val changed:()->Unit) 
                 openai.note=done
                 openai.signedIn=signedIn
                 changed()
-                if(signedIn && Corrections.reviser(host)==Reviser.OPENAI && OpenAi.model(host).isEmpty())chooseModel()
+                if(signedIn && Corrections.provider(host)==CloudProvider.OPENAI && OpenAiAccount.model(host).isEmpty())chooseModel()
             }
         }
     }
@@ -161,7 +161,7 @@ internal class Accounts(private val host:Activity,private val changed:()->Unit) 
     fun cancelOpenAi(){
         openai.pending=false
         SignInService.stop(host)
-        openaiTask {OpenAi.cancelLogin();"Anmeldung abgebrochen."}
+        openaiTask {OpenAiAccount.cancelLogin();"Anmeldung abgebrochen."}
     }
 
     /** Picking a model also makes OpenAI correct. Closing the list changes nothing. */
@@ -170,10 +170,10 @@ internal class Accounts(private val host:Activity,private val changed:()->Unit) 
         modelBusy=true
         modelNote="Modelle werden geladen …"
         changed()
-        Account.worker.execute {
+        Engine.worker.execute {
             var problem="Das Abo bietet Sona derzeit kein Modell an."
-            val models=try{OpenAi.models(host)}catch(e:Exception){
-                host.noteAccess(Reviser.OPENAI,e.message ?: "")
+            val models=try{OpenAiAccount.models(host)}catch(e:Exception){
+                host.noteAccess(CloudProvider.OPENAI,e.message ?: "")
                 problem="Die Modellliste konnte nicht geladen werden. "+openaiMessage(e)+openaiDetail()
                 emptyList()
             }catch(_:LinkageError){emptyList()}
@@ -183,10 +183,10 @@ internal class Accounts(private val host:Activity,private val changed:()->Unit) 
                 done("")
                 AlertDialog.Builder(host).setTitle("OpenAI-Modell")
                     .setSingleChoiceItems(models.map{
-                        if(it.slug==OpenAi.RECOMMENDED)it.name+" · empfohlen" else it.name
-                    }.toTypedArray(),models.indexOfFirst{it.slug==OpenAi.model(host)}){dialog,which->
-                        OpenAi.selectModel(host,models[which])
-                        Corrections.choose(host,Reviser.OPENAI)
+                        if(it.slug==OpenAiAccount.RECOMMENDED)it.name+" · empfohlen" else it.name
+                    }.toTypedArray(),models.indexOfFirst{it.slug==OpenAiAccount.model(host)}){dialog,which->
+                        OpenAiAccount.selectModel(host,models[which])
+                        Corrections.choose(host,CloudProvider.OPENAI)
                         dialog.dismiss()
                     }
                     .setNegativeButton("Abbrechen",null)
@@ -215,9 +215,9 @@ internal class Accounts(private val host:Activity,private val changed:()->Unit) 
     private fun openaiTask(block:()->String){
         openai.busy=true
         changed()
-        Account.worker.execute {
+        Engine.worker.execute {
             val result=try{block()}catch(e:Exception){openaiMessage(e)}catch(_:LinkageError){"Native Bibliothek fehlt"}
-            val signedIn=OpenAi.signedIn(host)
+            val signedIn=OpenAiAccount.signedIn(host)
             host.runOnUiThread {
                 if(host.isDestroyed)return@runOnUiThread
                 openai.busy=false
@@ -229,16 +229,16 @@ internal class Accounts(private val host:Activity,private val changed:()->Unit) 
     }
 
     /** Worker thread. Fails if the saved access cannot be read. */
-    private fun claudeNote():String {
-        Account.status(host)
+    private fun anthropicNote():String {
+        AnthropicAccount.status(host)
         return ""
     }
 
-    private fun claudeTask(show:(String)->Unit={claude.note=it},block:()->String){
+    private fun anthropicTask(show:(String)->Unit={claude.note=it},block:()->String){
         claude.busy=true
         show("Bitte warten …")
         changed()
-        Account.worker.execute {
+        Engine.worker.execute {
             val result=try{block()}catch(e:Exception){
                 when(e.message){
                     "expired"->"Zeit für die Anmeldung überschritten. Bitte erneut im Browser anmelden."
@@ -251,7 +251,7 @@ internal class Accounts(private val host:Activity,private val changed:()->Unit) 
                 }
             }catch(_:LinkageError){"Native Bibliothek fehlt"}
             val pending=try{Bridge.anthropicLoginClient().isNotEmpty()}catch(_:Exception){false}catch(_:LinkageError){false}
-            val signedIn=Account.signedIn(host)
+            val signedIn=AnthropicAccount.signedIn(host)
             host.runOnUiThread {
                 if(host.isDestroyed)return@runOnUiThread
                 claude.busy=false
@@ -291,10 +291,10 @@ internal class Accounts(private val host:Activity,private val changed:()->Unit) 
             val bytes=ByteArray(chars.length){chars[it].code.toByte()}
             chars.clear()
             dialog.dismiss()
-            claudeTask {
+            anthropicTask {
                 try {
-                    Account.complete(host,bytes)
-                    claudeNote()
+                    AnthropicAccount.complete(host,bytes)
+                    anthropicNote()
                 } catch(e:Exception){
                     if(e.message=="missing or invalid authorization")
                         "Code ungültig oder abgelehnt. Bitte erneut bei Anthropic anmelden."

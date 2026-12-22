@@ -247,7 +247,7 @@ impl Corrector for ScriptedCorrector {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Provider, Session, Stream};
+    use crate::{Session, Stream, Transcriber};
 
     const RAW: &str = "wir treffen uns äh am dienstag nein am mittwoch um 14 uhr";
     const FIXED: &str = "Wir treffen uns am Mittwoch um 14 Uhr.";
@@ -258,7 +258,7 @@ mod tests {
 
     struct Words(&'static str);
     #[async_trait]
-    impl Provider for Words {
+    impl Transcriber for Words {
         fn id(&self) -> &'static str {
             "words"
         }

@@ -1,13 +1,13 @@
 use super::*;
 use crate::TokenSource;
-use sona_core::{async_trait, Provider, Session};
+use sona_core::{async_trait, Session, Transcriber};
 use std::sync::{Arc, Mutex};
 use tokio::io::DuplexStream;
 use tokio_tungstenite::{accept_async, client_async};
 
 struct Loopback(Mutex<Option<DuplexStream>>, Arc<AnthropicDiagnostics>);
 #[async_trait]
-impl Provider for Loopback {
+impl Transcriber for Loopback {
     fn id(&self) -> &'static str {
         "fixture"
     }

@@ -16,8 +16,8 @@ const MAX_TEXT: usize = 20_000;
 
 /// Diagnostics of the provider that handled the last correction.
 pub(crate) enum Report {
-    Anthropic(sona_anthropic::CorrectionReport),
-    OpenAi(sona_openai::CorrectionReport),
+    Anthropic(sona_anthropic::AnthropicCorrectionReport),
+    OpenAi(sona_openai::OpenAiCorrectionReport),
 }
 
 impl Report {

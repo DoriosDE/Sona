@@ -4,7 +4,7 @@ mod events;
 mod transport;
 
 use crate::{AccessToken, AnthropicClient, AnthropicDiagnostics, AuthStatus, TokenSource};
-use sona_core::{async_trait, Provider, Result, Stream};
+use sona_core::{async_trait, Result, Stream, Transcriber};
 use std::sync::Arc;
 
 const LANGS: [&str; 20] = [
@@ -64,7 +64,7 @@ impl AnthropicStt {
     }
 }
 #[async_trait]
-impl Provider for AnthropicStt {
+impl Transcriber for AnthropicStt {
     fn id(&self) -> &'static str {
         "anthropic-voice"
     }
@@ -75,7 +75,7 @@ impl Provider for AnthropicStt {
 
 struct Observed(Arc<AnthropicStt>, Arc<AnthropicDiagnostics>);
 #[async_trait]
-impl Provider for Observed {
+impl Transcriber for Observed {
     fn id(&self) -> &'static str {
         self.0.id()
     }
@@ -84,7 +84,7 @@ impl Provider for Observed {
     }
 }
 impl AnthropicStt {
-    pub fn observed(self: Arc<Self>, trace: Arc<AnthropicDiagnostics>) -> Arc<dyn Provider> {
+    pub fn observed(self: Arc<Self>, trace: Arc<AnthropicDiagnostics>) -> Arc<dyn Transcriber> {
         Arc::new(Observed(self, trace))
     }
 }

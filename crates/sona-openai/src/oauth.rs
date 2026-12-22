@@ -199,9 +199,9 @@ fn account_id(reply: &Value) -> Option<String> {
 /// Why the last sign-in failed: step, HTTP status and OAuth error code.
 /// Never tokens or codes.
 #[derive(Clone, Default)]
-pub struct SignInReport(Arc<StdMutex<Option<String>>>);
+pub struct OpenAiSignInReport(Arc<StdMutex<Option<String>>>);
 
-impl SignInReport {
+impl OpenAiSignInReport {
     pub fn last_failure(&self) -> Option<String> {
         self.0.lock().ok()?.clone()
     }
@@ -214,9 +214,9 @@ impl SignInReport {
 }
 
 /// An error with the failed step for the report.
-pub type Step<T> = std::result::Result<T, (Error, String)>;
+pub type SignInResult<T> = std::result::Result<T, (Error, String)>;
 
-fn step<T>(result: Result<T>, what: &str) -> Step<T> {
+fn step<T>(result: Result<T>, what: &str) -> SignInResult<T> {
     result.map_err(|e| (e.clone(), format!("{what} · {e}")))
 }
 
@@ -258,7 +258,7 @@ async fn exchange(
     redirect: &str,
     verifier: &str,
     store: impl RefreshStore,
-) -> Step<(OpenAiAccount, OpenAiSource)> {
+) -> SignInResult<(OpenAiAccount, OpenAiSource)> {
     let started = SystemTime::now();
     let form = [
         ("grant_type", "authorization_code"),
@@ -312,16 +312,16 @@ pub struct OpenAiOAuth {
     verifier: Zeroizing<String>,
     challenge: String,
     state: String,
-    report: SignInReport,
+    report: OpenAiSignInReport,
 }
 
 impl OpenAiOAuth {
     /// Binds the callback server on port 1455, else 1457. The error carries the reason.
-    pub async fn start() -> Step<Self> {
+    pub async fn start() -> SignInResult<Self> {
         Self::start_at(ISSUER, Loopback::codex().await).await
     }
 
-    async fn start_at(issuer: &str, loopback: Step<Loopback>) -> Step<Self> {
+    async fn start_at(issuer: &str, loopback: SignInResult<Loopback>) -> SignInResult<Self> {
         let loopback = loopback?;
         let rng = SystemRandom::new();
         let (verifier, challenge) = step(pkce(&rng), "pkce")?;
@@ -333,12 +333,12 @@ impl OpenAiOAuth {
             verifier,
             challenge,
             state,
-            report: SignInReport::default(),
+            report: OpenAiSignInReport::default(),
         })
     }
 
     /// Records why `finish` failed. Take it before calling `finish`.
-    pub fn diagnostics(&self) -> SignInReport {
+    pub fn diagnostics(&self) -> OpenAiSignInReport {
         self.report.clone()
     }
 
@@ -370,7 +370,10 @@ impl OpenAiOAuth {
         })
     }
 
-    async fn complete(self, store: impl RefreshStore) -> Step<(OpenAiAccount, OpenAiSource)> {
+    async fn complete(
+        self,
+        store: impl RefreshStore,
+    ) -> SignInResult<(OpenAiAccount, OpenAiSource)> {
         let code = Zeroizing::new(self.loopback.wait(&self.state).await?);
         let redirect = self.loopback.redirect_uri();
         exchange(

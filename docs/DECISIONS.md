@@ -36,7 +36,7 @@ Pro Anbieter gibt es ein Rust-Crate. Innerhalb von `sona-anthropic` und dem gepl
 
 ### Namenskonvention für Anbieter-Typen
 
-Konkrete Rust-Typen folgen dem Schema **Anbieter + Funktion**. Für OpenAI verwenden wir im Rust-Code das Präfix `OpenAi`. Produkt- und Modellnamen wie Claude, Codex und Haiku gehören in die Konfiguration und die Anzeige. Die gemeinsamen Traits `Provider` und `Corrector` bleiben anbieterneutral.
+Konkrete Rust-Typen folgen dem Schema **Anbieter + Funktion**. Für OpenAI verwenden wir im Rust-Code das Präfix `OpenAi`. Produkt- und Modellnamen wie Claude, Codex und Haiku gehören in die Konfiguration und die Anzeige. Die gemeinsamen Traits `Transcriber` und `Corrector` bleiben anbieterneutral.
 
 | Funktion | Anthropic | OpenAI |
 |---|---|---|

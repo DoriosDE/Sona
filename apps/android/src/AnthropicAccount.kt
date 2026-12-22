@@ -7,38 +7,12 @@ import android.util.AtomicFile
 import java.io.File
 import java.nio.ByteBuffer
 import java.security.KeyStore
-import java.util.concurrent.Executors
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 
-internal enum class Mode(val title: String, val badge: String) {
-    VOSK("Vosk","Vosk · offline"), CLOUD("Anthropic","Anthropic · Cloud"),
-    OPENAI("OpenAI","OpenAI · Cloud"), MOCK("Mock","Mock · Testmodus")
-}
-internal val Context.mode: Mode get() {
-    val old = if (prefs.getBoolean("mock",false)) Mode.MOCK else Mode.VOSK
-    return Mode.entries.firstOrNull { it.name == prefs.getString("provider",old.name) } ?: Mode.VOSK
-}
-internal fun Context.useMode(mode:Mode)=prefs.edit().putString("provider",mode.name).apply()
-
-/** The mock replaces the provider for tests and gives it back afterwards. */
-internal fun Context.useMock(on:Boolean){
-    if(on==(mode==Mode.MOCK))return
-    if(on)prefs.edit().putString("providerBeforeMock",mode.name).putString("provider",Mode.MOCK.name).apply()
-    else useMode(Mode.entries.firstOrNull{it.name==prefs.getString("providerBeforeMock",null) && it!=Mode.MOCK} ?: Mode.VOSK)
-}
-/** After signing out. Also applies to the provider that waits behind the mock. */
-internal fun Context.leaveMode(gone:Mode){
-    if(mode==gone)useMode(Mode.VOSK)
-    if(prefs.getString("providerBeforeMock",null)==gone.name)prefs.edit().remove("providerBeforeMock").apply()
-}
-
-/** The same thread owns the Rust engine for the setup screen and keyboard. */
-internal object Account {
+/** The Claude login in the Keystore. Every Bridge call runs on [Engine.worker]. */
+internal object AnthropicAccount {
     @Volatile var lastReport=""
-    /** Times of the last inserted dictation, without any text. */
-    @Volatile var lastTimes=""
-    val worker = Executors.newSingleThreadExecutor()
     private const val alias=Envelope.alias
     private const val provider="AndroidKeyStore"
     private var epoch=0L
@@ -78,7 +52,7 @@ internal object Account {
 
     /** Called from Rust on a Tokio worker. Never let an old request undo logout. */
     class Rotation(private val context:Context,private val id:String,private val generation:Long,private var initial:Boolean=false){
-        fun save(token:ByteArray,expiry:Long):Boolean = synchronized(Account){
+        fun save(token:ByteArray,expiry:Long):Boolean = synchronized(AnthropicAccount){
             try {
                 if(generation != (if(initial) epoch+1 else epoch)) false
                 else {
@@ -90,14 +64,14 @@ internal object Account {
         }
     }
 
-    // Called only on worker. No Account monitor held across the network call.
+    // Called only on worker. No AnthropicAccount monitor held across the network call.
     fun complete(c:Context,code:ByteArray){
         val id=Bridge.anthropicLoginClient()
         check(id.isNotEmpty()){"expired"}
         val target=synchronized(this){Rotation(c.applicationContext,id,epoch+1,true)}
         Bridge.anthropicLoginFinish(code,target)
         synchronized(this){configured=true}
-        c.noteAccess(Reviser.ANTHROPIC,null)
+        c.noteAccess(CloudProvider.ANTHROPIC,null)
     }
 
     fun saved(c:Context)=file(c).exists()
@@ -136,7 +110,7 @@ internal object Account {
     @Synchronized fun logout(c:Context){
         lastReport=""
         epoch++
-        c.noteAccess(Reviser.ANTHROPIC,null)
+        c.noteAccess(CloudProvider.ANTHROPIC,null)
         configured=false
         Bridge.anthropicForget()
         val ks=keys()

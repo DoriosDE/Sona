@@ -49,8 +49,8 @@ pub struct AnthropicCorrector {
 
 /// Retain only diagnostic data after the correction worker finishes.
 #[derive(Clone)]
-pub struct CorrectionReport(Arc<Note>);
-impl CorrectionReport {
+pub struct AnthropicCorrectionReport(Arc<Note>);
+impl AnthropicCorrectionReport {
     pub fn last_failure(&self) -> Option<String> {
         self.0.lock().ok()?.error.clone()
     }
@@ -112,8 +112,8 @@ impl AnthropicCorrector {
             failure: Arc::default(),
         })
     }
-    pub fn diagnostics(&self) -> CorrectionReport {
-        CorrectionReport(self.failure.clone())
+    pub fn diagnostics(&self) -> AnthropicCorrectionReport {
+        AnthropicCorrectionReport(self.failure.clone())
     }
     pub fn last_failure(&self) -> Option<String> {
         self.diagnostics().last_failure()

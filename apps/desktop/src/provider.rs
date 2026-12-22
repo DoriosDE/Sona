@@ -2,9 +2,9 @@
 //! settings exist. A failure never switches to another provider.
 use crate::{session_code, Code};
 use sona_anthropic::AnthropicStt;
-use sona_core::Provider;
+use sona_core::Transcriber;
 use sona_credentials::{anthropic, openai};
-use sona_mock::Mock;
+use sona_mock::MockStt;
 use sona_openai::OpenAiStt;
 use sona_vosk::{LoadError, ModelSpec, VoskStt};
 use std::{path::Path, sync::Arc};
@@ -13,7 +13,7 @@ pub const LANGUAGE: &str = "de";
 
 /// Blocks while Vosk reads its model. `profiles` holds one directory per account, and a loaded
 /// account stays locked until Sona ends.
-pub fn load(profiles: &Path) -> Result<Arc<dyn Provider>, Code> {
+pub fn load(profiles: &Path) -> Result<Arc<dyn Transcriber>, Code> {
     let name = std::env::var("SONA_PROVIDER").unwrap_or_else(|_| "vosk".into());
     match name.as_str() {
         "vosk" => vosk(),
@@ -28,7 +28,7 @@ pub fn load(profiles: &Path) -> Result<Arc<dyn Provider>, Code> {
                 anthropic::client(profiles.join("anthropic")).map_err(|e| session_code(&e))?;
             Ok(Arc::new(AnthropicStt::with_client(Arc::new(client))))
         }
-        "mock" => Ok(Arc::new(Mock::default())),
+        "mock" => Ok(Arc::new(MockStt::default())),
         _ => {
             eprintln!("SONA_PROVIDER must be vosk, openai, anthropic or mock.");
             Err("provider")
@@ -36,7 +36,7 @@ pub fn load(profiles: &Path) -> Result<Arc<dyn Provider>, Code> {
     }
 }
 
-fn vosk() -> Result<Arc<dyn Provider>, Code> {
+fn vosk() -> Result<Arc<dyn Transcriber>, Code> {
     let model = std::env::var_os("SONA_VOSK_MODEL").ok_or_else(|| {
         eprintln!("Set SONA_VOSK_MODEL to an unpacked Vosk model.");
         "model"

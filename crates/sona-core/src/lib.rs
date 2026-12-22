@@ -111,7 +111,7 @@ impl Updates {
 
 /// A provider is reusable. All utterance-specific state belongs inside run().
 #[async_trait]
-pub trait Provider: Send + Sync + 'static {
+pub trait Transcriber: Send + Sync + 'static {
     fn id(&self) -> &'static str;
     async fn run(&self, stream: &mut Stream) -> Result<()>;
 }
@@ -178,7 +178,7 @@ pub struct Session {
     task: JoinHandle<Result<String>>,
 }
 impl Session {
-    pub fn start(provider: Arc<dyn Provider>, language: &str) -> Result<Self> {
+    pub fn start(provider: Arc<dyn Transcriber>, language: &str) -> Result<Self> {
         let language = language
             .split(['-', '_'])
             .next()
@@ -302,7 +302,7 @@ mod tests {
     use super::*;
     struct Stuck;
     #[async_trait]
-    impl Provider for Stuck {
+    impl Transcriber for Stuck {
         fn id(&self) -> &'static str {
             "stuck"
         }
@@ -320,7 +320,7 @@ mod tests {
 
     struct Early;
     #[async_trait]
-    impl Provider for Early {
+    impl Transcriber for Early {
         fn id(&self) -> &'static str {
             "early"
         }

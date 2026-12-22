@@ -116,9 +116,9 @@ fn note(sink: &Note, detail: String) {
 
 /// Keeps only diagnostic data after the correction worker finishes.
 #[derive(Clone)]
-pub struct CorrectionReport(Arc<Note>);
+pub struct OpenAiCorrectionReport(Arc<Note>);
 
-impl CorrectionReport {
+impl OpenAiCorrectionReport {
     pub fn last_failure(&self) -> Option<String> {
         self.0.lock().ok()?.error.clone()
     }
@@ -250,8 +250,8 @@ impl OpenAiCorrector {
         &self.model
     }
 
-    pub fn diagnostics(&self) -> CorrectionReport {
-        CorrectionReport(self.info.clone())
+    pub fn diagnostics(&self) -> OpenAiCorrectionReport {
+        OpenAiCorrectionReport(self.info.clone())
     }
 
     pub fn last_failure(&self) -> Option<String> {

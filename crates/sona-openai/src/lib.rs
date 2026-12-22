@@ -22,9 +22,10 @@ pub use auth::{AccessToken, AuthStatus, TokenSource};
 pub use capabilities::OpenAiCapabilities;
 pub use client::OpenAiClient;
 #[cfg(feature = "correction")]
-pub use correction::{CorrectionReport, OpenAiCorrector, OpenAiModel};
+pub use correction::{OpenAiCorrectionReport, OpenAiCorrector, OpenAiModel};
 pub use oauth::{
-    revoke, OpenAiAccount, OpenAiOAuth, OpenAiSource, RefreshStore, SignInReport, Step, CLIENT_ID,
+    revoke, OpenAiAccount, OpenAiOAuth, OpenAiSignInReport, OpenAiSource, RefreshStore,
+    SignInResult, CLIENT_ID,
 };
 #[cfg(feature = "stt")]
-pub use stt::{OpenAiStt, SttReport};
+pub use stt::{OpenAiStt, OpenAiSttReport};

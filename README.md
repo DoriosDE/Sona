@@ -75,7 +75,7 @@ Die CLI erwartet headerloses, vorzeichenbehaftetes PCM16 Little Endian, mono, 16
 
 | Paket | Verantwortung |
 |---|---|
-| sona-core | Provider-Trait, Session, Audio-Warteschlange, Live-Vorschau, Abschluss und Abbruch |
+| sona-core | Trait `Transcriber`, Session, Audio-Warteschlange, Live-Vorschau, Abschluss und Abbruch |
 | sona-mock | Reproduzierbare lokale Ausgaben ohne Netzwerk |
 | sona-anthropic | Credential-Quelle, WebSocket, TLS, Zwischenstände, Segmentgrenzen und Fehler |
 | sona-vosk | Gemeinsames Modell, native Vosk-Bibliothek und getrennte Decoder pro Diktat |
@@ -85,10 +85,10 @@ Die CLI erwartet headerloses, vorzeichenbehaftetes PCM16 Little Endian, mono, 16
 In einem laufenden Tokio-Runtime-Kontext kann der Aufrufer pro Sitzung einen anderen Provider auswählen. Dieselbe Provider-Instanz lässt sich für mehrere Sitzungen verwenden.
 
 ```rust
-use sona_core::{Provider, Result, Session};
+use sona_core::{Result, Session, Transcriber};
 use std::sync::Arc;
 
-async fn dictate(provider: Arc<dyn Provider>, audio: &[i16]) -> Result<String> {
+async fn dictate(provider: Arc<dyn Transcriber>, audio: &[i16]) -> Result<String> {
     let session = Session::start(provider, "de-DE")?;
     for frame in audio.chunks(sona_core::FRAME_SAMPLES) {
         session.push(frame).await?;
@@ -100,7 +100,7 @@ async fn dictate(provider: Arc<dyn Provider>, audio: &[i16]) -> Result<String> {
 - Für echtes Streaming pro eingehendem Audioblock push aufrufen. try_push wartet nicht. Bei Busy den Block erneut anbieten oder das Diktat abbrechen. Die Warteschlange fasst 100 Blöcke, also bei 20 ms je Block zwei Sekunden. Für Echtzeit-Callbacks einen separaten Audio-Worker vorsehen.
 - Mit session.updates() vor dem Senden einen Beobachter holen. latest() liefert den Zustand, next().await die nächste Änderung. Pro Snapshot committed und pending neu darstellen. Zwischenstände können zusammengefasst werden. Nur das Ergebnis von finish() automatisch einfügen.
 - finish() verbraucht die Sitzung und wartet höchstens 20 Sekunden. cancel().await und Drop stoppen den Provider. Keine erneute Übertragung nach Abbruch. Bereits versandtes Audio lässt sich nicht zurückholen.
-- Neue Provider implementieren Provider::run. ready() nach Initialisierung aufrufen, recv() bis None lesen, partial() für Korrekturen und commit() für feste Segmente nutzen. Vorzeitiger Erfolg oder unbestätigter Resttext führt zu Incomplete. Beim Providerwechsel bleiben Audioquelle und UI identisch.
+- Neue Provider implementieren Transcriber::run. ready() nach Initialisierung aufrufen, recv() bis None lesen, partial() für Korrekturen und commit() für feste Segmente nutzen. Vorzeitiger Erfolg oder unbestätigter Resttext führt zu Incomplete. Beim Providerwechsel bleiben Audioquelle und UI identisch.
 
 ## Anthropic Voice und Ablauf der Anmeldung
 

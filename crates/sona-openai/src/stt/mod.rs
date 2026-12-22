@@ -6,7 +6,7 @@ mod events;
 mod transport;
 
 use crate::OpenAiClient;
-use sona_core::{async_trait, Provider, Result, Stream};
+use sona_core::{async_trait, Result, Stream, Transcriber};
 use std::{
     fmt,
     sync::{Arc, Mutex},
@@ -15,12 +15,12 @@ use std::{
 
 pub struct OpenAiStt {
     client: Arc<OpenAiClient>,
-    report: Mutex<SttReport>,
+    report: Mutex<OpenAiSttReport>,
 }
 
 /// Timings and failure code of the last dictation. Never audio, text or credentials.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct SttReport {
+pub struct OpenAiSttReport {
     /// Start until the server accepted the session.
     pub ready: Option<Duration>,
     /// Session ready until the first text.
@@ -32,7 +32,7 @@ pub struct SttReport {
     pub failure: Option<String>,
 }
 
-impl fmt::Display for SttReport {
+impl fmt::Display for OpenAiSttReport {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let ms = |d: Option<Duration>| d.map_or("-".into(), |d| format!("{} ms", d.as_millis()));
         write!(
@@ -68,11 +68,11 @@ impl OpenAiStt {
         }
     }
 
-    pub fn report(&self) -> SttReport {
+    pub fn report(&self) -> OpenAiSttReport {
         self.report.lock().map(|r| r.clone()).unwrap_or_default()
     }
 
-    fn note(&self, change: impl FnOnce(&mut SttReport)) {
+    fn note(&self, change: impl FnOnce(&mut OpenAiSttReport)) {
         if let Ok(mut report) = self.report.lock() {
             change(&mut report);
         }
@@ -80,13 +80,13 @@ impl OpenAiStt {
 }
 
 #[async_trait]
-impl Provider for OpenAiStt {
+impl Transcriber for OpenAiStt {
     fn id(&self) -> &'static str {
         "openai-stt"
     }
 
     async fn run(&self, io: &mut Stream) -> Result<()> {
-        self.note(|r| *r = SttReport::default());
+        self.note(|r| *r = OpenAiSttReport::default());
         self.stream(io).await
     }
 }

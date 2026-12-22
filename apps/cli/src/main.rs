@@ -5,8 +5,8 @@ mod credentials;
 mod oauth;
 mod openai;
 use sona_anthropic::AnthropicStt;
-use sona_core::{Error, Phase, Provider, Result, Session, FRAME_SAMPLES};
-use sona_mock::Mock;
+use sona_core::{Error, Phase, Result, Session, Transcriber, FRAME_SAMPLES};
+use sona_mock::MockStt;
 use std::{
     io::{self, Read},
     sync::Arc,
@@ -104,8 +104,8 @@ async fn run() -> Result<()> {
         println!("Token ready. Voice access not tested.");
         return Ok(());
     }
-    let provider: Arc<dyn Provider> = match mode.as_str() {
-        "demo" | "mock" => Arc::new(Mock::default()),
+    let provider: Arc<dyn Transcriber> = match mode.as_str() {
+        "demo" | "mock" => Arc::new(MockStt::default()),
         "anthropic" => Arc::new(voice()?),
         "--help" | "-h" => {
             println!("{HELP}\n\n{}", openai::HELP);
@@ -119,7 +119,7 @@ async fn run() -> Result<()> {
     dictate(&mode, &language, provider).await
 }
 
-async fn dictate(mode: &str, language: &str, provider: Arc<dyn Provider>) -> Result<()> {
+async fn dictate(mode: &str, language: &str, provider: Arc<dyn Transcriber>) -> Result<()> {
     eprintln!("Sona · {}", provider.id());
     let session = Session::start(provider, language)?;
     let mut updates = session.updates();

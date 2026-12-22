@@ -2,7 +2,7 @@
 mod config;
 pub use config::{LoadError, ModelSpec};
 use libloading::Library;
-use sona_core::{async_trait, Error, Provider, Result, Stream, SAMPLE_RATE};
+use sona_core::{async_trait, Error, Result, Stream, Transcriber, SAMPLE_RATE};
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::ptr::NonNull;
 
@@ -117,7 +117,7 @@ impl Decoder<'_> {
 }
 
 #[async_trait]
-impl Provider for VoskStt {
+impl Transcriber for VoskStt {
     fn id(&self) -> &'static str {
         "vosk"
     }

@@ -1,15 +1,15 @@
 //! Deterministic offline provider. Does not recognize actual speech.
 #![forbid(unsafe_code)]
-use sona_core::{async_trait, Provider, Result, Stream};
+use sona_core::{async_trait, Result, Stream, Transcriber};
 
-pub struct Mock(pub String);
-impl Default for Mock {
+pub struct MockStt(pub String);
+impl Default for MockStt {
     fn default() -> Self {
         Self("Hallo von Sona.".to_owned())
     }
 }
 #[async_trait]
-impl Provider for Mock {
+impl Transcriber for MockStt {
     fn id(&self) -> &'static str {
         "mock"
     }

@@ -34,19 +34,19 @@ import java.io.File
 import java.util.zip.ZipInputStream
 
 /** Both looks offer the same functions. */
-internal enum class Look(val title:String,val detail:String) {
+internal enum class KeyboardLook(val title:String,val detail:String) {
     COMPACT("Kompakt","Zeigt Korrektur und Anbieter dauerhaft in einer Zeile über den Tasten."),
     MINIMAL("Minimal","Nur eine Tastenzeile. Vorschau und Meldungen erscheinen bei Bedarf darüber.")
 }
-internal var Context.look:Look
-    get()=prefs.getString("keyboardLook",null).let{name->Look.entries.firstOrNull{it.name==name}} ?: Look.COMPACT
+internal var Context.look:KeyboardLook
+    get()=prefs.getString("keyboardLook",null).let{name->KeyboardLook.entries.firstOrNull{it.name==name}} ?: KeyboardLook.COMPACT
     set(value)=prefs.edit().putString("keyboardLook",value.name).apply()
 
 /** Fades like other messages, because the status then names the account. */
 private const val CHECK_ACCESS="Zugang in Sona prüfen"
 
 class Keyboard : InputMethodService() {
-    private class Turn(val editor: InputConnection, val mode: Mode) {
+    private class Turn(val editor: InputConnection, val mode: SpeechMode) {
         @Volatile var stopped=false
         @Volatile var cancelled=false
         /** The user took the original while the correction was running. */
@@ -59,7 +59,7 @@ class Keyboard : InputMethodService() {
     }
     /** The corrected insertion. Valid only while the cursor stays right behind it. */
     private class Restore(val editor: InputConnection, val start:Int, val end:Int, val original:String)
-    private val worker=Account.worker
+    private val worker=Engine.worker
     private val changed=SharedPreferences.OnSharedPreferenceChangeListener { _,key ->
         if(key=="provider"){discard();idle()}
         if(key=="keyboardLook" && ::preview.isInitialized)setInputView(onCreateInputView())
@@ -102,7 +102,7 @@ class Keyboard : InputMethodService() {
     private lateinit var mic: ImageView
     private lateinit var caption: TextView
     private lateinit var recording: LinearLayout
-    private lateinit var level: Level
+    private lateinit var level: LevelMeter
     private lateinit var link: TextView
     private var linking: ValueAnimator?=null
     private lateinit var clock: TextView
@@ -195,7 +195,7 @@ class Keyboard : InputMethodService() {
         pen=key("pen",""){if(picker.visibility==View.VISIBLE)idle() else openPicker()}
         editingKeys()
         recordKey()
-        val minimal=look==Look.MINIMAL
+        val minimal=look==KeyboardLook.MINIMAL
         return LinearLayout(this).apply {
             fun add(view:View)=addView(view,Params(dp(48),dp(52)))
             add(back)
@@ -239,7 +239,7 @@ class Keyboard : InputMethodService() {
             gravity=Gravity.CENTER
             ellipsize=TextUtils.TruncateAt.END
         }
-        level=Level(this,colors.accent)
+        level=LevelMeter(this,colors.accent)
         link=label("verbinde …",13,colors.muted).apply {
             isSingleLine=true
             visibility=View.GONE
@@ -388,7 +388,7 @@ class Keyboard : InputMethodService() {
         renderKeys()
     }
     private fun renderLine() {
-        val compact=look==Look.COMPACT
+        val compact=look==KeyboardLook.COMPACT
         val busy=phase!=Phase.IDLE
         val picking=picker.visibility==View.VISIBLE
         val note=locked() ?: message
@@ -403,7 +403,7 @@ class Keyboard : InputMethodService() {
         preview.text=said.ifEmpty {
             when {
                 phase!=Phase.LOADING -> "Jetzt sprechen …"
-                active?.mode==Mode.VOSK -> "Sprachmodell laden …"
+                active?.mode==SpeechMode.VOSK -> "Sprachmodell laden …"
                 else -> "Mikrofon starten …"
             }
         }
@@ -495,11 +495,11 @@ class Keyboard : InputMethodService() {
      */
     private fun warmUp() {
         if(blocked() || !allowed)return
-        if(mode==Mode.CLOUD)prepare {
-            Account.restore(this)
+        if(mode==SpeechMode.ANTHROPIC)prepare {
+            AnthropicAccount.restore(this)
             Bridge.anthropicWarmUp()
         }
-        if(mode==Mode.OPENAI || Corrections.uses(this,Reviser.OPENAI))prepare {OpenAi.restore(this)}
+        if(mode==SpeechMode.OPENAI || Corrections.uses(this,CloudProvider.OPENAI))prepare {OpenAiAccount.restore(this)}
     }
     private fun prepare(work:()->Unit)=worker.execute {
         try {work()} catch(_:LinkageError) {} catch(_:Exception) {}
@@ -548,7 +548,7 @@ class Keyboard : InputMethodService() {
                     "transport failed","operation timed out" -> "Verbindung fehlgeschlagen"
                     "mic" -> "Mikrofon nicht verfügbar"
                     else -> "Aufnahme fehlgeschlagen"
-                },if(t.mode==Mode.OPENAI)voiceFailure() else "")
+                },if(t.mode==SpeechMode.OPENAI)voiceFailure() else "")
             }
         }
     }
@@ -582,7 +582,7 @@ class Keyboard : InputMethodService() {
             else -> "Eingefügt"
         }
         idle(if(ok && reason!=null)"$result\nGrund: $reason" else result,keep=!ok || problem!=null)
-        if(ok)Account.lastTimes="Erste Vorschau nach ${t.previewTime?.let{"$it ms"}?:"–"}\n"+
+        if(ok)Engine.lastTimes="Erste Vorschau nach ${t.previewTime?.let{"$it ms"}?:"–"}\n"+
             "Stopp bis Text $total ms"+(correction?.let{", davon Korrektur $it ms"} ?: "")
     }
 
@@ -633,34 +633,34 @@ class Keyboard : InputMethodService() {
         render()
     }
     /** The compact look already shows the choice on its button. */
-    private fun chosen(text:String)=idle(if(look==Look.MINIMAL)text else null)
+    private fun chosen(text:String)=idle(if(look==KeyboardLook.MINIMAL)text else null)
 
     private fun capture(t:Turn) {
         if(t.cancelled)return
         var language="de"
-        val diagnostics=t.mode==Mode.CLOUD && prefs.getBoolean("diagnostics",false)
-        if(diagnostics)Account.lastReport=""
+        val diagnostics=t.mode==SpeechMode.ANTHROPIC && prefs.getBoolean("diagnostics",false)
+        if(diagnostics)AnthropicAccount.lastReport=""
         when(t.mode){
-            Mode.CLOUD -> {
-                Account.restore(this)
+            SpeechMode.ANTHROPIC -> {
+                AnthropicAccount.restore(this)
                 if(t.cancelled || mode!=t.mode)return
                 language=Bridge.anthropicStart(diagnostics,systemLanguageTag())
             }
-            Mode.OPENAI -> {
-                OpenAi.restore(this)
+            SpeechMode.OPENAI -> {
+                OpenAiAccount.restore(this)
                 if(t.cancelled || mode!=t.mode)return
                 language=Bridge.openaiStart(systemLanguageTag())
             }
-            Mode.MOCK -> Bridge.start("")
-            Mode.VOSK -> {
+            SpeechMode.MOCK -> Bridge.start("")
+            SpeechMode.VOSK -> {
                 val path=modelPath()
                 if(t.cancelled)return
                 Bridge.start(path)
             }
         }
-        if(Corrections.uses(this,Reviser.OPENAI))Bridge.openaiWarmUp()
+        if(Corrections.uses(this,CloudProvider.OPENAI))Bridge.openaiWarmUp()
         val provider=when(t.mode){
-            Mode.CLOUD, Mode.OPENAI -> "${t.mode.title} ($language)"
+            SpeechMode.ANTHROPIC, SpeechMode.OPENAI -> "${t.mode.title} ($language)"
             else -> t.mode.title
         }
         var finished=false
@@ -703,7 +703,7 @@ class Keyboard : InputMethodService() {
                     received=now
                     if(t.cancelled || mode!=t.mode)return
                     val text=Bridge.push(samples,n)
-                    loudest=maxOf(loudest,Level.of(samples,n))
+                    loudest=maxOf(loudest,LevelMeter.of(samples,n))
                     if(now-metered>=60){
                         val value=loudest
                         loudest=0f
@@ -745,7 +745,7 @@ class Keyboard : InputMethodService() {
                     main.post {
                         if(!t.cancelled && prefs.getBoolean("diagnostics",false)){
                             val display=t.firstDisplay?.let{"$it ms"}?:"keine"
-                            Account.lastReport="language=$language\n"+report+"\n\nErste Vorschau ab Mikrofonstart · "+display
+                            AnthropicAccount.lastReport="language=$language\n"+report+"\n\nErste Vorschau ab Mikrofonstart · "+display
                         }
                     }
                 }
@@ -767,18 +767,18 @@ class Keyboard : InputMethodService() {
         var corrected:String?=null
         var problem:String?=null
         var begun=false
-        val reviser=Corrections.reviser(this)
+        val provider=Corrections.provider(this)
         try {
-            Corrections.start(this,reviser,result,language)
+            Corrections.start(this,provider,result,language)
             begun=true
             while(!t.cancelled && !t.original){
                 val r=Bridge.correctPoll()
-                if(r.isNotEmpty()){corrected=r;noteAccess(reviser,null);break}
+                if(r.isNotEmpty()){corrected=r;noteAccess(provider,null);break}
                 Thread.sleep(20)
             }
         } catch(e:Exception){
             problem=e.message ?: "error"
-            noteAccess(reviser,problem)
+            noteAccess(provider,problem)
         } finally {
             Bridge.correctCancel()
         }
