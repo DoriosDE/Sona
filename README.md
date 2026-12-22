@@ -6,7 +6,7 @@ Der Workspace enthält den plattformunabhängigen Diktierkern, drei Provider und
 
 Mit v0.2.0 kann die [Android-Tastatur](apps/android/README.md) nach dem Stopp den erkannten Text mit Claude Haiku 4.5 korrigieren. Die [Diktatkorrektur](docs/DICTATION_CORRECTION.md) ist standardmäßig aus. Auch bei lokaler Vosk-Erkennung sendet die aktivierte Korrektur Text und Anweisung an Claude. Der vorhandene OAuth-Zugang muss für diesen Dienst freigeschaltet sein.
 
-[Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md) · [Architektur](docs/ARCHITECTURE.md) · [Entscheidungen](docs/DECISIONS.md) · [Android-PoC](docs/ANDROID_POC.md) · [UI-Konzept Desktop](docs/UI_CONCEPT.md)
+[Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md) · [Architektur](docs/ARCHITECTURE.md) · [Entscheidungen](docs/DECISIONS.md) · [Android](apps/android/README.md) · [UI-Konzept Desktop](docs/UI_CONCEPT.md)
 
 ## Offline-Diktat auf dem Desktop
 
