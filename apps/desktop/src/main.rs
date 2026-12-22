@@ -1,23 +1,25 @@
-//! Sona for the desktop. So far a Windows scaffold: hotkey, overlay and insertion with a mock text.
+//! Sona for the desktop. So far only for Windows: hotkey, microphone, overlay and insertion.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 #[cfg(not(windows))]
 compile_error!("The desktop scaffold supports only Windows so far.");
 
+mod audio;
 mod hotkey;
 mod platform;
+mod provider;
 
+use audio::Microphone;
 use hotkey::Action;
 use platform::{Inserted, Window, ACTIVE};
 use serde::Serialize;
-use sona_core::{Phase, Session, Snapshot, FRAME_SAMPLES};
-use sona_mock::Mock;
+use sona_core::{Error, Phase, Provider, Session, Snapshot};
 use std::sync::{atomic::Ordering, Arc};
 use std::time::Duration;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver};
-use tokio::time::{interval, sleep};
+use tokio::time::sleep;
 
 #[derive(Clone, Copy, Debug, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -50,6 +52,29 @@ impl Overlay {
     }
 }
 
+/// Names a failure for the overlay, which holds the texts. Never contains dictated words.
+type Code = &'static str;
+
+fn session_code(e: &Error) -> Code {
+    eprintln!("{e}");
+    match e {
+        Error::NoSpeech | Error::EmptyAudio => "no-speech",
+        Error::Unauthorized | Error::Rejected(401 | 403) => "login",
+        Error::Rejected(429) => "quota",
+        Error::Transport | Error::Timeout => "network",
+        _ => "failed",
+    }
+}
+
+fn microphone_code(e: &cpal::Error) -> Code {
+    eprintln!("{e}");
+    match e.kind() {
+        cpal::ErrorKind::PermissionDenied => "microphone-denied",
+        cpal::ErrorKind::DeviceNotAvailable => "microphone-missing",
+        _ => "microphone",
+    }
+}
+
 fn preview(s: &Snapshot) -> String {
     format!("{} {}", s.committed, s.pending).trim().to_owned()
 }
@@ -57,30 +82,47 @@ fn preview(s: &Snapshot) -> String {
 /// Records until stop. None if the dictation was dropped.
 async fn record(
     overlay: &Overlay,
+    provider: Arc<dyn Provider>,
     actions: &mut UnboundedReceiver<Action>,
-) -> Option<sona_core::Result<String>> {
-    let session = match Session::start(Arc::new(Mock::default()), "de") {
+) -> Option<Result<String, Code>> {
+    // The session queues the audio while the provider connects, so the first syllable is kept.
+    let mut microphone = Microphone::open();
+    let session = match Session::start(provider, provider::LANGUAGE) {
         Ok(session) => session,
-        Err(e) => return Some(Err(e)),
+        Err(e) => return Some(Err(session_code(&e))),
     };
     let mut updates = session.updates();
-    // Silence stands in for the microphone. The mock answers each frame with one word.
-    let mut frames = interval(Duration::from_millis(200));
+    let mut recording = false;
+    let show = |s: &Snapshot| {
+        if s.phase == Phase::Listening {
+            overlay.set(State::Recording, &preview(s));
+        }
+    };
     loop {
         tokio::select! {
             action = actions.recv() => match action {
-                Some(Action::Stop) => break,
+                Some(Action::Stop) => microphone.stop(),
                 Some(Action::Start) => {}
                 Some(Action::Cancel) | None => {
                     session.cancel().await;
                     return None;
                 }
             },
-            _ = frames.tick() => if let Err(e) = session.push(&[0; FRAME_SAMPLES]).await {
-                return Some(Err(e));
+            frame = microphone.next() => match frame {
+                Some(Ok(frame)) => {
+                    if let Err(e) = session.try_push(&frame) {
+                        return Some(Err(session_code(&e)));
+                    }
+                    if !recording {
+                        recording = true;
+                        show(&updates.latest());
+                    }
+                }
+                Some(Err(e)) => return Some(Err(microphone_code(&e))),
+                None => break,
             },
-            Some(s) = updates.next() => if s.phase == Phase::Listening {
-                overlay.set(State::Recording, &preview(&s));
+            Some(s) = updates.next() => if recording {
+                show(&s);
             },
         }
     }
@@ -89,7 +131,7 @@ async fn record(
     tokio::pin!(finish);
     loop {
         tokio::select! {
-            result = &mut finish => return Some(result),
+            result = &mut finish => return Some(result.map_err(|e| session_code(&e))),
             action = actions.recv() => if matches!(action, Some(Action::Cancel) | None) {
                 return None;
             },
@@ -97,7 +139,11 @@ async fn record(
     }
 }
 
-async fn run(overlay: Overlay, mut actions: UnboundedReceiver<Action>) {
+async fn run(
+    overlay: Overlay,
+    provider: Result<Arc<dyn Provider>, Code>,
+    mut actions: UnboundedReceiver<Action>,
+) {
     let mut next = None;
     loop {
         let action = match next.take() {
@@ -113,7 +159,11 @@ async fn run(overlay: Overlay, mut actions: UnboundedReceiver<Action>) {
         let target = Window::foreground();
         overlay.set(State::Connecting, "");
         overlay.window.show_near(target);
-        let Some(result) = record(&overlay, &mut actions).await else {
+        let result = match &provider {
+            Ok(provider) => record(&overlay, provider.clone(), &mut actions).await,
+            Err(code) => Some(Err(*code)),
+        };
+        let Some(result) = result else {
             overlay.window.hide();
             ACTIVE.store(false, Ordering::SeqCst);
             continue;
@@ -125,19 +175,20 @@ async fn run(overlay: Overlay, mut actions: UnboundedReceiver<Action>) {
                 tauri::async_runtime::spawn_blocking(insert)
                     .await
                     .unwrap_or_else(|e| Err(e.to_string()))
+                    .map_err(|e| {
+                        eprintln!("{e}");
+                        "failed"
+                    })
             }
-            Err(e) => Err(e.to_string()),
+            Err(code) => Err(code),
         };
         ACTIVE.store(false, Ordering::SeqCst);
-        let (state, visible) = match done {
-            Ok(Inserted::Pasted) => (State::Inserted, 900),
-            Ok(Inserted::Clipboard) => (State::Clipboard, 4000),
-            Err(e) => {
-                eprintln!("{e}");
-                (State::Error, 4000)
-            }
+        let (state, text, visible) = match done {
+            Ok(Inserted::Pasted) => (State::Inserted, "", 900),
+            Ok(Inserted::Clipboard) => (State::Clipboard, "", 4000),
+            Err(code) => (State::Error, code, 4000),
         };
-        overlay.set(state, "");
+        overlay.set(state, text);
         // A new dictation does not wait for the message to disappear.
         tokio::select! {
             _ = sleep(Duration::from_millis(visible)) => {}
@@ -176,12 +227,22 @@ fn main() {
             tray.build(app)?;
 
             let (sender, actions) = unbounded_channel();
-            platform::listen(sender)?;
             let overlay = Overlay {
                 app: app.handle().clone(),
                 window: overlay,
             };
-            tauri::async_runtime::spawn(run(overlay, actions));
+            tauri::async_runtime::spawn(async move {
+                // The hotkey works once the model is loaded.
+                let provider = tauri::async_runtime::spawn_blocking(provider::load)
+                    .await
+                    .unwrap_or(Err("failed"));
+                if let Err(e) = platform::listen(sender) {
+                    eprintln!("{e}");
+                    overlay.app.exit(1);
+                    return;
+                }
+                run(overlay, provider, actions).await;
+            });
             Ok(())
         })
         .run(tauri::generate_context!())
