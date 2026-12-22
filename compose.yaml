@@ -9,7 +9,7 @@ x-rust: &rust
     - ./Cargo.toml:/sona/Cargo.toml:ro
     - ./Cargo.lock:/sona/Cargo.lock:ro
     - ./crates:/sona/crates:ro
-    - ./android:/input/android:ro
+    - ./apps/android:/input/android:ro
     - cargo:/cache/cargo
     - target:/sona/target
     - ./target/docker:/out
@@ -47,11 +47,12 @@ services:
       - bash
       - -ec
       - |
-        cp -R /input/android .
-        sed -i 's/\r$$//' android/*.sh android/artifacts.sha256
-        chmod +x android/native.sh
-        bash android/build.sh
-        bash android/smoke.sh
+        mkdir -p apps
+        cp -R /input/android apps/
+        sed -i 's/\r$$//' apps/android/*.sh apps/android/artifacts.sha256
+        chmod +x apps/android/native.sh
+        bash apps/android/build.sh
+        bash apps/android/smoke.sh
         cp target/apk/Sona-v*.apk /out/
 
 volumes:

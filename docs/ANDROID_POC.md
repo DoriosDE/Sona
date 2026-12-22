@@ -4,7 +4,7 @@ Im Praxistest aktualisierten Vosk und Anthropic die Vorschau wortweise. Nach dem
 
 ## Quellstand v0.1.11
 
-- [Tastatur](../android/src/Keyboard.kt) und [Verbindungstest](../android/src/Providers.kt) übergeben die [primäre Systemsprache](../android/src/Setup.kt). Der Rust-Provider verwendet bei unbekanntem Sprachcode `en`.
+- [Tastatur](../apps/android/src/Keyboard.kt) und Verbindungstest übergeben die [primäre Systemsprache](../apps/android/src/Setup.kt). Der Rust-Provider verwendet bei unbekanntem Sprachcode `en`.
 - Der [Anthropic-Provider](../crates/sona-anthropic/src/lib.rs) fordert `use_conversation_engine=true` und `stt_provider=deepgram-nova3` an. Er sendet `encoding=linear16`, `channels=1`, `sample_rate=16000`, `endpointing_ms=300` und `utterance_end_ms=1000`. Die serverseitige Wirkung ist noch zu prüfen.
 - Der optionale Diagnosebericht enthält die Sprache und die Zeit bis zur ersten sichtbaren Vorschau. Die Cloud-Vorschau verwendet Servertexte.
 
@@ -18,4 +18,4 @@ Im Praxistest aktualisierten Vosk und Anthropic die Vorschau wortweise. Nach dem
 4. Der Wechsel vom Mock zu echter Spracherkennung erfordert keine zweite Implementierung der Diktierlogik in Kotlin. Auf dem Gerät werden die Zeiten bis zur ersten Vorschau und vom Stopp bis zum fertigen Text gemessen.
 
 
-Für v0.1.11 sind insbesondere Sprachwechsel, Android Keystore und Live-Verbindung mit autorisiertem Anthropic-Zugang offen. Siehe [Build und Gerätetest](../android/README.md).
+Für v0.1.11 sind insbesondere Sprachwechsel, Android Keystore und Live-Verbindung mit autorisiertem Anthropic-Zugang offen. Siehe [Build und Gerätetest](../apps/android/README.md).
