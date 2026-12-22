@@ -56,7 +56,8 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke
 .go span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dot{width:10px;height:10px;border-radius:50%;background:var(--rec);flex:none}
 .bars{flex:1;height:28px;display:flex;align-items:center;justify-content:center;gap:3px;overflow:hidden}
-.bars i{width:3px;height:4px;border-radius:2px;background:var(--mint);transition:height 70ms linear}
+.bars i{flex:none;width:3px;height:4px;border-radius:2px;background:var(--mint);transition:height 70ms linear}
+.link{font-size:13px;color:var(--soft);flex:none}
 .time{font-size:13px;font-weight:500;font-variant-numeric:tabular-nums}
 .stop{width:16px;height:16px;border-radius:4px;background:#fff;flex:none}
 button:disabled{opacity:.45;cursor:default}.go.busy:disabled{opacity:1}
@@ -83,7 +84,7 @@ button:disabled{opacity:.45;cursor:default}.go.busy:disabled{opacity:1}
  <div class="seg" id="ver" role="group" aria-label="Fassung"><button data-ver="alt">Heute</button><button data-ver="komp">Kompakt</button><button data-ver="min">Minimal</button></div>
  <p id="size"></p><p id="why"></p>
  <label>Zustand<select id="scene">
-  <option value="idle">Bereit</option><option value="pick">Korrektur wählen</option><option value="load">Lädt</option><option value="wait">Aufnahme, noch kein Text</option><option value="rec">Aufnahme, langer Text</option>
+  <option value="idle">Bereit</option><option value="pick">Korrektur wählen</option><option value="load">Lädt</option><option value="conn">Aufnahme, verbindet noch</option><option value="wait">Aufnahme, noch kein Text</option><option value="rec">Aufnahme, langer Text</option>
   <option value="finish">Abschluss</option><option value="corr">Korrigiert gerade</option><option value="done">Korrigiert eingefügt</option><option value="error">Korrektur fehlgeschlagen</option><option value="block">Passwortfeld</option><option value="perm">Mikrofon nicht freigegeben</option></select></label>
  <label>Spracherkennung<select id="prov"><option value="openai">OpenAI</option><option value="cloud">Anthropic</option><option value="vosk">Vosk</option></select></label>
  <label>Enter-Taste im Feld<select id="ent"><option>Enter</option><option>Suchen</option><option>Senden</option></select></label>
@@ -106,7 +107,7 @@ const FIX='Wir treffen uns am Mittwoch um 14 Uhr im Besprechungsraum 2 und gehen
 let STYLES=['Standard','Caveman','Stichpunkte für Protokolle'];
 const EMBED=location.search==='?embed';document.body.classList.toggle('embed',EMBED);
 const tell=m=>EMBED&&parent.postMessage(m,'*');
-const S={ver:'komp',st:'idle',corr:'Standard',prov:'openai',rev:'Haiku 4.5',enter:'Enter',field:'',said:'',sec:0,msg:'',reason:'',undo:null,note:''};
+const S={ver:'komp',st:'idle',corr:'Standard',prov:'openai',rev:'Haiku 4.5',enter:'Enter',field:'',said:'',sec:0,link:true,msg:'',reason:'',undo:null,note:''};
 let timers=[];
 const later=(f,ms)=>timers.push(setTimeout(f,ms)),every=(f,ms)=>timers.push(setInterval(f,ms));
 const halt=()=>{timers.forEach(t=>{clearTimeout(t);clearInterval(t)});timers=[]};
@@ -125,7 +126,7 @@ function line(){
  if(busy()){
   const t=S.said||(S.st==='load'?(S.prov==='vosk'?'Sprachmodell laden …':'Mikrofon starten …'):'Jetzt sprechen …');
   if(S.ver==='min'&&!S.said)return '';
-  return `<div class="pre ${S.said?'':'wait'}"><div>${esc(t)}</div></div>${S.st==='corr'?original():''}`;
+  return `<div class="pre ${S.said?'':'wait'}"><div>${esc(t)}</div></div>${S.st==='corr'?original():S.st==='rec'&&!S.said?`<div class="msg">${BADGE[S.prov].split(" · ")[0]+(S.prov==="openai"||S.prov==="cloud"?" (de)":"")}</div>`:''}`;
  }
  const text=locked()?lockText():S.msg;
  if(S.ver==='min'&&!text)return '';
@@ -133,7 +134,7 @@ function line(){
  return `${S.ver==='min'?'':chip()}<div class="msg" role="status">${m}</div>${S.undo!=null?original():''}`;
 }
 function go(){
- if(S.st==='rec')return `<button class="go live" data-act="mic" aria-label="Aufnahme stoppen"><span class="dot"></span>${bars(S.ver==='min'?17:21)}<span class="time">${time()}</span><span class="stop"></span></button>`;
+ if(S.st==='rec')return `<button class="go live" data-act="mic" aria-label="Aufnahme stoppen"><span class="dot"></span>${bars(S.ver==='min'?17:21)}${S.link?'':'<span class="link" role="status">verbinde …</span>'}<span class="time">${time()}</span><span class="stop"></span></button>`;
  if(busy())return `<button class="go busy" disabled><span>${S.st==='load'?'Lädt …':S.st==='finish'?'Abschluss …':`Korrigiere mit ${S.rev} …`}</span></button>`;
  return `<button class="go" data-act="mic" aria-label="Diktat starten" ${locked()?'disabled':''}>${svg(I.mic)}</button>`;
 }
@@ -154,7 +155,7 @@ function alt(){
 }
 const WHY={alt:'So sieht die Tastatur jetzt aus: alle Tasten in jedem Zustand.',
  komp:'Eine Zeile für Korrektur und Status, eine für die Tasten. Die Vorschau nutzt beim Diktat die obere Zeile.',
- min:'Nur eine Zeile. Der Stift ist grün, wenn die Korrektur an ist. Name und Anbieter sieht man im Ruhezustand nicht.'};
+ min:'Nur eine Zeile. Anbieter und Sprachcode fehlen bewusst, weil sie sich nur durch dich ändern. Der Stift ist grün, wenn die Korrektur an ist.'};
 function draw(){
  const f=document.activeElement?.closest?.('#kb')&&document.activeElement.dataset.act;
  $('#kb').innerHTML=S.ver==='alt'?alt():neu();
@@ -170,7 +171,7 @@ function level(){document.querySelectorAll('.bars i').forEach((b,i,a)=>{const c=
 function set(st,o={}){Object.assign(S,{st,msg:'',reason:'',undo:null,note:''},o);draw()}
 function idle(msg='',o={}){halt();S.said='';set('idle',{msg,...o})}
 function record(){set('rec',{});level();every(()=>{S.sec++;const t=$('.time');if(t)t.textContent=time();},1000);every(level,90)}
-function start(){halt();S.said='';S.sec=0;set('load');later(()=>{record();const w=RAW.split(' ');let i=0;every(()=>{if(i<w.length){S.said+=(i?' ':'')+w[i++];draw();level()}},260)},500)}
+function start(){halt();S.said='';S.sec=0;set('load');later(()=>{S.link=S.prov==='vosk'||S.prov==='mock';record();const w=RAW.split(' ');let i=0;later(()=>{S.link=true;draw();level()},S.link?0:1500);every(()=>{if(S.link&&i<w.length){S.said+=(i?' ':'')+w[i++];draw();level()}},260)},500)}
 function insert(t){S.before=S.field;S.field+=(S.field&&!/\s$/.test(S.field)?' ':'')+t}
 function stop(){halt();if(!S.said)return idle('Keine Sprache erkannt');set('finish');later(()=>{if(!S.corr){insert(S.said);return idle('Eingefügt')}set('corr');later(()=>{const raw=S.said;insert(FIX);idle('Korrigiert eingefügt',{undo:raw})},2200)},600)}
 const A={mic:()=>S.st==='rec'?stop():start(),cancel:()=>idle('Abgebrochen'),
@@ -187,8 +188,8 @@ addEventListener('pointerup',()=>{clearTimeout(hold);clearInterval(hold)});addEv
 $('#kb').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.disabled||held&&b.dataset.act==='del')return;
  if(b.dataset.style!=null){S.corr=b.dataset.style;return idle(S.corr?'Korrektur an · '+S.corr:'Korrektur aus')}A[b.dataset.act]?.()});
 $('#ver').addEventListener('click',e=>{const v=e.target.dataset.ver;if(v){S.ver=v;draw()}});
-function scene(v){halt();S.said='';S.sec=0;
- if(v==='rec'){S.said=RAW;S.sec=14;record()}else if(v==='wait')record();
+function scene(v){halt();S.said='';S.sec=0;S.link=v!=='conn';
+ if(v==='rec'){S.said=RAW;S.sec=14;record()}else if(v==='wait'||v==='conn')record();
  else if(v==='finish'||v==='corr'){S.said=RAW;set(v)}
  else if(v==='done'){S.field='';insert(FIX);set('idle',{msg:'Korrigiert eingefügt',undo:RAW})}
  else if(v==='error'){S.field='';insert(RAW);set('idle',{msg:'Korrektur nicht verfügbar · Original eingefügt',reason:'Grund: rate_limit_exceeded'})}
