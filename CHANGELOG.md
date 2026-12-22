@@ -2,6 +2,10 @@
 
 Die Einträge beschreiben den Entwicklungsverlauf. Die Zuordnung früherer Beobachtungen zu veröffentlichten Builds ist offen.
 
+## Unveröffentlicht
+
+- Android: Die Taste zur vorherigen Tastatur reagiert jetzt immer. Bisher konnte sie ins Leere laufen, wenn Android Sona selbst als vorherige Tastatur führte.
+
 ## v0.3.3 – Neue Android-Oberfläche und einheitliche Namen
 
 - Android: Die App hat jetzt eine Startseite mit Menü. Spracherkennung, Korrektur, Konten und Diagnose haben eigene Seiten. Die Einrichtung erscheint nur, solange etwas fehlt.
