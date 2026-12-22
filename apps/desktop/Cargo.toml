@@ -6,17 +6,17 @@ resolver = "3"
 name = "sona-desktop"
 version = "0.4.0-dev"
 edition = "2021"
-rust-version = "1.89"
+rust-version = "1.100"
 publish = false
 
 [build-dependencies]
-tauri-build = "2.6"
+tauri-build = "2.8"
 
 [dependencies]
 sona-core = { path = "../../crates/sona-core" }
 sona-mock = { path = "../../crates/sona-mock" }
 serde = { version = "1", features = ["derive"] }
-tauri = { version = "2.11", features = ["tray-icon"] }
+tauri = { version = "2.13", features = ["tray-icon"] }
 tokio = { version = "1", features = ["macros", "sync", "time"] }
 
 [target.'cfg(windows)'.dependencies]
