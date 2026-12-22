@@ -19,6 +19,19 @@ internal val Context.mode: Mode get() {
     val old = if (prefs.getBoolean("mock",false)) Mode.MOCK else Mode.VOSK
     return Mode.entries.firstOrNull { it.name == prefs.getString("provider",old.name) } ?: Mode.VOSK
 }
+internal fun Context.useMode(mode:Mode)=prefs.edit().putString("provider",mode.name).apply()
+
+/** The mock replaces the provider for tests and gives it back afterwards. */
+internal fun Context.useMock(on:Boolean){
+    if(on==(mode==Mode.MOCK))return
+    if(on)prefs.edit().putString("providerBeforeMock",mode.name).putString("provider",Mode.MOCK.name).apply()
+    else useMode(Mode.entries.firstOrNull{it.name==prefs.getString("providerBeforeMock",null) && it!=Mode.MOCK} ?: Mode.VOSK)
+}
+/** After signing out. Also applies to the provider that waits behind the mock. */
+internal fun Context.leaveMode(gone:Mode){
+    if(mode==gone)useMode(Mode.VOSK)
+    if(prefs.getString("providerBeforeMock",null)==gone.name)prefs.edit().remove("providerBeforeMock").apply()
+}
 
 /** The same thread owns the Rust engine for the setup screen and keyboard. */
 internal object Account {
@@ -30,7 +43,8 @@ internal object Account {
     private const val provider="AndroidKeyStore"
     private var epoch=0L
     private var configured=false
-    private var temporary=false
+    @Volatile var temporary=false
+        private set
     private fun file(c:Context)=AtomicFile(File(c.noBackupFilesDir,"voice.v1"))
     private fun keys()=KeyStore.getInstance(provider).apply { load(null) }
 
@@ -86,6 +100,9 @@ internal object Account {
         Bridge.loginFinish(code,target)
         synchronized(this){configured=true;temporary=false}
     }
+
+    @Synchronized fun signedIn(c:Context)=temporary ||
+        (file(c).exists() && try{decode(c).fill(0);true}catch(_:Exception){false})
 
     @Synchronized fun status(c:Context):String {
         if(temporary)return "Zugang nur für diese App-Sitzung"

@@ -41,7 +41,7 @@ class Keyboard : InputMethodService() {
     private val worker=Account.worker
     private val changed=SharedPreferences.OnSharedPreferenceChangeListener { _,key ->
         if(key=="provider"){discard();idle()}
-        if(key=="correction" && active==null)idle()
+        if(key?.startsWith("correction")==true && active==null)idle()
     }
     override fun onCreate(){super.onCreate();prefs.registerOnSharedPreferenceChangeListener(changed)}
     private val main=Handler(Looper.getMainLooper())
@@ -55,6 +55,7 @@ class Keyboard : InputMethodService() {
     private lateinit var status: TextView
     private lateinit var toggle: Button
     private lateinit var controls: LinearLayout
+    private lateinit var picker: ScrollView
     private lateinit var level: Level
     private lateinit var enter: Button
     private var keys=emptyList<Button>()
@@ -72,7 +73,12 @@ class Keyboard : InputMethodService() {
         val state=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER_VERTICAL}
         state.addView(status,-1,-2)
         state.addView(level,LinearLayout.LayoutParams(-1,dp(20)).apply{topMargin=dp(4)})
-        toggle=action("",slate,Color.WHITE){switchCorrection()}.apply{textSize=13f}
+        toggle=action("",slate,Color.WHITE){switchCorrection()}.apply {
+            textSize=13f
+            maxLines=1
+            maxWidth=dp(180)
+            ellipsize=TextUtils.TruncateAt.END
+        }
         top.addView(state,LinearLayout.LayoutParams(0,-2,1f))
         top.addView(toggle,LinearLayout.LayoutParams(-2,dp(48)).apply{leftMargin=dp(8)})
         panel.addView(top,-1,-2)
@@ -115,6 +121,8 @@ class Keyboard : InputMethodService() {
         controls.addView(row,-1,-2)
         controls.addView(editingKeys(),LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(7)})
         panel.addView(controls,-1,-2)
+        picker=ScrollView(this).apply{visibility=View.GONE}
+        panel.addView(picker,-1,-2)
         idle()
         // The system insets replace the padding of the view that takes them, so the panel needs a frame.
         return FrameLayout(this).apply {
@@ -197,6 +205,7 @@ class Keyboard : InputMethodService() {
         if(!::preview.isInitialized)return
         status.text=mode.badge
         level.visibility=View.GONE
+        closePicker()
         preview.minLines=1
         val locked=blocked()
         preview.text=when {
@@ -224,11 +233,22 @@ class Keyboard : InputMethodService() {
             it.alpha=if(it.isEnabled)1f else .45f
         }
         val on=Corrections.enabled(this)
-        toggle.text=if(on)"Korrektur an" else "Korrektur aus"
+        val styles=Corrections.styles(this)
+        val choice=styles.size>1
+        val style=Corrections.style(this).name
+        toggle.text=when {
+            !choice -> if(on)"Korrektur an" else "Korrektur aus"
+            on -> "$style  ▾"
+            else -> "Korrektur aus  ▾"
+        }
         toggle.background=InsetDrawable(box(if(on)mint else slate,12),0,dp(6),0,dp(6))
         toggle.setPadding(dp(12),0,dp(12),0)
         toggle.setTextColor(if(on)ink else Color.WHITE)
-        toggle.contentDescription=if(on)"Korrektur ausschalten" else "Korrektur einschalten"
+        toggle.contentDescription=when {
+            choice -> "Korrektur wählen, aktuell "+if(on)style else "aus"
+            on -> "Korrektur ausschalten"
+            else -> "Korrektur einschalten"
+        }
         toggle.isEnabled=active==null
         toggle.alpha=if(toggle.isEnabled)1f else .6f
     }
@@ -371,13 +391,49 @@ class Keyboard : InputMethodService() {
 
     private fun switchCorrection() {
         if(active!=null)return
-        if(Corrections.enabled(this)){
+        if(Corrections.styles(this).size>1){
+            if(picker.visibility==View.VISIBLE)idle() else openPicker()
+        }else if(Corrections.enabled(this)){
             Corrections.disable(this)
             idle("Korrektur aus")
         }else{
             Corrections.enable(this)
             idle("Korrektur an · "+Corrections.reviser(this).badge)
         }
+    }
+
+    /** Takes the place of the keys, so the keyboard keeps its height and needs no extra window. */
+    private fun openPicker() {
+        val on=Corrections.enabled(this)
+        val current=Corrections.style(this).id
+        val list=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
+        fun entry(title:String,chosen:Boolean,pick:()->Unit)=list.addView(
+            action(if(chosen)"✓   $title" else title,if(chosen)mint else slate,if(chosen)ink else Color.WHITE,pick).apply {
+                isSelected=chosen
+                contentDescription=title
+            },LinearLayout.LayoutParams(-1,dp(48)).apply{if(list.childCount>0)topMargin=dp(4)})
+        entry("Aus",!on){
+            Corrections.disable(this)
+            idle("Korrektur aus")
+        }
+        Corrections.styles(this).forEach { style ->
+            entry(style.name,on && style.id==current){
+                Corrections.useStyle(this,style.id)
+                Corrections.enable(this)
+                idle("Korrektur an · "+style.name)
+            }
+        }
+        picker.removeAllViews()
+        picker.addView(list)
+        picker.layoutParams=picker.layoutParams.apply{height=controls.height}
+        controls.visibility=View.GONE
+        picker.visibility=View.VISIBLE
+        picker.scrollTo(0,0)
+        status.text="Korrektur wählen"
+    }
+    private fun closePicker() {
+        picker.visibility=View.GONE
+        controls.visibility=View.VISIBLE
     }
 
     private fun capture(t:Turn) {

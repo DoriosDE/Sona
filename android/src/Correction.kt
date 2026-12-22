@@ -1,23 +1,64 @@
 package de.sona.ime
 
 import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
 
 internal enum class Reviser(val title:String,val badge:String){
-    ANTHROPIC("Claude Haiku 4.5","Haiku 4.5"), OPENAI("OpenAI · ChatGPT-Abo","OpenAI")
+    ANTHROPIC("Claude Haiku 4.5","Haiku 4.5"), OPENAI("OpenAI","OpenAI")
 }
+
+/** A named correction prompt. An empty [text] stands for the standard text from Rust. */
+internal class Style(val id:Int,val name:String,val text:String)
 
 internal object Corrections {
     private const val ENABLED="correction"
     private const val PROMPT="correctionPrompt"
+    private const val NAME="correctionPromptName"
+    private const val STYLES="correctionStyles"
+    private const val STYLE="correctionStyle"
     private const val PROVIDER="correctionProvider"
     const val unavailable="selected model is no longer available"
-    fun prompt(c:Context)=c.prefs.getString(PROMPT,null).orEmpty()
-    fun savePrompt(c:Context,value:String){
+
+    /** Always exists. Its text stays where the single prompt of earlier versions was saved. */
+    const val CAVEMAN=0
+    fun styles(c:Context):List<Style> {
+        val more=try {
+            val all=JSONArray(c.prefs.getString(STYLES,null) ?: "[]")
+            List(all.length()){all.getJSONObject(it).run{Style(getInt("id"),getString("name"),getString("text"))}}
+        } catch(_:org.json.JSONException){emptyList()}
+        val first=Style(CAVEMAN,c.prefs.getString(NAME,null) ?: "Caveman",c.prefs.getString(PROMPT,null).orEmpty())
+        return listOf(first)+more
+    }
+    fun style(c:Context):Style {
+        val all=styles(c)
+        return all.firstOrNull{it.id==c.prefs.getInt(STYLE,CAVEMAN)} ?: all.first()
+    }
+    fun useStyle(c:Context,id:Int)=c.prefs.edit().putInt(STYLE,id).apply()
+    /** Replaces the style [id], or adds and selects a new one for null. */
+    fun saveStyle(c:Context,id:Int?,name:String,text:String){
         val edit=c.prefs.edit()
-        if(value.isBlank() || value==Bridge.defaultPrompt()) edit.remove(PROMPT)
-        else edit.putString(PROMPT,value)
+        val more=styles(c).drop(1)
+        if(id==CAVEMAN){
+            edit.putString(NAME,name)
+            if(text==Bridge.defaultPrompt())edit.remove(PROMPT) else edit.putString(PROMPT,text)
+        } else if(id!=null)edit.putString(STYLES,json(more.map{if(it.id==id)Style(id,name,text) else it}))
+        else {
+            val next=(more.maxOfOrNull{it.id} ?: CAVEMAN)+1
+            edit.putString(STYLES,json(more+Style(next,name,text))).putInt(STYLE,next)
+        }
         edit.apply()
     }
+    fun deleteStyle(c:Context,id:Int){
+        val edit=c.prefs.edit().putString(STYLES,json(styles(c).drop(1).filter{it.id!=id}))
+        if(style(c).id==id)edit.putInt(STYLE,CAVEMAN)
+        edit.apply()
+    }
+    private fun json(all:List<Style>)=JSONArray(all.map{
+        JSONObject().put("id",it.id).put("name",it.name).put("text",it.text)
+    }).toString()
+    private fun prompt(c:Context)=style(c).text
+
     fun enabled(c:Context)=c.prefs.getBoolean(ENABLED,false)
     fun enable(c:Context)=c.prefs.edit().putBoolean(ENABLED,true).apply()
     fun disable(c:Context)=c.prefs.edit().putBoolean(ENABLED,false).apply()
@@ -57,7 +98,3 @@ internal object Corrections {
     }
 
 }
-
-/** An account is offered as soon as its provider is selected, even while the correction is off. */
-internal val Context.chatgpt get()=mode==Mode.OPENAI || Corrections.reviser(this)==Reviser.OPENAI
-internal val Context.claude get()=mode==Mode.CLOUD || Corrections.reviser(this)==Reviser.ANTHROPIC

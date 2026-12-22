@@ -4,13 +4,16 @@ Die Einträge beschreiben den Entwicklungsverlauf. Die Zuordnung früherer Beoba
 
 ## Unveröffentlicht
 
-- Android: Die Anmeldungen bei ChatGPT und Claude stehen in einem eigenen Abschnitt „Konten“. Jedes Konto nennt seinen Zweck und erscheint, sobald der Anbieter ausgewählt ist.
-- Android: „Korrekturmodell wählen“ steht bei der Diktatkorrektur und erscheint nur, wenn dort OpenAI ausgewählt ist.
-- Android: Nach der Anmeldung bei ChatGPT erscheint „Von ChatGPT abmelden“ sofort.
+- Android: Die App hat jetzt eine Startseite mit Menü. Spracherkennung, Korrektur, Konten und Diagnose haben eigene Seiten. Die Einrichtung erscheint nur, solange etwas fehlt.
+- Android: Die Seite „Konten“ zeigt ChatGPT und Claude mit Zweck und Status. Fehlt eine benötigte Anmeldung, weist Sona darauf hin.
+- Android: Mehrere Korrekturanweisungen mit eigenem Namen. Anfangs gibt es nur „Caveman“, eine bereits angepasste Anweisung bleibt darin erhalten. Ab zwei Anweisungen wechselt die Korrekturtaste auf der Tastatur zwischen ihnen.
+- Android: Die Abmeldung ändert nur, was das Konto genutzt hat. Bisher wechselte die Spracherkennung nach der Abmeldung von Claude immer zu Vosk, auch wenn OpenAI eingestellt war.
+- Android: Dunkelmodus nach Systemeinstellung.
+- Android: Der Mock ist ein Testmodus auf der Seite „Diagnose“.
 - Tastatur: Die Vorschau wächst auf bis zu vier Zeilen und zeigt immer die neuesten Wörter.
 - Tastatur: Neue Tasten „Löschen“, „Leerzeichen“ und „Enter“. „Enter“ übernimmt die Aktion des Feldes, z. B. „Suchen“.
 - Tastatur: Pegelanzeige während der Aufnahme, Vibration bei Aufnahmestart und Stopp.
-- Tastatur: Verständlicher Status statt Messwerten. Die Zeiten stehen in der Sona-App unter „Letzte Zeiten und Korrekturdiagnose“.
+- Tastatur: Verständlicher Status statt Messwerten. Die Zeiten stehen in der Sona-App auf der Seite „Diagnose“.
 - Tastatur: „Korrektur an/aus“ hat eine größere Tippfläche.
 - Tastatur: Der Inhalt hält Abstand zum Rand.
 - Android: Das Probefeld in der Sona-App bleibt über der Tastatur sichtbar.
