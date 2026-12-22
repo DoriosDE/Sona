@@ -445,7 +445,6 @@ class Setup : Activity() {
                     state.signedIn==true -> buttons(act("Abmelden",false){accounts.signOut(r)},act("Neu anmelden",false,signIn))
                     else -> buttons(act("Im Browser anmelden",uses.isNotEmpty(),signIn))
                 },16)
-                if(!openai && !state.pending)put(act("Token manuell einrichten",false){accounts.credentials()},8)
             },16)
         }
         live.put(note("Zugangsdaten liegen verschlüsselt auf diesem Gerät. Vosk braucht kein Konto."),16)

@@ -43,8 +43,6 @@ internal object Account {
     private const val provider="AndroidKeyStore"
     private var epoch=0L
     private var configured=false
-    @Volatile var temporary=false
-        private set
     private fun file(c:Context)=AtomicFile(File(c.noBackupFilesDir,"voice.v1"))
     private fun keys()=KeyStore.getInstance(provider).apply { load(null) }
 
@@ -98,14 +96,13 @@ internal object Account {
         check(id.isNotEmpty()){"expired"}
         val target=synchronized(this){Rotation(c.applicationContext,id,epoch+1,true)}
         Bridge.loginFinish(code,target)
-        synchronized(this){configured=true;temporary=false}
+        synchronized(this){configured=true}
     }
 
-    @Synchronized fun signedIn(c:Context)=temporary ||
-        (file(c).exists() && try{decode(c).fill(0);true}catch(_:Exception){false})
+    @Synchronized fun signedIn(c:Context)=
+        file(c).exists() && try{decode(c).fill(0);true}catch(_:Exception){false}
 
     @Synchronized fun status(c:Context):String {
-        if(temporary)return "Zugang nur für diese App-Sitzung"
         if(!file(c).exists())return "Kein Zugang gespeichert"
         val data=decode(c)
         try {
@@ -113,20 +110,6 @@ internal object Account {
             return if(expiry>0) "OAuth gespeichert · Letzter Access-Token bis "+java.text.DateFormat.getDateTimeInstance().format(java.util.Date(expiry))
                 else "OAuth gespeichert · Noch nicht geprüft"
         } finally {data.fill(0)}
-    }
-
-    @Synchronized fun install(c:Context,id:String,token:ByteArray) {
-        require(id.length<=1024 && id.all{it.code in 33..126})
-        require(token.size in 1..16384 && token.all{it.toInt() in 33..126})
-        if(id.isEmpty())check(!file(c).exists()){"logout"}
-        val next=epoch+1
-        if(id.isNotEmpty())write(c,id,token,0)
-        epoch=next
-        configured=false
-        Bridge.forget()
-        Bridge.configure(id,token,if(id.isEmpty())null else Rotation(c.applicationContext,id,next))
-        configured=true
-        temporary=id.isEmpty()
     }
 
     @Synchronized fun restore(c:Context){
@@ -152,7 +135,6 @@ internal object Account {
         lastReport=""
         epoch++
         configured=false
-        temporary=false
         Bridge.forget()
         val ks=keys()
         if(ks.containsAlias(alias))ks.deleteEntry(alias)

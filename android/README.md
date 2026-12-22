@@ -90,7 +90,7 @@ Experimentell. Auf der Seite „Spracherkennung“ „OpenAI“ antippen, die Ü
 ## Anthropic Voice einrichten
 
 1. Auf der Seite „Spracherkennung“ „Anthropic“ antippen und die Übertragung an den Cloud-Dienst bestätigen. Die Einstellung gilt für die gesamte Tastatur. Der aktive Modus steht über der Vorschau. Die bisherige Mock-Einstellung bleibt beim Update erhalten.
-2. Unter „Konten“ bei Claude „Im Browser anmelden“ wählen, den Hinweis prüfen und bei entsprechender Genehmigung den Browser öffnen. Auf claude.ai anmelden und den angezeigten Code vollständig kopieren. Über die App-Übersicht zu Sona zurückkehren, „Code eingeben“ wählen und mit „Übernehmen“ bestätigen. Alternativ gibt es „Token manuell einrichten“. Das Eingabefeld ist verdeckt, Android-Autofill und das Speichern des Feldinhalts sind deaktiviert. Bei Bedarf zum Eingeben über „Wechsel“ eine vertrauenswürdige Tastatur wählen. Keine Geheimnisse im Chat, in Fehlerberichten oder in Screenshots teilen.
+2. Unter „Konten“ bei Claude „Im Browser anmelden“ wählen, den Hinweis prüfen und bei entsprechender Genehmigung den Browser öffnen. Auf claude.ai anmelden und den angezeigten Code vollständig kopieren. Über die App-Übersicht zu Sona zurückkehren, „Code eingeben“ wählen und mit „Übernehmen“ bestätigen. Das Eingabefeld ist verdeckt, Android-Autofill und das Speichern des Feldinhalts sind deaktiviert. Bei Bedarf zum Eingeben über „Wechsel“ eine vertrauenswürdige Tastatur wählen. Keine Geheimnisse im Chat, in Fehlerberichten oder in Screenshots teilen.
 3. „Voice ohne Mikrofon prüfen“ auf der Seite „Diagnose“ öffnet eine echte TLS-Verbindung. Der Provider überträgt Authentifizierung, Protokollparameter und eine kurze synthetische Stille. Diese Prüfung öffnet kein Mikrofon und bestätigt nur den Verbindungsaufbau. Sie kann eine Token-Erneuerung auslösen.
 4. Zum Diktieren „Start“ drücken. Erst nach „Jetzt sprechen …“ sprechen. Sona überträgt das Mikrofon-Audio mit 16 kHz über WebSocket an Anthropic. Bereits gesendete Audiodaten lassen sich durch „Abbruch“ nicht zurückholen.
 5. „Abmelden“ unter „Konten“ entfernt die Anmeldung und den zugehörigen Schlüssel vom Gerät. Die Abmeldung widerruft keine bereits ausgestellten Berechtigungen beim Anbieter. Ein einfacher Wechsel zu Vosk behält den Zugang für eine spätere Auswahl.
@@ -99,15 +99,11 @@ Experimentell. Auf der Seite „Spracherkennung“ „OpenAI“ antippen, die Ü
 
 Der private Sprachdienst ist experimentell. [Anthropics Regeln](https://code.claude.com/docs/en/legal-and-compliance) schließen das Anbieten eines Claude.ai-Logins in Drittanbieter-Apps aus. Die experimentelle Anmeldung verwendet die öffentliche Claude-Code-Client-ID aus Sona 0.1.3. Auch wenn der Browser Claude Code nennt, erhält Sona die Tokens. Nur einen ausdrücklich für diese Anwendung und den Voice-Dienst autorisierten Zugang verwenden. Weder ein gewöhnlicher API-Key noch ein Claude-Abo allein genügen. Keine Zugangsdaten anderer Apps oder parallel rotierende Refresh-Tokens übernehmen.
 
-| Auswahl | Eingabe | Speicherung |
-|---|---|---|
-| Browser | Code oder Code#state | Der Refresh-Token wird wie bei der manuellen OAuth-Eingabe verschlüsselt. |
-| Temporär | Voice-Access-Token ohne Bearer-Präfix | Nur im Arbeitsspeicher, bis zur Abmeldung, Ersetzung oder zum Prozessende. Bei Ablauf erneut einrichten. |
-| OAuth | Für Sona freigegebene Client-ID und eigener Refresh-Token | AES-256-GCM in einer privaten Datei außerhalb der Backups. Den Schlüssel erzeugt Android Keystore. Der Access-Token bleibt im Arbeitsspeicher. |
+Der Refresh-Token liegt mit AES-256-GCM verschlüsselt in einer privaten Datei außerhalb der Backups. Den Schlüssel erzeugt Android Keystore. Der Access-Token bleibt im Arbeitsspeicher.
 
 Der Rust-Kern tauscht den Code mit PKCE direkt bei Anthropic ein. Der Verifier verbleibt im Arbeitsspeicher. Ein mitgelieferter state muss zur Anmeldung passen. Nach zehn Minuten, Prozessende oder einem Einlöseversuch einen neuen Login starten. Abbruch und abgelehnte Codes lassen den bisherigen Zugang bestehen. Eine erfolgreiche Anmeldung garantiert keinen Zugriff auf Voice.
 
-Für den temporären Modus eine bestehende OAuth-Anmeldung vorher lokal entfernen. Bei der manuellen Token-Eingabe ersetzt das Übernehmen die bisherige lokale Anmeldung, auch wenn der Dienst die neue Anmeldung später ablehnt. Die Statuszeit ist die letzte bekannte Ablaufzeit des Access-Tokens. Es gibt keinen Klartext-Ersatzspeicher. Die App fordert keine biometrische Bestätigung an.
+Die Statuszeit ist die letzte bekannte Ablaufzeit des Access-Tokens. Es gibt keinen Klartext-Ersatzspeicher. Die App fordert keine biometrische Bestätigung an.
 
 Rust erneuert den Zugang bei Bedarf beim Verbindungsaufbau und berücksichtigt den Ablauf sowie einen begrenzten Wiederholungsversuch bei HTTP 401. Während die Tastatur ruht, erfolgt keine geplante Erneuerung. Die App schreibt rotierte Tokens über JNI atomar und prüft das Ergebnis durch Entschlüsselung. Eine Generationsnummer sperrt verspätete Schreibzugriffe nach Abmeldung oder Kontowechsel. Bei Ablehnung oder Verbindungsproblemen wechselt Sona nicht selbsttätig den Anbieter.
 

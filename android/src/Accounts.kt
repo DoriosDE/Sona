@@ -62,7 +62,6 @@ internal class Accounts(private val host:Activity,private val changed:()->Unit) 
                 }
             }.show()
     }
-    fun enterCode()=enter(false,true)
     fun cancelClaude()=claudeTask {Bridge.loginCancel();"Anmeldung abgebrochen."}
 
     /** Both accounts follow the same rule: whatever used the account is switched off, nothing else. */
@@ -84,13 +83,6 @@ internal class Accounts(private val host:Activity,private val changed:()->Unit) 
                 if(openai)openaiTask {OpenAi.logout(host)}
                 else claudeTask {Account.logout(host);"Lokal abgemeldet."}
             }.show()
-    }
-
-    fun credentials(){
-        AlertDialog.Builder(host).setTitle("Autorisierter Voice-Zugang")
-            .setItems(arrayOf("Access-Token · nur Arbeitsspeicher","OAuth · mit Token-Erneuerung")){_,which->
-                enter(which==1)
-            }.setNegativeButton("Zurück",null).show()
     }
 
     fun checkVoice()=claudeTask({voiceNote=it}) {
@@ -228,7 +220,7 @@ internal class Accounts(private val host:Activity,private val changed:()->Unit) 
     /** Worker thread. Fails if the saved access cannot be read. */
     private fun claudeNote():String {
         Account.status(host)
-        return if(Account.temporary)"Gilt nur für diese App-Sitzung." else ""
+        return ""
     }
 
     private fun claudeTask(show:(String)->Unit={claude.note=it},block:()->String){
@@ -244,7 +236,6 @@ internal class Accounts(private val host:Activity,private val changed:()->Unit) 
                     "transport failed","operation timed out"->"Verbindung fehlgeschlagen."
                     "server refused the request (HTTP 403)"->"Kein Zugriff auf Anthropic Voice."
                     "server refused the request (HTTP 429)"->"Limit erreicht. Später erneut versuchen."
-                    "logout"->"Vor einem temporären Zugang zuerst lokal abmelden."
                     else ->"Zugang oder Schlüsselspeicher prüfen."
                 }
             }catch(_:LinkageError){"Native Bibliothek fehlt"}
@@ -261,39 +252,29 @@ internal class Accounts(private val host:Activity,private val changed:()->Unit) 
         }
     }
 
-    private fun enter(renew:Boolean,browser:Boolean=false){
-        val fields=LinearLayout(host).apply {
-            orientation=LinearLayout.VERTICAL
-            setPadding(host.dp(20),host.dp(6),host.dp(20),0)
-            importantForAutofill=View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
-        }
-        fun field(title:String)=EditText(host).apply {
-            hint=title
+    fun enterCode(){
+        val code=EditText(host).apply {
+            hint="Code oder Code#state"
             isSaveEnabled=false
             inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             imeOptions=EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING or EditorInfo.IME_FLAG_NO_EXTRACT_UI
             setSingleLine()
         }
-        val client=field("Autorisierte Client-ID")
-        val secret=field(if(browser)"Code oder Code#state" else if(renew)"Refresh-Token" else "Voice-Access-Token")
-        if(renew)fields.addView(client)
-        fields.addView(secret)
-        val dialog=AlertDialog.Builder(host).setTitle(if(browser)"Autorisierungscode" else if(renew)"OAuth-Zugang" else "Temporärer Zugang")
-            .setMessage(if(browser)"Den vollständigen Code von Claude einfügen. Nur für diese Anmeldung gültig. Nach 10 Minuten oder einem Prozessneustart bitte neu anmelden." else if(renew)"Nur einen für Sona freigegebenen, separaten Zugang verwenden. Er wird verschlüsselt gespeichert und ersetzt die bisherige Anmeldung. Keine Tokens anderer Apps übernehmen." else "Ohne „Bearer“ eingeben. Gültig bis zum Ablauf, zur Abmeldung oder zum Ende des App-Prozesses.")
-            .setView(fields).setNegativeButton("Abbrechen",null)
+        val dialog=AlertDialog.Builder(host).setTitle("Autorisierungscode")
+            .setMessage("Den vollständigen Code von Claude einfügen. Nur für diese Anmeldung gültig. Nach 10 Minuten oder einem Prozessneustart bitte neu anmelden.")
+            .setView(LinearLayout(host).apply {
+                setPadding(host.dp(20),host.dp(6),host.dp(20),0)
+                importantForAutofill=View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
+                addView(code,Params(-1,-2))
+            }).setNegativeButton("Abbrechen",null)
             .setPositiveButton("Übernehmen",null).create()
         dialog.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        dialog.setOnDismissListener {client.text.clear();secret.text.clear()}
+        dialog.setOnDismissListener {code.text.clear()}
         dialog.show()
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-            val id=client.text.toString().trim()
-            if(renew && (id.isEmpty() || id.length>1024 || id.any{it.code !in 33..126})){
-                client.error="Client-ID prüfen"
-                return@setOnClickListener
-            }
-            val chars=secret.text
-            if(chars.isEmpty() || chars.length>(if(browser)16428 else 16384) || chars.any{it.code !in 33..126} || chars.startsWith("sk-ant-api")){
-                secret.error=if(browser)"Vollständigen Code ohne Leerzeichen einfügen" else "Voice-Token ohne Leerzeichen erforderlich"
+            val chars=code.text
+            if(chars.isEmpty() || chars.length>16428 || chars.any{it.code !in 33..126} || chars.startsWith("sk-ant-api")){
+                code.error="Vollständigen Code ohne Leerzeichen einfügen"
                 return@setOnClickListener
             }
             val bytes=ByteArray(chars.length){chars[it].code.toByte()}
@@ -301,10 +282,10 @@ internal class Accounts(private val host:Activity,private val changed:()->Unit) 
             dialog.dismiss()
             claudeTask {
                 try {
-                    if(browser)Account.complete(host,bytes) else Account.install(host,id,bytes)
+                    Account.complete(host,bytes)
                     claudeNote()
                 } catch(e:Exception){
-                    if(browser && e.message=="missing or invalid authorization")
+                    if(e.message=="missing or invalid authorization")
                         "Code ungültig oder abgelehnt. Bitte erneut bei Claude anmelden."
                     else throw e
                 }
