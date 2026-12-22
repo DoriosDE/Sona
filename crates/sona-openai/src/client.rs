@@ -10,6 +10,7 @@ use tokio::sync::watch;
 pub struct OpenAiClient {
     pub(crate) auth: OpenAiAuth,
     correction: Option<watch::Sender<ServiceAccess>>,
+    stt: Option<watch::Sender<ServiceAccess>>,
     #[cfg(feature = "correction")]
     /// `session-id` for model requests. ChatGPT routes its prompt cache on it.
     pub(crate) session: String,
@@ -33,6 +34,7 @@ impl OpenAiClient {
             http: Default::default(),
             correction: cfg!(feature = "correction")
                 .then(|| watch::channel(ServiceAccess::Unknown).0),
+            stt: cfg!(feature = "stt").then(|| watch::channel(ServiceAccess::Unknown).0),
         }
     }
 
@@ -65,14 +67,16 @@ impl OpenAiClient {
 
     pub fn capabilities(&self) -> OpenAiCapabilities {
         let signed_out = *self.auth_status().borrow() == AuthStatus::SignInRequired;
+        let access = |state: &watch::Sender<ServiceAccess>| {
+            if signed_out {
+                ServiceAccess::Unauthorized
+            } else {
+                *state.borrow()
+            }
+        };
         OpenAiCapabilities {
-            correction: self.correction.as_ref().map(|state| {
-                if signed_out {
-                    ServiceAccess::Unauthorized
-                } else {
-                    *state.borrow()
-                }
-            }),
+            stt: self.stt.as_ref().map(access),
+            correction: self.correction.as_ref().map(access),
         }
     }
 
@@ -108,6 +112,13 @@ impl OpenAiClient {
     #[cfg(feature = "correction")]
     pub(crate) fn record_correction(&self, access: ServiceAccess) {
         if let Some(state) = &self.correction {
+            state.send_replace(access);
+        }
+    }
+
+    #[cfg(feature = "stt")]
+    pub(crate) fn record_stt(&self, access: ServiceAccess) {
+        if let Some(state) = &self.stt {
             state.send_replace(access);
         }
     }

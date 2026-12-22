@@ -23,7 +23,7 @@ sona-cli auth-check (--token-helper ABSOLUTE_PATH | --oauth-dir ABSOLUTE_DIR)
 sona-cli correct [lang] --model (claude-haiku-4-5-20251001 | scripted) [--token-helper ABSOLUTE_PATH | --oauth-dir ABSOLUTE_DIR]
 Input: raw s16le mono 16 kHz via stdin. EOF finalizes. Ctrl+C cancels.
 correct reads UTF-8 text via stdin and sends only that text to Claude. scripted runs offline.
-sona-cli openai --help shows the OpenAI commands (ChatGPT plan, text correction only).
+sona-cli openai --help shows the OpenAI commands (ChatGPT plan, text correction, experimental transcription).
 demo uses synthetic silence and the mock provider. No network.
 anthropic sends audio to an unofficial remote service and requires SONA_VOICE_TOKEN, OAuth or a trusted helper.
 Use only when authorized. Never pass secrets as arguments.";

@@ -50,6 +50,12 @@ jobs:
             echo "Unexpected provider or WebSocket dependency in the OpenAI build"
             exit 1
           fi
+      - name: Test transcription alone and together with correction
+        run: |
+          for features in stt stt,correction; do
+            cargo +1.89.0 clippy --locked -p sona-openai --no-default-features --features $features --all-targets -- -D warnings
+            cargo +1.89.0 test --locked -p sona-openai --no-default-features --features $features
+          done
   desktop:
     strategy:
       fail-fast: false

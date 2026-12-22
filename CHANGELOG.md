@@ -2,13 +2,16 @@
 
 Die Einträge beschreiben den Entwicklungsverlauf. Die Zuordnung früherer Beobachtungen zu veröffentlichten Builds ist offen.
 
-## v0.3.1 – Kürzere Wartezeiten beim Diktat
+## v0.3.1 – Kürzere Wartezeiten, Live-Transkription mit OpenAI in der CLI
 
 - Die Tastatur nimmt sofort auf, während die Verbindung zu Anthropic noch aufgebaut wird. Sona puffert bis zu 15 Sekunden und sendet sie danach. Scheitert die Verbindung, geht das Gesprochene verloren.
 - Beim Einblenden der Tastatur erneuert Sona ein fehlendes oder abgelaufenes Anthropic-Token vorab. Audio wird dabei nicht gesendet.
 - Bei der Korrektur mit OpenAI erneuert Sona das Token schon während der Aufnahme statt erst nach dem Stopp.
 - Folgende Korrekturen mit Claude verwenden die offene HTTP-Verbindung wieder.
 - Nach einem kurzen Diktat mit langsamem Verbindungsaufbau wartet Sona länger auf den Endtext, damit das vorab Gesprochene vollständig ankommt.
+- Experimentell: `sona-cli openai stt` transkribiert mit der ChatGPT-Anmeldung live über `gpt-live-transcribe`. OpenAI dokumentiert diesen Zugang für Apps nicht, die Abrechnung ist ungeklärt.
+- `sona-openai` hat dafür das Cargo-Feature `stt`. Android bindet es noch nicht ein.
+- Android-VersionCode 30.
 
 ## v0.3.0 – OpenAI als zweiter Korrekturprovider
 

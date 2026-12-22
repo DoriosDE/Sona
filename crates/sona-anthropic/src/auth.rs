@@ -253,7 +253,7 @@ impl Manager {
 
     /// Nobody waits for this result. Being offline here must not delay the next real use.
     async fn warm_up(&mut self) {
-        let cooling = self.retry.as_ref().is_some_and(|(t, _)| Instant::now() < *t);
+        let cooling = matches!(&self.retry, Some((t, _)) if Instant::now() < *t);
         let _ = self.get(None).await;
         if !cooling && matches!(self.retry, Some((_, Error::Transport | Error::Timeout))) {
             self.retry = None;

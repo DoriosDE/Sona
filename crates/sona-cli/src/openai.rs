@@ -8,7 +8,8 @@ use serde::{Deserialize, Serialize};
 use sona_anthropic::SecureStorage;
 use sona_core::{Correction, Error, Outcome, Result};
 use sona_openai::{
-    revoke, OpenAiAccount, OpenAiClient, OpenAiCorrector, OpenAiOAuth, OpenAiSource, RefreshStore,
+    revoke, OpenAiAccount, OpenAiClient, OpenAiCorrector, OpenAiOAuth, OpenAiSource, OpenAiStt,
+    RefreshStore,
 };
 use std::{
     fs::File,
@@ -25,10 +26,13 @@ const SIGN_IN_TIMEOUT: Duration = Duration::from_secs(300);
 pub const HELP: &str = "sona-cli openai login --profile-dir ABSOLUTE_DIR
 sona-cli openai (status | logout | models) --profile-dir ABSOLUTE_DIR
 sona-cli openai correct [lang] --model SLUG --profile-dir ABSOLUTE_DIR
+sona-cli openai stt [lang] --profile-dir ABSOLUTE_DIR
 login signs in with ChatGPT (Codex client). It prints a link:
 open it in a browser on this computer, the answer arrives on localhost:1455 or 1457.
-Sona uses your ChatGPT plan, never an API key or API billing.
-correct reads UTF-8 text via stdin and sends only that text to the selected OpenAI model.";
+Sona signs in with your ChatGPT plan and never uses an API key.
+correct reads UTF-8 text via stdin and sends only that text to the selected OpenAI model.
+stt is experimental: it reads raw s16le mono 16 kHz via stdin and sends the audio to an OpenAI
+service that is not documented for apps with a ChatGPT sign-in.";
 
 /// What the profile keeps: the ChatGPT account id and the refresh token.
 #[derive(Default, Serialize, Deserialize)]
@@ -141,7 +145,8 @@ fn parse(mut args: impl Iterator<Item = String>) -> Result<Options> {
         ..Options::default()
     };
     let mut args = args.peekable();
-    if o.command == "correct" && args.peek().is_some_and(|a| !a.starts_with('-')) {
+    let spoken = matches!(o.command.as_str(), "correct" | "stt");
+    if spoken && args.peek().is_some_and(|a| !a.starts_with('-')) {
         o.language = args.next();
     }
     while let Some(flag) = args.next() {
@@ -157,7 +162,7 @@ fn parse(mut args: impl Iterator<Item = String>) -> Result<Options> {
     }
     let known = matches!(
         o.command.as_str(),
-        "login" | "status" | "logout" | "models" | "correct"
+        "login" | "status" | "logout" | "models" | "correct" | "stt"
     );
     if !known || o.dir.is_none() || (o.command == "correct" && o.model.is_none()) {
         return Err(Error::Protocol);
@@ -200,6 +205,7 @@ pub async fn run(args: impl Iterator<Item = String>) -> Result<()> {
             Ok(())
         }
         "correct" => correct(&o, &dir).await,
+        "stt" => stt(&o, &dir).await,
         _ => Err(Error::Protocol),
     }
 }
@@ -230,7 +236,7 @@ async fn login(dir: &Path) -> Result<()> {
     match result {
         Ok((account, _)) => {
             eprintln!(
-                "Signed in (account {}). Sona may now use your ChatGPT plan for text correction.",
+                "Signed in (account {}). Sona may now use this account for text correction and, if you start it, transcription.",
                 account.account_id.as_deref().unwrap_or("unknown")
             );
             Ok(())
@@ -274,6 +280,15 @@ async fn logout(dir: &Path) -> Result<()> {
         None => println!("Signed out."),
     }
     Ok(())
+}
+
+async fn stt(o: &Options, dir: &Path) -> Result<()> {
+    let language = o.language.as_deref().unwrap_or("de");
+    let client = Arc::new(Profile::open(dir, false)?.client()?);
+    let provider = Arc::new(OpenAiStt::with_client(client));
+    let result = crate::dictate("openai", language, provider.clone()).await;
+    eprintln!("{}", provider.report());
+    result
 }
 
 async fn correct(o: &Options, dir: &Path) -> Result<()> {
@@ -344,6 +359,9 @@ mod tests {
         assert_eq!(o.model.as_deref(), Some("gpt-x"));
         assert_eq!(o.dir, Some("/p".into()));
         assert!(parse(args(&["login", "--profile-dir", "/p"])).is_ok());
+        let o = parse(args(&["stt", "de", "--profile-dir", "/p"])).unwrap();
+        assert_eq!(o.language.as_deref(), Some("de"));
+        assert!(parse(args(&["stt", "--model", "x", "--profile-dir", "/p"])).is_err());
         for bad in [
             &["login", "--device", "--profile-dir", "/p"][..],
             &[][..],
