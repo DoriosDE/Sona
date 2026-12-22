@@ -10,7 +10,7 @@ Seit v0.1.11 verwenden Tastatur und Verbindungstest die primäre Android-Systems
 
 ## ADR-003 – Native Live-Vorschau
 
-Seit v0.1.10 verwendet der Anthropic-Modus Servertexte ohne lokale Vosk-Zwischenstufe. [Diagnose und offene Prüfungen](ANDROID_POC.md).
+Seit v0.1.10 verwendet der Anthropic-Modus Servertexte ohne lokale Vosk-Zwischenstufe. [Abnahme und offene Prüfungen](../apps/android/README.md#abnahme-auf-echter-hardware).
 
 ## ADR-004 – Diktatkorrektur zuerst auf Android
 

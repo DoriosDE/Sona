@@ -1795,6 +1795,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "sona-android"
+version = "0.3.4"
+dependencies = [
+ "jni",
+ "sona-anthropic",
+ "sona-core",
+ "sona-mock",
+ "sona-openai",
+ "sona-vosk",
+ "tokio",
+ "zeroize",
+]
+
+[[package]]
 name = "sona-anthropic"
 version = "0.3.4"
 dependencies = [
@@ -1838,20 +1852,6 @@ dependencies = [
  "async-trait",
  "thiserror 2.0.21",
  "tokio",
-]
-
-[[package]]
-name = "sona-ime"
-version = "0.3.4"
-dependencies = [
- "jni",
- "sona-anthropic",
- "sona-core",
- "sona-mock",
- "sona-openai",
- "sona-vosk",
- "tokio",
- "zeroize",
 ]
 
 [[package]]

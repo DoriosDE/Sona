@@ -4,9 +4,9 @@ Der Workspace enthält den plattformunabhängigen Diktierkern, drei Provider und
 
 ## Projektstand
 
-Mit v0.2.0 kann die [Android-Tastatur](android/README.md) nach dem Stopp den erkannten Text mit Claude Haiku 4.5 korrigieren. Die [Diktatkorrektur](docs/DICTATION_CORRECTION.md) ist standardmäßig aus. Auch bei lokaler Vosk-Erkennung sendet die aktivierte Korrektur Text und Anweisung an Claude. Der vorhandene OAuth-Zugang muss für diesen Dienst freigeschaltet sein.
+Mit v0.2.0 kann die [Android-Tastatur](apps/android/README.md) nach dem Stopp den erkannten Text mit Claude Haiku 4.5 korrigieren. Die [Diktatkorrektur](docs/DICTATION_CORRECTION.md) ist standardmäßig aus. Auch bei lokaler Vosk-Erkennung sendet die aktivierte Korrektur Text und Anweisung an Claude. Der vorhandene OAuth-Zugang muss für diesen Dienst freigeschaltet sein.
 
-[Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md) · [Architektur](docs/ARCHITECTURE.md) · [Entscheidungen](docs/DECISIONS.md) · [Android-PoC](docs/ANDROID_POC.md) · [UI-Konzept Desktop](docs/UI_CONCEPT.md)
+[Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md) · [Architektur](docs/ARCHITECTURE.md) · [Entscheidungen](docs/DECISIONS.md) · [Android](apps/android/README.md) · [UI-Konzept Desktop](docs/UI_CONCEPT.md)
 
 ## Offline-Diktat auf dem Desktop
 
@@ -18,7 +18,7 @@ Ab 0.1.6 verwenden CLI und Android-Tastatur denselben Rust-Provider `sona-vosk`.
 
 ## Android-Diktiertastatur
 
-Die Test-APK für Android 9 oder neuer (ARM64 und x86-64) enthält deutsche Offline-Erkennung mit Vosk, den Mock und den optionalen Cloud-Provider Anthropic Voice. Vosk bleibt Standard. Anthropic verwendet beim Start jedes Android-Diktats die primäre Systemsprache. Für Anthropic ist ein gesondert autorisierter Voice-Zugang erforderlich. Die Einrichtung führt durch Mikrofonfreigabe und Tastaturauswahl. [Anleitung, Gerätetest und APK-Build](android/README.md)
+Die Test-APK für Android 9 oder neuer (ARM64 und x86-64) enthält deutsche Offline-Erkennung mit Vosk, den Mock und den optionalen Cloud-Provider Anthropic Voice. Vosk bleibt Standard. Anthropic verwendet beim Start jedes Android-Diktats die primäre Systemsprache. Für Anthropic ist ein gesondert autorisierter Voice-Zugang erforderlich. Die Einrichtung führt durch Mikrofonfreigabe und Tastaturauswahl. [Anleitung, Gerätetest und APK-Build](apps/android/README.md)
 
 ## Erste Schritte
 
@@ -40,8 +40,8 @@ Im Projektverzeichnis mit Docker Compose v2 oder neuer ausführen. Docker Deskto
 |---|---|
 | `docker compose run --rm check` | Prüft die Formatierung und führt Clippy für alle Workspace-Targets aus. |
 | `docker compose run --rm test` | Führt die Workspace-Tests, die Demo und die Offline-Korrektur aus der CI aus. |
-| `docker compose run --rm build` | Baut den Linux-Release und kopiert die CLI nach `target/docker/sona-cli`. |
-| `docker compose run --rm android` | Baut die testsignierte APK für ARM64 und x86-64, prüft sie und führt den JNI-Smoke-Test aus. Die APK liegt danach unter `target/docker/Sona-v<Version>.apk`. |
+| `docker compose run --rm build` | Baut den Linux-Release und kopiert die CLI nach `dist/sona-cli`. |
+| `docker compose run --rm android` | Baut die testsignierte APK für ARM64 und x86-64, prüft sie und führt den JNI-Smoke-Test aus. Die APK liegt danach unter `dist/Sona-v<Version>.apk`. |
 
 Für Android muss `ANDROID_HOME` auf ein lokales Android-SDK mit der bereits akzeptierten Lizenz unter `licenses/android-sdk-license` zeigen. Docker bindet diese Datei während der SDK-Installation als Build-Secret ein. Das Image verwendet JDK 21, Android 35, Build-Tools 35.0.0 und NDK 27.3.13750724. Der erste Build benötigt mehrere GB freien Platz.
 
@@ -78,7 +78,7 @@ Die CLI erwartet headerloses, vorzeichenbehaftetes PCM16 Little Endian, mono, 16
 | sona-mock | Reproduzierbare lokale Ausgaben ohne Netzwerk |
 | sona-anthropic | Credential-Quelle, WebSocket, TLS, Zwischenstände, Segmentgrenzen und Fehler |
 | sona-vosk | Gemeinsames Modell, native Vosk-Bibliothek und getrennte Decoder pro Diktat |
-| sona-ime | JNI, Auswahl zwischen Vosk, Anthropic und Mock sowie Rückruf für rotierte Tokens |
+| sona-android | JNI, Auswahl zwischen Vosk, Anthropic und Mock sowie Rückruf für rotierte Tokens |
 | sona-cli | Providerwahl, PCM-Eingang und Textausgabe |
 
 In einem laufenden Tokio-Runtime-Kontext kann der Aufrufer pro Sitzung einen anderen Provider auswählen. Dieselbe Provider-Instanz lässt sich für mehrere Sitzungen verwenden.
@@ -179,7 +179,7 @@ Für eine App `OAuthSource::new(client_id, refresh_token, store)` erstellen und 
 
 ### Android-Tokenverwaltung
 
-Die Android-Tastatur bietet einen temporären Zugang im Arbeitsspeicher oder einen verschlüsselten OAuth-Speicher mit Android Keystore. Der Rust-Provider meldet die Token-Rotation über `RefreshStore::issued` an Kotlin. Der Browser-Login ist auch in der Android-App verfügbar. Die Desktop-Schlüsselbunde verwendet die CLI. [Android-Einrichtung und Voraussetzungen](android/README.md#spracherkennung-mit-anthropic-einrichten)
+Die Android-Tastatur bietet einen temporären Zugang im Arbeitsspeicher oder einen verschlüsselten OAuth-Speicher mit Android Keystore. Der Rust-Provider meldet die Token-Rotation über `RefreshStore::issued` an Kotlin. Der Browser-Login ist auch in der Android-App verfügbar. Die Desktop-Schlüsselbunde verwendet die CLI. [Android-Einrichtung und Voraussetzungen](apps/android/README.md#spracherkennung-mit-anthropic-einrichten)
 
 ### Optionaler lokaler Tokenlieferant für die CLI
 
@@ -203,7 +203,7 @@ cargo run --locked -p sona-cli -- auth-check --token-helper "$PWD\target\debug\e
 
 Mit `--token-helper` startet auth-check nur den lokalen Helfer. Der Beispielprozess liefert absichtlich ungültige Testdaten für den entfernten Dienst. Für einen autorisierten Lieferanten akzeptiert `sona-cli anthropic de --token-helper ABSOLUTER_PFAD` denselben PCM-Eingang wie der Mock. Die CLI verarbeitet ein Diktat pro Prozess. Die periodische Erneuerung ist vor allem für dauerhafte App-Instanzen relevant.
 
-Seit 0.1.10 fordert der gemeinsame Provider die Conversation Engine mit Deepgram Nova 3 über Anthropic an. [Native Android-Vorschau und Diagnose](android/README.md#vorschau-mit-anthropic)
+Seit 0.1.10 fordert der gemeinsame Provider die Conversation Engine mit Deepgram Nova 3 über Anthropic an. [Native Android-Vorschau und Diagnose](apps/android/README.md#vorschau-mit-anthropic)
 
 Das Sprachprotokoll verwendet Mono-PCM mit je 500 ms Stille vor und nach dem Audio, KeepAlive alle acht Sekunden und CloseStream zum Abschluss. Die Vorschau ersetzt unbestätigten Text. Ein Endpoint bestätigt ein Segment. Nach CloseStream wartet Sona zunächst 1,5 s, bei weiteren Textmeldungen bis zu 5 s und nach Bestätigung noch bis zu 350 ms auf Nachläufer. Diese Zeitfenster sind heuristisch. Der TLS-Client verwendet rustls mit ring und WebPKI-Wurzeln. Der ring-Provider hat keine hybriden Post-Quanten-Gruppen.
 
@@ -225,7 +225,7 @@ cargo run --locked -p sona-cli -- openai logout --profile-dir "$HOME/.sona-opena
 4. `openai stt` liest rohes PCM (s16le, mono, 16 kHz) von stdin und sendet das Audio an `wss://api.openai.com/v1/realtime?intent=transcription` mit dem Modell `gpt-live-transcribe`. Vorschau und Zeiten gehen auf stderr, der Endtext auf stdout.
 5. `logout` widerruft das Refresh-Token und löscht den lokalen Zugang. Anmeldungen einer älteren Sona-Version (dynamische Registrierung) gelten als abgemeldet.
 
-Die Android-App nutzt denselben Weg, siehe [android/README.md](android/README.md).
+Die Android-App nutzt denselben Weg, siehe [apps/android/README.md](apps/android/README.md).
 
 ## Prüfung und Plattformen
 

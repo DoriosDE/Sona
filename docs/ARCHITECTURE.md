@@ -1,5 +1,9 @@
 # Architektur
 
+## Ordner
+
+Ausführbare Anwendungen liegen unter `apps/`, gemeinsame Rust-Bibliotheken unter `crates/`. Dazu gehört auch `crates/sona-android`, die JNI-Bibliothek der Android-App.
+
 ## Gemeinsamer Rust-Kern
 
 `crates/sona-core` definiert Sitzungen und die Provider-Schnittstelle. `sona-mock`, `sona-vosk` und `sona-anthropic` liefern Testdaten, lokale Spracherkennung und experimentelle Cloud-Transkription. `sona-openai` ergänzt Textkorrektur und eine experimentelle Live-Transkription. `sona-cli` dient als Testwerkzeug. Der gemeinsame Audiopfad verarbeitet einkanaliges PCM mit 16 Bit und 16 kHz.
@@ -30,7 +34,7 @@ Cargo führt die Features desselben Pakets aus dem Abhängigkeitsgraphen zusamme
 
 ## Android
 
-Die Aufnahme läuft von `android/src/Keyboard.kt` über `Bridge.kt` und `crates/sona-ime` zum Rust-Kern. Android zeigt die laufende Vorschau und übernimmt nach dem Stopp den bestätigten Text.
+Die Aufnahme läuft von `apps/android/src/Keyboard.kt` über `Bridge.kt` und `crates/sona-android` zum Rust-Kern. Android zeigt die laufende Vorschau und übernimmt nach dem Stopp den bestätigten Text.
 
 
 

@@ -7,7 +7,7 @@
 - [x] Android-PoC erfolgreich erprobt
 - [x] Diagnosemodus und genaue Streaming-Parameter anhand des Quellcodes verifizieren
 
-Siehe [Android-PoC](docs/ANDROID_POC.md).
+Siehe [Android-Tastatur](apps/android/README.md).
 
 ### v0.1.12 – Anthropic als Referenz für ADR-006
 
