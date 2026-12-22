@@ -141,9 +141,12 @@ const radio=(act,v,on,t,s)=>`<button class="row" role="radio" aria-checked="${on
 const toggle=(act,on,t,s)=>`<button class="row" role="switch" aria-checked="${on}" data-act="${act}"><span><b>${t}</b><small>${s}</small></span><i class="sw"></i></button>`;
 const need=a=>a&&!S.in[a]?`<div class="notice"><p>Dafür fehlt die Anmeldung bei ${ACC[a].t}.</p><div class="btns"><button class="btn" data-go="konten">Zu den Konten</button></div></div>`:'';
 
-/* Ein Modell ist nur mit aktiver Anmeldung wählbar. Sona wechselt nie von selbst zu einem anderen Anbieter. */
-const reviser=(a,name)=>{const on=S.in[a];
-  return `<div class="split model">${radio('cor',a,on&&S.cor===a,name,plan(a)).replace('<button',on?'<button':'<button disabled')}${!on?`<button class="change" data-go="konten" aria-label="Bei ${ACC[a].t} anmelden">Anmelden</button>`:a==='openai'&&S.model?'<button class="change" data-act="model" aria-label="OpenAI-Modell ändern">Ändern</button>':''}</div>`;};
+/* Anbieter und Modelle sind nur mit aktiver Anmeldung wählbar. Sona wechselt nie von selbst zu einem anderen Anbieter. */
+const pick=(act,v,a,on,t,sub)=>!a||S.in[a]?radio(act,v,on,t,sub):radio(act,v,false,t,sub).replace('<button','<button disabled');
+const reviser=(a,name)=>`<div class="split model">${pick('cor',a,a,S.cor===a,name,S.in[a]?plan(a):'Nicht angemeldet')}${a==='openai'&&S.in[a]&&S.model?'<button class="change" data-act="model" aria-label="OpenAI-Modell ändern">Ändern</button>':''}</div>`;
+/* Was dem Einschalten der Korrektur im Weg steht, sonst leer. */
+const block=()=>!S.in.openai&&!S.in.claude?'Dafür ist eine Anmeldung nötig.':!S.in[S.cor]||S.cor==='openai'&&!S.model?'Wähle zuerst ein Modell.':'';
+const hint=()=>S.in.openai&&S.in.claude?'':'Anmelden kannst du dich im Hauptmenü unter „Konten“. ';
 const PAGES={
 start:['Sona',()=>{
   const m=missing(), ok=S.setup&&!m.length;
@@ -161,15 +164,15 @@ start:['Sona',()=>{
   <div class="card" style="margin-top:24px">${link('zustand','flask','Prototyp-Zustände','Gehört nicht zur App')}</div>
   <small class="foot">Prototyp, alle Anmeldungen sind simuliert</small>`}],
 erkennung:['Spracherkennung',()=>`${need(sttAcc())}
-  <div class="card" role="radiogroup" aria-label="Spracherkennung">${Object.entries(STT).map(([k,v])=>radio('stt',k,!S.mock&&S.stt===k,v.acc?plan(v.acc):v.t,v.s)).join('')}</div>
+  <div class="card" role="radiogroup" aria-label="Spracherkennung">${Object.entries(STT).map(([k,v])=>pick('stt',k,v.acc,!S.mock&&S.stt===k,v.acc?plan(v.acc):v.t,!v.acc||S.in[v.acc]?v.s:'Nicht angemeldet')).join('')}</div>
   ${S.mock?'<p class="note">Der Testmodus ist an. Eine Auswahl hier beendet ihn.</p>':''}
-  <p class="note">Bei einem Fehler wechselt Sona nicht zu einem anderen Anbieter. Diktiert wird in der Sprache deines Geräts.</p>`],
+  <p class="note">${hint()}Bei einem Fehler wechselt Sona nicht zu einem anderen Anbieter. Diktiert wird in der Sprache deines Geräts.</p>`],
 korrektur:['Korrektur',()=>`${need(corAcc())}
-  <div class="card">${toggle('corr',S.corr,'Diktat korrigieren','Überarbeitet den Text nach dem Stopp. Auch auf der Tastatur schaltbar.')}</div>
+  <div class="card">${toggle('corr',S.corr,'Diktat korrigieren',!S.corr&&block()||'Überarbeitet den Text nach dem Stopp. Auch auf der Tastatur schaltbar.').replace('<button',!S.corr&&block()?'<button disabled':'<button')}</div>
   <h2 id="sty">Anweisung</h2><div class="card"><div role="radiogroup" aria-labelledby="sty">${S.styles.map(x=>`<div class="split">${radio('style',x.id,S.style===x.id,esc(x.name),esc(x.text.replace(/\s+/g,' ').slice(0,80)))}<button class="icon" data-act="edit" data-v="${x.id}" aria-label="${esc(x.name)} bearbeiten">${svg('pen')}</button></div>`).join('')}</div>
   <button class="row" data-act="edit" data-v="0">${svg('plus')}<span><b>Neue Anweisung</b></span></button></div>
   <h2>Modell</h2><div class="card" role="radiogroup" aria-label="Korrekturmodell">${reviser('claude',COR.claude.t)}${reviser('openai',S.in.openai?S.model||'OpenAI-Modell wählen':'OpenAI-Modell')}</div>
-  <p class="note">${S.in[S.cor]?`Der erkannte Text und die Anweisung gehen an ${ACC[S.cor].t}. `:''}Bei Fehlern oder nach zehn Sekunden fügt Sona das Original ein.</p>`],
+  <p class="note">${S.in[S.cor]?`Der erkannte Text und die Anweisung gehen an ${ACC[S.cor].t}. `:''}Bei Fehlern oder nach zehn Sekunden fügt Sona das Original ein. ${hint()}</p>`],
 tastatur:['Tastatur',()=>`<h2 id="look" style="margin-top:8px">Darstellung</h2>
   <div class="card" role="radiogroup" aria-labelledby="look">${Object.entries(LOOK).map(([k,v])=>radio('look',k,S.look===k,v.t,v.s)).join('')}</div>
   <p class="note">Beide haben dieselben Funktionen.</p>
@@ -216,7 +219,7 @@ function render(focus){
 const ime=$('#ime');
 function sync(){
   ime.hidden=!(page==='tastatur'||page==='start'&&S.ime);
-  ime.contentWindow.postMessage({ver:S.look,corr:S.corr?style().name:'',styles:S.styles.map(x=>x.name),prov:S.mock?'mock':S.stt==='claude'?'cloud':S.stt,rev:corName(),field:S.text,theme:document.documentElement.dataset.theme},'*');
+  ime.contentWindow.postMessage({ver:S.look,corr:S.corr?style().name:'',styles:S.styles.map(x=>x.name),prov:S.mock?'mock':S.stt==='claude'?'cloud':S.stt,block:S.corr?'':block(),rev:corName(),field:S.text,theme:document.documentElement.dataset.theme},'*');
 }
 addEventListener('message',e=>{const d=e.data;if(e.source!==ime.contentWindow||!d)return;
   if(d.ready)return sync();
