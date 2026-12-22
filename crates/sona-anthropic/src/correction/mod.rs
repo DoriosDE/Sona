@@ -88,7 +88,7 @@ fn usage(v: &Value) -> String {
     }
 }
 
-fn http_client() -> Result<Client> {
+pub(crate) fn http_client() -> Result<Client> {
     Client::builder()
         .redirect(Policy::none())
         .timeout(CORRECTION_TIMEOUT)
@@ -105,9 +105,9 @@ impl AnthropicCorrector {
 
     pub fn new(client: Arc<AnthropicClient>, prompt: String) -> Result<Self> {
         Ok(Self {
+            http: client.http()?,
             client,
             prompt: sona_core::correction_system_prompt(&prompt),
-            http: http_client()?,
             base: API.into(),
             failure: Arc::default(),
         })

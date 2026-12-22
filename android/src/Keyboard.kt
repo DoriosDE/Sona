@@ -164,6 +164,22 @@ class Keyboard : InputMethodService() {
         super.onStartInputView(info,restarting)
         discard()
         idle()
+        warmUp()
+    }
+    /**
+     * Prepares the chosen services early. Failures surface when the user starts a dictation.
+     * OpenAI is only read from storage here: every renewal replaces its refresh token, so it waits for [capture].
+     */
+    private fun warmUp() {
+        if(blocked() || !allowed)return
+        if(mode==Mode.CLOUD)prepare {
+            Account.restore(this)
+            Bridge.cloudWarmUp()
+        }
+        if(Corrections.usesOpenAi(this))prepare {OpenAi.restore(this)}
+    }
+    private fun prepare(work:()->Unit)=worker.execute {
+        try {work()} catch(_:LinkageError) {} catch(_:Exception) {}
     }
     override fun onFinishInputView(finishingInput:Boolean){discard();super.onFinishInputView(finishingInput)}
     override fun onFinishInput(){discard();super.onFinishInput()}
@@ -189,9 +205,8 @@ class Keyboard : InputMethodService() {
         restore=null
         active=t
         preview.text=when(t.mode){
-            Mode.MOCK -> "Mikrofon starten …"
+            Mode.MOCK, Mode.CLOUD -> "Mikrofon starten …"
             Mode.VOSK -> "Sprachmodell laden …"
-            Mode.CLOUD -> "Verbinde mit Anthropic …"
         }
         cancel.text="Abbruch"
         cancel.isEnabled=true
@@ -290,10 +305,11 @@ class Keyboard : InputMethodService() {
                 Bridge.start(path)
             }
         }
+        if(Corrections.usesOpenAi(this))Bridge.openaiWarmUp()
         val badge=if(t.mode==Mode.CLOUD)"Anthropic · $language" else t.mode.badge
         var finished=false
         try {
-            while(!t.cancelled && Bridge.ready().isEmpty())Thread.sleep(20)
+            // Record while the provider connects. Rust keeps the audio until then.
             if(t.cancelled || mode!=t.mode)return
             val min=AudioRecord.getMinBufferSize(16000,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT)
             check(min>0 && allowed){"mic"}
@@ -316,6 +332,7 @@ class Keyboard : InputMethodService() {
                 val samples=ShortArray(320)
                 var last=""
                 var update=0L
+                var connected=false
                 var received=start
                 while(!t.cancelled && !t.stopped){
                     val n=mic.read(samples,0,samples.size,AudioRecord.READ_NON_BLOCKING)
@@ -329,10 +346,12 @@ class Keyboard : InputMethodService() {
                     if(text!=last || now-update>=250){
                         last=text
                         update=now
+                        if(!connected)connected=Bridge.ready().isNotEmpty()
+                        val phase=if(connected)"Aufnahme" else "Aufnahme, verbinde …"
                         val seconds=(now-start)/1000
                         main.post {
                             if(active===t && !t.stopped){
-                                status.text="SONA   /   $badge   ·   Aufnahme   ${seconds}s"
+                                status.text="SONA   /   $badge   ·   $phase   ${seconds}s"
                                 if(diagnostics && text.isNotEmpty() && t.firstDisplay==null)t.firstDisplay=elapsedRealtime()-start
                                 preview.text=text.ifBlank{"Jetzt sprechen …"}
                             }

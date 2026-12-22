@@ -77,6 +77,29 @@ async fn live_correction_pause_and_late_last_word() {
     assert_eq!(done.await.unwrap().unwrap(), "Hallo Welt!");
 }
 #[tokio::test(start_paused = true)]
+async fn speech_from_before_the_connection_gets_time_to_settle() {
+    let (s, mut ws) = setup().await;
+    for _ in 0..100 {
+        s.push(&[0; 320]).await.unwrap();
+        read(&mut ws).await;
+    }
+    let done = flush(s, &mut ws).await;
+    for text in ["Hallo", "Welt!"] {
+        // Longer than the usual grace period after a confirmed phrase.
+        tokio::time::sleep(Duration::from_millis(900)).await;
+        let event = format!(r#"{{"type":"TranscriptText","data":"{text}"}}"#);
+        ws.send(Message::text(event)).await.unwrap();
+        ws.send(Message::text(END)).await.unwrap();
+    }
+    assert_eq!(done.await.unwrap().unwrap(), "Hallo Welt!");
+}
+#[test]
+fn backlog_shrinks_while_the_session_runs() {
+    let second = Duration::from_secs(1);
+    assert_eq!(backlog(3 * SAMPLE_RATE, second), second);
+    assert_eq!(backlog(6 * SAMPLE_RATE, 4 * second), Duration::ZERO);
+}
+#[tokio::test(start_paused = true)]
 async fn never_promote_unconfirmed_text() {
     let (s, mut ws) = setup().await;
     let done = flush(s, &mut ws).await;
