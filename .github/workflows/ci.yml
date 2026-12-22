@@ -9,6 +9,52 @@ on:
 permissions:
   contents: read
 jobs:
+  workspace:
+    strategy:
+      fail-fast: false
+      matrix:
+        # macOS runners are often unavailable and would block the run. Start it by hand when needed.
+        os: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["ubuntu-latest","windows-latest","macos-latest"]' || '["ubuntu-latest","windows-latest"]') }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          cache-bin: false
+      - run: rustup component add rustfmt
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - run: cargo test --locked --workspace
+      - run: cargo run --locked -p sona-cli -- demo
+      - name: Correct the reference dictation offline
+        shell: bash
+        run: |
+          out=$(echo "wir treffen uns äh am dienstag nein am mittwoch um 14 uhr" | cargo run --locked -q -p sona-cli -- correct de --model scripted)
+          test "$out" = "Wir treffen uns am Mittwoch um 14 Uhr."
+      - name: Test Linux credential storage with an isolated keyring
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gnome-keyring dbus-daemon
+          export HOME="$(mktemp -d)"
+          export XDG_RUNTIME_DIR="$HOME/run" XDG_DATA_HOME="$HOME/data" XDG_CONFIG_HOME="$HOME/config"
+          mkdir -m700 "$XDG_RUNTIME_DIR" "$XDG_DATA_HOME" "$XDG_CONFIG_HOME"
+          dbus-run-session -- bash -eu <<'TEST'
+          printf '%s' 'ephemeral-test' | gnome-keyring-daemon --unlock --components=secrets
+          gnome-keyring-daemon --start --components=secrets
+          umask 077
+          dir="$HOME/profile"
+          mkdir "$dir"
+          echo '{"client_id":"test","refresh_token":"fake-only"}' > "$dir/oauth.json"
+          target/debug/sona-cli migrate --oauth-dir "$dir"
+          test ! -e "$dir/oauth.json"
+          target/debug/sona-cli status --oauth-dir "$dir" | grep -q 'Refresh token stored'
+          target/debug/sona-cli logout --oauth-dir "$dir"
+          target/debug/sona-cli status --oauth-dir "$dir" | grep -q 'No stored login'
+          target/debug/sona-cli openai status --profile-dir "$dir" | grep -q 'Not signed in'
+          target/debug/sona-cli openai logout --profile-dir "$dir" | grep -q 'Not signed in'
+          TEST
   anthropic:
     runs-on: ubuntu-latest
     steps:
@@ -68,52 +114,6 @@ jobs:
             cargo clippy --locked -p sona-openai --no-default-features --features $features --all-targets -- -D warnings
             cargo test --locked -p sona-openai --no-default-features --features $features
           done
-  workspace:
-    strategy:
-      fail-fast: false
-      matrix:
-        # macOS runners are often unavailable and would block the run. Start it by hand when needed.
-        os: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["ubuntu-latest","windows-latest","macos-latest"]' || '["ubuntu-latest","windows-latest"]') }}
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v4
-      - run: rustup toolchain install
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          cache-bin: false
-      - run: rustup component add rustfmt
-      - run: cargo fmt --all -- --check
-      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
-      - run: cargo test --locked --workspace
-      - run: cargo run --locked -p sona-cli -- demo
-      - name: Correct the reference dictation offline
-        shell: bash
-        run: |
-          out=$(echo "wir treffen uns äh am dienstag nein am mittwoch um 14 uhr" | cargo run --locked -q -p sona-cli -- correct de --model scripted)
-          test "$out" = "Wir treffen uns am Mittwoch um 14 Uhr."
-      - name: Test Linux credential storage with an isolated keyring
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends gnome-keyring dbus-daemon
-          export HOME="$(mktemp -d)"
-          export XDG_RUNTIME_DIR="$HOME/run" XDG_DATA_HOME="$HOME/data" XDG_CONFIG_HOME="$HOME/config"
-          mkdir -m700 "$XDG_RUNTIME_DIR" "$XDG_DATA_HOME" "$XDG_CONFIG_HOME"
-          dbus-run-session -- bash -eu <<'TEST'
-          printf '%s' 'ephemeral-test' | gnome-keyring-daemon --unlock --components=secrets
-          gnome-keyring-daemon --start --components=secrets
-          umask 077
-          dir="$HOME/profile"
-          mkdir "$dir"
-          echo '{"client_id":"test","refresh_token":"fake-only"}' > "$dir/oauth.json"
-          target/debug/sona-cli migrate --oauth-dir "$dir"
-          test ! -e "$dir/oauth.json"
-          target/debug/sona-cli status --oauth-dir "$dir" | grep -q 'Refresh token stored'
-          target/debug/sona-cli logout --oauth-dir "$dir"
-          target/debug/sona-cli status --oauth-dir "$dir" | grep -q 'No stored login'
-          target/debug/sona-cli openai status --profile-dir "$dir" | grep -q 'Not signed in'
-          target/debug/sona-cli openai logout --profile-dir "$dir" | grep -q 'Not signed in'
-          TEST
   android:
     runs-on: ubuntu-latest
     steps:
