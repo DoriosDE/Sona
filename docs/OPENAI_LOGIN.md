@@ -105,9 +105,23 @@ Gilt für Tokens aus dieser Anmeldung:
 - Diese Werte speichert die App zusammen mit der Modellwahl. Fehlen sie, lädt Sona die Modellliste vor der ersten Korrektur einer Sitzung einmal nach (höchstens drei Sekunden).
 - Ein HTTP-Client je `OpenAiClient` für Modellliste und Korrektur. Nach `response.completed` liest Sona den Stream im Hintergrund zu Ende (höchstens fünf Sekunden), damit die Verbindung für die nächste Korrektur offen bleibt.
 
+## Live-Transkription (experimentell)
+
+Cargo-Feature `stt`, bisher nur in `sona-cli` eingebunden.
+
+- WebSocket `wss://api.openai.com/v1/realtime?intent=transcription` mit `Authorization`, `chatgpt-account-id` (falls vorhanden) und `User-Agent: sona/<Version>`.
+- Festes Modell `gpt-live-transcribe`, PCM16 mit 24 kHz. Sona rechnet die 16-kHz-Aufnahme um.
+- Das Modell unterstützt keine Sprechpausenerkennung. Sona schließt die Aufnahme beim Stopp mit `input_audio_buffer.commit` ab.
+- Endtext ist nur, was der Server mit `completed` bestätigt. Nach einem Verbindungsabbruch wird Audio nicht erneut gesendet.
+- Kein Wechsel auf einen API-Key oder ein anderes Modell.
+
+Am 22.12.2026 mit einem ChatGPT-Konto und einer synthetischen deutschen Aufnahme von neun Sekunden geprüft: erster Text 0,4 bis 0,6 s nach Bereitschaft, Endtext 0,5 bis 0,8 s nach dem Stopp. Der Verbindungsaufbau dauerte 1,3 bis 1,4 s.
+
+OpenAI schließt Audio und Transkription beim [Abo-Zugang für Apps](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations) aus. Der Zugang kann jederzeit entfallen. Ob die Nutzung das Abo oder ein API-Guthaben belastet, ist nicht geklärt.
+
 ## Bekannte Grenzen
 
 - Die Anmeldung per Gerätecode wird nicht unterstützt.
-- Kein WebSocket-Transport; Korrekturen laufen über HTTP mit Streaming.
+- Korrekturen laufen über HTTP mit Streaming, nicht über WebSocket.
 - `client_version` muss von Hand nachgezogen werden, wenn neue Modelle nur für neuere Codex-Versionen freigegeben werden.
 - Anmeldungen einer älteren Sona-Version (dynamische Registrierung) gelten als abgemeldet.

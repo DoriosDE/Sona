@@ -2,6 +2,11 @@
 
 Die Einträge beschreiben den Entwicklungsverlauf. Die Zuordnung früherer Beobachtungen zu veröffentlichten Builds ist offen.
 
+## Unveröffentlicht – Live-Transkription mit OpenAI
+
+- Experimentell: `sona-cli openai stt` transkribiert mit der ChatGPT-Anmeldung live über `gpt-live-transcribe`. OpenAI dokumentiert diesen Zugang für Apps nicht, die Abrechnung ist ungeklärt.
+- `sona-openai` hat dafür das Cargo-Feature `stt`. Android bindet es noch nicht ein.
+
 ## v0.3.0 – OpenAI als zweiter Korrekturprovider
 
 - Die Diktatkorrektur kann statt Claude Haiku 4.5 ein OpenAI-Modell über das ChatGPT-Abo nutzen, ohne API-Key und ohne API-Abrechnung. Es korrigiert immer nur der gewählte Anbieter, Audio geht nie an OpenAI.

@@ -85,6 +85,7 @@ pub(crate) struct OpenAiAuth {
 }
 
 impl OpenAiAuth {
+    #[cfg(feature = "correction")]
     pub(crate) fn chatgpt(&self) -> bool {
         self.source.as_ref().is_some_and(|s| s.chatgpt())
     }

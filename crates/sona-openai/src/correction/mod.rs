@@ -1,7 +1,11 @@
 //! Dictation correction with an OpenAI model over the user's ChatGPT plan.
 //! Only the confirmed final text is sent. No audio, no automatic model switch and
 //! never a fallback to another billing path.
-use crate::{auth::Token, OpenAiClient};
+use crate::{
+    auth::Token,
+    failure::{error_code, error_detail, hint},
+    OpenAiClient,
+};
 use reqwest::{
     header::{HeaderValue, ACCEPT, AUTHORIZATION, CONTENT_ENCODING, CONTENT_TYPE},
     redirect::Policy,
@@ -562,41 +566,6 @@ async fn attempt(
         408 | 504 => Error::Timeout,
         code => Error::Rejected(code),
     })
-}
-
-/// Only a code, never server prose, which can echo the prompt or dictation.
-fn error_code(body: &Value) -> Option<&str> {
-    let error = &body["error"];
-    [
-        error["code"].as_str(),
-        error["type"].as_str(),
-        body["detail"]["code"].as_str(),
-        body["code"].as_str(),
-    ]
-    .into_iter()
-    .flatten()
-    .find(|c| {
-        (1..=64).contains(&c.len())
-            && c.bytes()
-                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_' || b == b'.')
-    })
-}
-
-fn hint(code: &str) -> &'static str {
-    match code {
-        "subscription_sharing_usage_limit_exceeded" => " · Kontingent des Abos aufgebraucht",
-        "subscription_sharing_usage_unavailable" => " · Abo-Nutzung derzeit nicht verfügbar",
-        "subscription_sharing_user_not_eligible" => " · Konto oder Workspace nicht berechtigt",
-        _ => "",
-    }
-}
-
-fn error_detail(status: u16, body: &[u8]) -> String {
-    let parsed: Value = serde_json::from_slice(body).unwrap_or_default();
-    match error_code(&parsed) {
-        Some(code) => format!("HTTP {status} · {code}{}", hint(code)),
-        None => format!("HTTP {status} · unknown"),
-    }
 }
 
 async fn read_limited(mut response: Response, limit: usize) -> Result<Vec<u8>> {

@@ -1869,12 +1869,16 @@ version = "0.3.0"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
+ "futures-util",
  "reqwest",
  "ring",
+ "rustls",
  "ruzstd",
  "serde_json",
  "sona-core",
  "tokio",
+ "tokio-tungstenite",
+ "webpki-roots 1.0.12",
  "zeroize",
 ]
 
