@@ -1,0 +1,320 @@
+//! Windows: keyboard hook, foreground window, clipboard and paste.
+use crate::hotkey::{self, Action, Hotkey, Key};
+use std::cell::RefCell;
+use std::ptr::{null, null_mut};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::OnceLock;
+use std::thread::sleep;
+use std::time::{Duration, Instant};
+use tokio::sync::mpsc::UnboundedSender;
+use windows_sys::Win32::Foundation::{
+    GetLastError, GlobalFree, ERROR_ALREADY_EXISTS, HWND, LPARAM, LRESULT, RECT, WPARAM,
+};
+use windows_sys::Win32::Graphics::Gdi::{
+    GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTOPRIMARY,
+};
+use windows_sys::Win32::System::DataExchange::{
+    CloseClipboard, EmptyClipboard, EnumClipboardFormats, GetClipboardData,
+    GetClipboardSequenceNumber, OpenClipboard, RegisterClipboardFormatW, SetClipboardData,
+};
+use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows_sys::Win32::System::Memory::{
+    GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock, GMEM_MOVEABLE,
+};
+use windows_sys::Win32::System::Ole::{
+    CF_BITMAP, CF_ENHMETAFILE, CF_GDIOBJFIRST, CF_METAFILEPICT, CF_OWNERDISPLAY, CF_PALETTE,
+    CF_PRIVATEFIRST, CF_UNICODETEXT,
+};
+use windows_sys::Win32::System::Threading::CreateMutexW;
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::*;
+use windows_sys::Win32::UI::WindowsAndMessaging::*;
+
+/// Marks our own key events, so that the hook ignores them.
+const OWN: usize = 0x534f_4e41;
+/// Unassigned key. Pressing it keeps Windows from opening the start menu on release.
+const MASK_KEY: u16 = 0xE8;
+
+const MODIFIERS: [(u16, u8); 4] = [
+    (VK_LCONTROL, hotkey::CTRL_LEFT),
+    (VK_RCONTROL, hotkey::CTRL_RIGHT),
+    (VK_LWIN, hotkey::WIN_LEFT),
+    (VK_RWIN, hotkey::WIN_RIGHT),
+];
+
+/// Set by the hook on start and cleared by the app when a dictation is over.
+pub static ACTIVE: AtomicBool = AtomicBool::new(false);
+static ACTIONS: OnceLock<UnboundedSender<Action>> = OnceLock::new();
+thread_local!(static HOTKEY: RefCell<Hotkey> = RefCell::default());
+
+fn wide(s: &str) -> Vec<u16> {
+    s.encode_utf16().chain([0]).collect()
+}
+
+/// False if Sona already runs. A second hook would insert every dictation twice.
+pub fn first_instance() -> bool {
+    let name = wide("Local\\de.sona.desktop");
+    // The handle stays open until the process ends.
+    unsafe {
+        !CreateMutexW(null(), 0, name.as_ptr()).is_null() && GetLastError() != ERROR_ALREADY_EXISTS
+    }
+}
+
+fn is_down(vk: u16) -> bool {
+    unsafe { GetAsyncKeyState(vk.into()) < 0 }
+}
+
+unsafe extern "system" fn on_key(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+    if code == HC_ACTION as i32 {
+        let event = &*(lparam as *const KBDLLHOOKSTRUCT);
+        if event.dwExtraInfo != OWN {
+            let vk = event.vkCode as u16;
+            let key = match MODIFIERS.iter().find(|(code, _)| *code == vk) {
+                Some((_, bit)) => Key::Modifier(*bit),
+                None if vk == VK_ESCAPE => Key::Escape,
+                None => Key::Other,
+            };
+            let down = matches!(wparam as u32, WM_KEYDOWN | WM_SYSKEYDOWN);
+            let held = MODIFIERS.iter().filter(|(vk, _)| is_down(*vk)).fold(0, |h, (_, b)| h | b);
+            let active = ACTIVE.load(Ordering::SeqCst);
+            let out = HOTKEY
+                .with_borrow_mut(|hotkey| hotkey.event(held, key, down, Instant::now(), active));
+            if out.mask_menu {
+                send_keys(&[(MASK_KEY, true), (MASK_KEY, false)]);
+            }
+            if let Some(action) = out.action {
+                if action == Action::Start {
+                    ACTIVE.store(true, Ordering::SeqCst);
+                }
+                if let Some(actions) = ACTIONS.get() {
+                    let _ = actions.send(action);
+                }
+            }
+            if out.swallow {
+                return 1;
+            }
+        }
+    }
+    CallNextHookEx(null_mut(), code, wparam, lparam)
+}
+
+/// Windows drops hooks that answer slowly, so the hook gets a thread of its own.
+pub fn listen(actions: UnboundedSender<Action>) -> Result<(), String> {
+    ACTIONS.set(actions).map_err(|_| "hook already installed")?;
+    let (ready, installed) = std::sync::mpsc::channel();
+    std::thread::spawn(move || unsafe {
+        let hook = SetWindowsHookExW(WH_KEYBOARD_LL, Some(on_key), GetModuleHandleW(null()), 0);
+        let error = GetLastError();
+        let _ = ready.send(if hook.is_null() { Err(error) } else { Ok(()) });
+        let mut msg = std::mem::zeroed();
+        while !hook.is_null() && GetMessageW(&mut msg, null_mut(), 0, 0) > 0 {}
+    });
+    match installed.recv() {
+        Ok(Ok(())) => Ok(()),
+        Ok(Err(code)) => Err(format!("keyboard hook refused, Windows error {code}")),
+        Err(_) => Err("keyboard hook thread ended".into()),
+    }
+}
+
+fn send_keys(keys: &[(u16, bool)]) -> bool {
+    let inputs: Vec<INPUT> = keys
+        .iter()
+        .map(|&(vk, down)| INPUT {
+            r#type: INPUT_KEYBOARD,
+            Anonymous: INPUT_0 {
+                ki: KEYBDINPUT {
+                    wVk: vk,
+                    wScan: 0,
+                    dwFlags: if down { 0 } else { KEYEVENTF_KEYUP },
+                    time: 0,
+                    dwExtraInfo: OWN,
+                },
+            },
+        })
+        .collect();
+    let count = inputs.len() as u32;
+    unsafe { SendInput(count, inputs.as_ptr(), size_of::<INPUT>() as i32) == count }
+}
+
+/// A window handle as a number, because raw pointers cannot move between threads.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Window(pub isize);
+
+impl Window {
+    pub fn foreground() -> Self {
+        Self(unsafe { GetForegroundWindow() } as isize)
+    }
+    fn hwnd(self) -> HWND {
+        self.0 as HWND
+    }
+
+    /// The window can never take the focus, not even by a click.
+    pub fn never_activate(self) {
+        let style = WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TOPMOST;
+        unsafe {
+            let old = GetWindowLongPtrW(self.hwnd(), GWL_EXSTYLE);
+            SetWindowLongPtrW(self.hwnd(), GWL_EXSTYLE, old | style as isize);
+        }
+    }
+
+    /// Shows the window at the bottom centre of the screen that shows `target`.
+    pub fn show_near(self, target: Window) {
+        const KEEP: u32 = SWP_NOACTIVATE | SWP_NOSIZE;
+        unsafe {
+            let mut info: MONITORINFO = std::mem::zeroed();
+            info.cbSize = size_of::<MONITORINFO>() as u32;
+            GetMonitorInfoW(
+                MonitorFromWindow(target.hwnd(), MONITOR_DEFAULTTOPRIMARY),
+                &mut info,
+            );
+            let area = info.rcWork;
+            // The size can change with the scaling of the new screen, so place it a second time.
+            for flags in [KEEP, KEEP | SWP_SHOWWINDOW] {
+                let mut own: RECT = std::mem::zeroed();
+                GetWindowRect(self.hwnd(), &mut own);
+                let (width, height) = (own.right - own.left, own.bottom - own.top);
+                let x = area.left + (area.right - area.left - width) / 2;
+                let y = area.bottom - height - height / 8;
+                SetWindowPos(self.hwnd(), HWND_TOPMOST, x, y, 0, 0, flags);
+            }
+        }
+    }
+
+    pub fn hide(self) {
+        unsafe { ShowWindow(self.hwnd(), SW_HIDE) };
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Inserted {
+    Pasted,
+    /// Pasting was unsafe or failed. The text waits in the clipboard.
+    Clipboard,
+}
+
+/// Pastes into `target` and restores the clipboard. Blocks for about half a second.
+pub fn insert(text: &str, target: Window, owner: Window) -> Result<Inserted, String> {
+    // Held keys would turn Ctrl + V into another shortcut.
+    let released = wait(Duration::from_millis(1500), || {
+        ![VK_CONTROL, VK_LWIN, VK_RWIN, VK_SHIFT, VK_MENU].iter().any(|vk| is_down(*vk))
+    });
+    let before = {
+        let clipboard = Clipboard::open(owner)?;
+        let before = clipboard.save();
+        clipboard.replace(&[(CF_UNICODETEXT.into(), text_bytes(text))])?;
+        before
+    };
+    let ours = unsafe { GetClipboardSequenceNumber() };
+    let safe = released && target.0 != 0 && Window::foreground() == target;
+    let v = b'V' as u16;
+    let ctrl = VK_CONTROL;
+    if !safe || !send_keys(&[(ctrl, true), (v, true), (v, false), (ctrl, false)]) {
+        return Ok(Inserted::Clipboard);
+    }
+    // Applications read the clipboard some time after the key press.
+    sleep(Duration::from_millis(400));
+    let clipboard = Clipboard::open(owner)?;
+    if unsafe { GetClipboardSequenceNumber() } == ours {
+        clipboard.replace(&before)?;
+    }
+    Ok(Inserted::Pasted)
+}
+
+fn wait(limit: Duration, done: impl Fn() -> bool) -> bool {
+    let start = Instant::now();
+    while !done() {
+        if start.elapsed() > limit {
+            return false;
+        }
+        sleep(Duration::from_millis(10));
+    }
+    true
+}
+
+fn text_bytes(text: &str) -> Vec<u8> {
+    wide(text).into_iter().flat_map(u16::to_le_bytes).collect()
+}
+
+type Formats = Vec<(u32, Vec<u8>)>;
+struct Clipboard;
+
+impl Clipboard {
+    fn open(owner: Window) -> Result<Self, String> {
+        // Another application may hold the clipboard for a moment.
+        wait(Duration::from_millis(500), || unsafe { OpenClipboard(owner.hwnd()) != 0 })
+            .then_some(Self)
+            .ok_or_else(|| "clipboard is busy".into())
+    }
+
+    /// Everything that is plain memory. Windows derives bitmaps and metafiles from the other formats.
+    fn save(&self) -> Formats {
+        let mut formats = Vec::new();
+        let mut format = 0;
+        loop {
+            format = unsafe { EnumClipboardFormats(format) };
+            if format == 0 {
+                return formats;
+            }
+            let handles = [CF_BITMAP, CF_PALETTE, CF_METAFILEPICT, CF_ENHMETAFILE, CF_OWNERDISPLAY];
+            let owned = CF_PRIVATEFIRST.into()..=u32::from(CF_GDIOBJFIRST) + 0xFF;
+            if handles.iter().any(|h| u32::from(*h) == format) || owned.contains(&format) {
+                continue;
+            }
+            unsafe {
+                let handle = GetClipboardData(format);
+                let data = if handle.is_null() { null_mut() } else { GlobalLock(handle) };
+                if !data.is_null() {
+                    let bytes = std::slice::from_raw_parts(data.cast::<u8>(), GlobalSize(handle));
+                    formats.push((format, bytes.to_vec()));
+                    GlobalUnlock(handle);
+                }
+            }
+        }
+    }
+
+    /// Also asks Windows to keep the content out of the clipboard history and the cloud.
+    fn replace(&self, formats: &[(u32, Vec<u8>)]) -> Result<(), String> {
+        if unsafe { EmptyClipboard() } == 0 {
+            return Err("clipboard refused".into());
+        }
+        for (format, bytes) in formats {
+            put(*format, bytes)?;
+        }
+        if !formats.is_empty() {
+            for name in [
+                "ExcludeClipboardContentFromMonitorProcessing",
+                "CanIncludeInClipboardHistory",
+                "CanUploadToCloudClipboard",
+            ] {
+                let format = unsafe { RegisterClipboardFormatW(wide(name).as_ptr()) };
+                if !formats.iter().any(|(known, _)| *known == format) {
+                    put(format, &0u32.to_le_bytes())?;
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+impl Drop for Clipboard {
+    fn drop(&mut self) {
+        unsafe { CloseClipboard() };
+    }
+}
+
+/// On success the memory belongs to Windows.
+fn put(format: u32, bytes: &[u8]) -> Result<(), String> {
+    unsafe {
+        let memory = GlobalAlloc(GMEM_MOVEABLE, bytes.len().max(1));
+        let data = if memory.is_null() { null_mut() } else { GlobalLock(memory) };
+        if data.is_null() {
+            return Err("out of memory for the clipboard".into());
+        }
+        std::ptr::copy_nonoverlapping(bytes.as_ptr(), data.cast(), bytes.len());
+        GlobalUnlock(memory);
+        if SetClipboardData(format, memory).is_null() {
+            GlobalFree(memory);
+            return Err("clipboard refused".into());
+        }
+    }
+    Ok(())
+}
