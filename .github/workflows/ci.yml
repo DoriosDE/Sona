@@ -68,7 +68,7 @@ jobs:
             cargo clippy --locked -p sona-openai --no-default-features --features $features --all-targets -- -D warnings
             cargo test --locked -p sona-openai --no-default-features --features $features
           done
-  desktop:
+  workspace:
     strategy:
       fail-fast: false
       matrix:
@@ -151,7 +151,7 @@ jobs:
           bash apps/android/smoke.sh
 
   # Eigener Workspace, baut nur unter Windows.
-  desktop-app:
+  desktop:
     runs-on: windows-latest
     defaults:
       run:
