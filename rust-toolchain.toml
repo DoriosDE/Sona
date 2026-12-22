@@ -1,0 +1,5 @@
+# rustfmt fehlt hier bewusst: rustup würde es sonst überall automatisch installieren. Die CI ergänzt es selbst.
+[toolchain]
+channel = "1.100.1"
+profile = "minimal"
+components = ["clippy"]

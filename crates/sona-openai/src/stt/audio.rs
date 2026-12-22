@@ -33,10 +33,8 @@ mod tests {
     use super::*;
 
     fn samples(bytes: Vec<u8>) -> Vec<i16> {
-        bytes
-            .chunks_exact(2)
-            .map(|b| i16::from_le_bytes([b[0], b[1]]))
-            .collect()
+        let (pairs, _) = bytes.as_chunks::<2>();
+        pairs.iter().map(|b| i16::from_le_bytes(*b)).collect()
     }
 
     #[test]

@@ -1,4 +1,4 @@
-FROM rust:1.89.0-bookworm AS desktop
+FROM rust:1.100.1-bookworm AS desktop
 RUN rustup component add clippy rustfmt
 WORKDIR /sona
 

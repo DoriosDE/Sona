@@ -184,10 +184,8 @@ fn read_pcm(mut input: impl Read, tx: &mpsc::Sender<Result<Vec<i16>>>) -> Result
         if used % 2 != 0 {
             return Err(Error::InvalidFrame);
         }
-        let samples = frame[..used]
-            .chunks_exact(2)
-            .map(|p| i16::from_le_bytes([p[0], p[1]]))
-            .collect();
+        let (pairs, _) = frame[..used].as_chunks::<2>();
+        let samples = pairs.iter().map(|p| i16::from_le_bytes(*p)).collect();
         if tx.blocking_send(Ok(samples)).is_err() {
             return Ok(());
         }

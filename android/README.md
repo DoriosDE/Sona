@@ -155,7 +155,7 @@ Die JVM-Tests prüfen AES-GCM mit einem Testschlüssel, den JNI-Rückruf, das Ab
 
 ## APK aus dem Quellcode bauen
 
-Unter Linux x86-64 werden Rust 1.89, ein JDK 21, das Android SDK mit Plattform 35 und Build Tools 35.0.0, NDK r27d, Bash, curl, sha256sum, zip und unzip benötigt. Im Workspace-Stamm ausführen. ANDROID_HOME muss auf das SDK verweisen.
+Unter Linux x86-64 werden Rust 1.100, ein JDK 21, das Android SDK mit Plattform 35 und Build Tools 35.0.0, NDK r27d, Bash, curl, sha256sum, zip und unzip benötigt. Im Workspace-Stamm ausführen. ANDROID_HOME muss auf das SDK verweisen.
 
 ```sh
 rustup target add aarch64-linux-android x86_64-linux-android

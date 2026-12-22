@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Linux x86_64, Android 35, NDK r27d, JDK 21, Rust 1.89+
+# Linux x86_64, Android 35, NDK r27d, JDK 21, Rust 1.100+
 set -euo pipefail
 cd "$(dirname "$0")/.."
 cache="${SONA_CACHE:-$PWD/target/android-cache}"
