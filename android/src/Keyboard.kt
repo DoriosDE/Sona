@@ -1,5 +1,6 @@
 package de.sona.ime
 
+import android.animation.ValueAnimator
 import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.content.Context
@@ -21,6 +22,7 @@ import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
 import android.view.View
 import android.view.Window
+import android.view.animation.DecelerateInterpolator
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import android.widget.*
@@ -94,6 +96,7 @@ class Keyboard : InputMethodService() {
     private lateinit var recording: LinearLayout
     private lateinit var level: Level
     private lateinit var link: TextView
+    private var linking: ValueAnimator?=null
     private lateinit var clock: TextView
 
     override fun onEvaluateFullscreenMode()=false
@@ -219,7 +222,10 @@ class Keyboard : InputMethodService() {
             ellipsize=TextUtils.TruncateAt.END
         }
         level=Level(this,colors.accent)
-        link=label("verbinde …",13,colors.muted).apply{visibility=View.GONE}
+        link=label("verbinde …",13,colors.muted).apply {
+            isSingleLine=true
+            visibility=View.GONE
+        }
         clock=label("",13,colors.text).apply{fontFeatureSettings="tnum"}
         recording=LinearLayout(this).apply {
             gravity=Gravity.CENTER_VERTICAL
@@ -247,6 +253,33 @@ class Keyboard : InputMethodService() {
                     render()
                 }
             }
+        }
+    }
+
+    private fun resetLink(){
+        linking?.cancel()
+        linking=null
+        link.visibility=View.GONE
+        link.alpha=1f
+        link.layoutParams=Params(-2,-2).apply{rightMargin=dp(10)}
+    }
+    /** Fades out and hands its room to the level step by step. */
+    private fun hideLink(){
+        if(linking!=null || link.visibility!=View.VISIBLE)return
+        val params=link.layoutParams as Params
+        val width=link.width
+        val margin=params.rightMargin
+        linking=ValueAnimator.ofFloat(1f,0f).apply {
+            duration=280
+            interpolator=DecelerateInterpolator()
+            addUpdateListener {
+                val rest=it.animatedValue as Float
+                link.alpha=rest
+                params.width=(width*rest).toInt()
+                params.rightMargin=(margin*rest).toInt()
+                link.requestLayout()
+            }
+            start()
         }
     }
 
@@ -612,7 +645,7 @@ class Keyboard : InputMethodService() {
                     if(active===t){
                         level.clear()
                         clock.text="0:00"
-                        link.visibility=View.GONE
+                        resetLink()
                         source=provider
                         phase=Phase.RECORDING
                         render()
@@ -652,7 +685,7 @@ class Keyboard : InputMethodService() {
                         main.post {
                             if(active===t && !t.stopped){
                                 clock.text=time
-                                link.seen(waiting)
+                                if(waiting)link.visibility=View.VISIBLE else hideLink()
                                 if(diagnostics && text.isNotEmpty() && t.firstDisplay==null)t.firstDisplay=elapsedRealtime()-start
                                 say(text.trim())
                             }

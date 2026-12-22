@@ -14,7 +14,7 @@ Die Einträge beschreiben den Entwicklungsverlauf. Die Zuordnung früherer Beoba
 - Android: Der Mock ist ein Testmodus auf der Seite „Diagnose“.
 - Tastatur: Flachere Darstellung mit Symboltasten, etwa halb so hoch wie bisher. Auf der neuen Seite „Tastatur“ ist „Kompakt“ oder „Minimal“ wählbar.
 - Tastatur: Folgt dem hellen oder dunklen Modus von Android, auch die Systemleiste darunter.
-- Tastatur: „verbinde …“ steht in der Aufnahmetaste neben der Zeit.
+- Tastatur: „verbinde …“ steht in der Aufnahmetaste neben der Zeit und blendet weich aus, sobald die Verbindung steht.
 - Tastatur: „Original“ steht oben rechts statt auf der Starttaste. Meldungen verschwinden nach drei Sekunden, Fehler bleiben stehen.
 - Tastatur: Die Vorschau wächst auf bis zu vier Zeilen und zeigt immer die neuesten Wörter.
 - Tastatur: Neue Tasten „Löschen“, „Leerzeichen“ und „Enter“. „Enter“ übernimmt die Aktion des Feldes, z. B. „Suchen“.

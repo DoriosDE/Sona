@@ -26,7 +26,8 @@ internal class Level(c:Context,tint:Int):View(c) {
         val count=minOf(values.size,(width/step).toInt())
         for(i in 0 until count){
             val tall=maxOf(bar,values[(next-count+i+values.size)%values.size]*height)
-            val left=i*step
+            // Anchored on the right, so the bars glide when the width changes.
+            val left=width-(count-i)*step+(step-bar)
             val top=(height-tall)/2
             canvas.drawRoundRect(left,top,left+bar,top+tall,bar/2,bar/2,paint)
         }
