@@ -2,6 +2,13 @@
 
 Die Einträge beschreiben den Entwicklungsverlauf. Die Zuordnung früherer Beobachtungen zu veröffentlichten Builds ist offen.
 
+## v0.3.2 – Spracherkennung mit OpenAI in Android
+
+- Experimentell: Die Tastatur kann Diktate mit der ChatGPT-Anmeldung über `gpt-live-transcribe` erkennen. Auswahl unter „Spracherkennung“, mit Bestätigung vor der ersten Übertragung.
+- Die Aufnahme startet auch hier sofort. Bei Fehlern zeigt die Tastatur den Fehlercode von OpenAI.
+- Laut OpenAI wird die Audioeingabe nicht abgerechnet.
+- Android-VersionCode 32.
+
 ## v0.3.1 – Kürzere Wartezeiten, Live-Transkription mit OpenAI in der CLI
 
 - Die Tastatur nimmt sofort auf, während die Verbindung zu Anthropic noch aufgebaut wird. Sona puffert bis zu 15 Sekunden und sendet sie danach. Scheitert die Verbindung, geht das Gesprochene verloren.

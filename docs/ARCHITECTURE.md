@@ -2,7 +2,7 @@
 
 ## Gemeinsamer Rust-Kern
 
-`crates/sona-core` definiert Sitzungen und die Provider-Schnittstelle. `sona-mock`, `sona-vosk` und `sona-anthropic` liefern Testdaten, lokale Spracherkennung und experimentelle Cloud-Transkription. `sona-openai` ergänzt Textkorrektur und eine experimentelle Live-Transkription, die bisher nur `sona-cli` einbindet. `sona-cli` dient als Testwerkzeug. Der gemeinsame Audiopfad verarbeitet einkanaliges PCM mit 16 Bit und 16 kHz.
+`crates/sona-core` definiert Sitzungen und die Provider-Schnittstelle. `sona-mock`, `sona-vosk` und `sona-anthropic` liefern Testdaten, lokale Spracherkennung und experimentelle Cloud-Transkription. `sona-openai` ergänzt Textkorrektur und eine experimentelle Live-Transkription. `sona-cli` dient als Testwerkzeug. Der gemeinsame Audiopfad verarbeitet einkanaliges PCM mit 16 Bit und 16 kHz.
 
 ## Zielstruktur der Anbieter-Crates
 

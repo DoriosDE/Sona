@@ -28,6 +28,8 @@ internal object Bridge {
     external fun openaiLoginCancel(): String
     external fun openaiConfigure(account: String, refresh: ByteArray, rotation: Any): String
     external fun openaiWarmUp(): String
+    external fun openaiStart(locale: String): String
+    external fun openaiVoiceFailure(): String
     external fun openaiForget(): String
     external fun openaiModels(): String
     external fun openaiRevoke(refresh: ByteArray): String

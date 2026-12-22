@@ -64,8 +64,8 @@ Setzt die OpenAI-Anmeldung aus v0.3.0 voraus.
 - [x] [ASA](https://github.com/FezVrasta/ai-subscription-assist/blob/b5f456c065de0a5d53463fa7a06080cada9a0da8/custom_components/ai_subscription_assist/stt.py#L54-L56) prüfen. Die STT-Integration ist dort auf Claude beschränkt.
 - [ ] Einen für Sona autorisierten Abo-Zugang für reine Live-Transkription ohne generierte Antworten bestätigen. Bis dahin bleibt die Funktion experimentell und inoffiziell.
 - [x] Live-Transkription mit `gpt-live-transcribe` in `sona-openai` hinter dem Feature `stt`, nutzbar über `sona-cli openai stt`. Mit einem ChatGPT-Konto geprüft.
-- [ ] Abrechnung klären: API-Nutzung des Kontos vor und nach einem Diktat vergleichen. Voraussetzung für die Android-Integration.
-- [ ] Native Live-Vorschau und Endtext in Android integrieren. Audio nur nach expliziter Auswahl übertragen. Kein zweiter STT-Anbieter.
+- [x] Abrechnung klären. Laut OpenAI wird die Audioeingabe nicht abgerechnet.
+- [x] Native Live-Vorschau und Endtext in Android integrieren. Audio nur nach expliziter Auswahl übertragen. Kein zweiter STT-Anbieter.
 
 **Zugangsstatus am 22.12.2026**
 Der [offizielle Abo-Zugang für Apps](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations) unterstützt derzeit weder Audioeingaben noch die Transkriptions-API. Die [Diktierfunktion von Codex](https://github.com/openai/codex/blob/main/codex-rs/backend-client/src/client.rs) verarbeitet einzelne Audioclips. Daraus ergibt sich keine Freigabe für Sona. Technisch nimmt die Realtime-API die Codex-Anmeldung für die Transkription an, siehe [OPENAI_LOGIN.md](docs/OPENAI_LOGIN.md#live-transkription-experimentell). Es gibt keinen automatischen Wechsel auf eine kostenpflichtige API. Die Textkorrektur kann unabhängig davon weiterentwickelt werden.

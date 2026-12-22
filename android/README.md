@@ -1,4 +1,4 @@
-# Sona 0.3.1 · Android-Diktiertastatur
+# Sona 0.3.2 · Android-Diktiertastatur
 
 Die Tastatur führt den gemeinsamen Rust-Kern auf dem Gerät aus. Der Standard ist deutsche Offline-Erkennung mit Vosk. Alternativ stehen der lokale Mock und der experimentelle Cloud-Provider Anthropic Voice zur Auswahl. Die APK enthält keine persönlichen Anmeldedaten. Das Desktop-Ziel bleibt bestehen.
 
@@ -53,16 +53,20 @@ Sona meldet sich mit dem öffentlichen Codex-Client an, wie die Codex CLI ([Anme
 
 1. In der Einrichtung unter „Diktatkorrektur“ „OpenAI · ChatGPT-Abo“ wählen und „Mit ChatGPT anmelden“ antippen.
 2. Die Anmeldeseite öffnet sich im Systembrowser. Nach der Anmeldung leitet der Browser an `http://localhost:1455/auth/callback` zurück (Ausweichport 1457). Diese Adresse beantwortet Sona selbst auf dem Gerät. Damit Android Sona im Hintergrund nicht einfriert, läuft während der Anmeldung ein kurzer Vordergrunddienst mit der Benachrichtigung „Sona wartet auf ChatGPT“. Android beendet ihn nach etwa drei Minuten. Der Browser meldet „Sona ist angemeldet“. Danach zu Sona zurückwechseln.
-3. Nach der Anmeldung „Modell wählen“ antippen. Die Liste stammt aus deinem Abo. „GPT-6.1 Terra“ ist als „empfohlen“ markiert: Im Vergleich mit der Standard-Korrekturanweisung war es fast so schnell wie das schnellste Modell und lieferte die besten Ergebnisse.
+3. Nach der Anmeldung „Korrekturmodell wählen“ antippen. Die Liste stammt aus deinem Abo. „GPT-6.1 Terra“ ist als „empfohlen“ markiert: Im Vergleich mit der Standard-Korrekturanweisung war es fast so schnell wie das schnellste Modell und lieferte die besten Ergebnisse.
 4. Dann die Korrektur einschalten. Status, Diagnose und die Rückkehr zum Original funktionieren wie bei Claude.
 
 Die Anmeldebereiche „Anmeldung bei ChatGPT“ und „Anmeldung bei Claude“ stehen über dem Korrekturschalter und lassen sich über ihre Überschrift einklappen. Sona merkt sich den Zustand.
 
-Sona sendet die niedrigste Reasoning-Stufe, die das Modell laut Modellliste unterstützt, und `text.verbosity: low`, falls das Modell es kann. Beides speichert Sona mit der Modellwahl. Fehlt das, etwa bei einer Modellwahl aus einem älteren Build, lädt Sona die Modellliste beim ersten Diktat einmal nach (höchstens drei Sekunden). Einmal „Modell wählen“ behebt das dauerhaft. „Letzte Korrekturdiagnose“ zeigt die Reasoning-Stufe, die Token einschließlich Cache sowie die Zeiten für Modellliste, ersten und letzten Text sowie die Gesamtdauer.
+Sona sendet die niedrigste Reasoning-Stufe, die das Modell laut Modellliste unterstützt, und `text.verbosity: low`, falls das Modell es kann. Beides speichert Sona mit der Modellwahl. Fehlt das, etwa bei einer Modellwahl aus einem älteren Build, lädt Sona die Modellliste beim ersten Diktat einmal nach (höchstens drei Sekunden). Einmal „Korrekturmodell wählen“ behebt das dauerhaft. „Letzte Korrekturdiagnose“ zeigt die Reasoning-Stufe, die Token einschließlich Cache sowie die Zeiten für Modellliste, ersten und letzten Text sowie die Gesamtdauer.
 
 Dieser Rückweg über localhost ist für Android-Apps nicht offiziell dokumentiert. Mehrere veröffentlichte Android-Apps nutzen ihn. Bei Plus teilt sich Sona das Fünf-Stunden-Kontingent mit allen Apps, die das Abo nutzen. Kontolimits zeigt die Korrekturdiagnose an.
 
 Kontokennung und Refresh-Token liegen getrennt vom Claude-Zugang in `noBackupFilesDir/openai.v1`, verschlüsselt mit einem eigenen AES-GCM-Schlüssel im Android Keystore. Die Installationskennung liegt in den App-Einstellungen und bleibt nach der Abmeldung erhalten. „Von ChatGPT abmelden“ widerruft den Zugang bei OpenAI und löscht Schlüssel, Datei und Modellwahl. Zum Wechsel des ChatGPT-Kontos zuerst abmelden.
+
+### Spracherkennung mit OpenAI
+
+Experimentell. Unter „Spracherkennung“ auf „OpenAI“ tippen, die Übertragung bestätigen und mit ChatGPT anmelden. Ein Korrekturmodell ist dafür nicht nötig. Sona sendet die Aufnahme an `gpt-live-transcribe`, in der Android-Systemsprache. OpenAI hat diesen Zugang für Apps nicht freigegeben, er kann jederzeit entfallen. Laut OpenAI wird die Audioeingabe nicht abgerechnet. Technische Details: [OPENAI_LOGIN.md](../docs/OPENAI_LOGIN.md#live-transkription-experimentell).
 
 ## Anthropic Voice einrichten
 
