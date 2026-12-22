@@ -227,7 +227,7 @@ function render(focus){
 const ime=$('#ime');
 function sync(){
   ime.hidden=!(page==='tastatur'||page==='start'&&S.ime);
-  ime.contentWindow.postMessage({ver:S.look,corr:S.corr?style().name:'',styles:S.styles.map(x=>x.name),prov:S.mock?'mock':S.stt==='claude'?'cloud':S.stt,block:S.corr?'':block(),rev:corName(),field:S.text,theme:document.documentElement.dataset.theme},'*');
+  ime.contentWindow.postMessage({ver:S.look,corr:S.corr?style().name:'',styles:S.styles.map(x=>x.name),prov:S.mock?'mock':S.stt==='claude'?'cloud':S.stt,block:S.corr?'':block(),warn:missing().length?accounts():'',deny:!!sttAcc()&&!ready(sttAcc()),rev:corName(),field:S.text,theme:document.documentElement.dataset.theme},'*');
 }
 addEventListener('message',e=>{const d=e.data;if(e.source!==ime.contentWindow||!d)return;
   if(d.ready)return sync();

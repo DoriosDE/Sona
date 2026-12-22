@@ -7,8 +7,8 @@
 <style>
 :root{--ink:#172d32;color-scheme:only light}
 /* Farben der Tastatur: hell, dunkel und die heutige feste Fassung */
-#phone{--kg:#dfe6e1;--kt:#172d32;--km:#4a6064;--kp:#fff;--ks:#172d32;--ko:#fff;--ka:#1c6b58;--rec:#c6282b;--app:#f3f6f2;--at:#172d32;--am:#4a6064}
-#phone.dark{--kg:#1a282b;--kt:#e7f0ed;--km:#a5b8b5;--kp:#2b3c40;--ks:#a6f3c7;--ko:#172d32;--ka:#a6f3c7;--rec:#ff6b6b;--app:#0f191b;--at:#e7f0ed;--am:#a5b8b5}
+#phone{--kg:#dfe6e1;--kt:#172d32;--km:#4a6064;--kp:#fff;--ks:#172d32;--ko:#fff;--ka:#1c6b58;--kw:#8a4b00;--rec:#c6282b;--app:#f3f6f2;--at:#172d32;--am:#4a6064}
+#phone.dark{--kg:#1a282b;--kt:#e7f0ed;--km:#a5b8b5;--kp:#2b3c40;--ks:#a6f3c7;--ko:#172d32;--ka:#a6f3c7;--kw:#ffd08a;--rec:#ff6b6b;--app:#0f191b;--at:#e7f0ed;--am:#a5b8b5}
 #phone.old{--kg:#172d32;--kt:#fff;--km:#b9cbc8;--kp:#30494d;--ks:#a6f3c7;--ko:#172d32;--ka:#a6f3c7;--rec:#ff6b6b}
 *{box-sizing:border-box}
 body{margin:0;background:#dbe3dd;color:var(--ink);font:16px/1.45 Roboto,system-ui,sans-serif;-webkit-tap-highlight-color:transparent;
@@ -41,6 +41,7 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke
 .line{min-height:48px;display:flex;align-items:center;gap:8px;padding:0 6px;margin-bottom:4px}
 .line .msg{flex:1;min-width:0;font-size:13px;line-height:1.3;color:var(--km);text-align:right}
 .line .msg b{display:block;font-weight:500;color:var(--kt)}
+.line .msg .warn{color:var(--kw)}
 .min .line .msg{text-align:left}
 .pre{flex:1;min-width:0;font-size:17px;line-height:24px;max-height:96px;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;padding:0}
 .pre.wait{color:var(--km)}
@@ -92,7 +93,7 @@ button:disabled{opacity:.45;cursor:default}.go.busy:disabled{opacity:1}
  <label>Erscheinungsbild<select id="thm"><option value="auto">System</option><option value="light">Hell</option><option value="dark">Dunkel</option></select></label>
  <label>Zustand<select id="scene">
   <option value="idle">Bereit</option><option value="pick">Korrektur wählen</option><option value="load">Lädt</option><option value="conn">Aufnahme, verbindet noch</option><option value="wait">Aufnahme, noch kein Text</option><option value="rec">Aufnahme, langer Text</option>
-  <option value="finish">Abschluss</option><option value="corr">Korrigiert gerade</option><option value="done">Korrigiert eingefügt</option><option value="error">Korrektur fehlgeschlagen</option><option value="block">Passwortfeld</option><option value="perm">Mikrofon nicht freigegeben</option></select></label>
+  <option value="finish">Abschluss</option><option value="corr">Korrigiert gerade</option><option value="done">Korrigiert eingefügt</option><option value="error">Korrektur fehlgeschlagen</option><option value="old">Anmeldung abgelaufen</option><option value="block">Passwortfeld</option><option value="perm">Mikrofon nicht freigegeben</option></select></label>
  <label>Spracherkennung<select id="prov"><option value="openai">OpenAI</option><option value="cloud">Anthropic</option><option value="vosk">Vosk</option></select></label>
  <label>Enter-Taste im Feld<select id="ent"><option>Enter</option><option>Suchen</option><option>Senden</option></select></label>
  <label>Breite<select id="wid"><option value="">400 dp (dein Gerät)</option><option value="s360">360 dp</option></select></label>
@@ -114,7 +115,7 @@ const FIX='Wir treffen uns am Mittwoch um 14 Uhr im Besprechungsraum 2 und gehen
 let STYLES=['Standard','Caveman','Stichpunkte für Protokolle'];
 const EMBED=location.search==='?embed';document.body.classList.toggle('embed',EMBED);
 const tell=m=>EMBED&&parent.postMessage(m,'*');
-const S={ver:'komp',theme:'auto',size:'',st:'idle',corr:'Standard',prov:'openai',rev:'Claude Haiku 4.5',block:'',enter:'Enter',field:'',said:'',sec:0,link:true,msg:'',reason:'',undo:null,note:''};
+const S={ver:'komp',theme:'auto',size:'',st:'idle',corr:'Standard',prov:'openai',rev:'Claude Haiku 4.5',block:'',warn:'',deny:false,enter:'Enter',field:'',said:'',sec:0,link:true,msg:'',reason:'',undo:null,note:''};
 let timers=[];
 const later=(f,ms)=>timers.push(setTimeout(f,ms)),every=(f,ms)=>timers.push(setInterval(f,ms));
 const halt=()=>{timers.forEach(t=>{clearTimeout(t);clearInterval(t)});timers=[]};
@@ -136,8 +137,8 @@ function line(){
   return `<div class="pre ${S.said?'':'wait'}"><div>${esc(t)}</div></div>${S.st==='corr'?original():S.st==='rec'&&!S.said?`<div class="msg">${BADGE[S.prov].split(" · ")[0]+(S.prov==="openai"||S.prov==="cloud"?" (de)":"")}</div>`:''}`;
  }
  const text=locked()?lockText():S.msg;
- if(S.ver==='min'&&!text)return '';
- const m=text?`<b>${text}</b>${S.reason||''}`:BADGE[S.prov];
+ if(S.ver==='min'&&!text&&!S.warn)return '';
+ const m=text?`<b>${text}</b>${S.reason||''}`:S.warn?`<b class="warn">${S.warn}</b>`:BADGE[S.prov];
  return `${S.ver==='min'?'':chip()}<div class="msg" role="status">${m}</div>${S.undo!=null?original():''}`;
 }
 function go(){
@@ -178,9 +179,9 @@ function draw(){
 }
 function level(){document.querySelectorAll('.bars i').forEach((b,i,a)=>{const c=1-Math.abs(i-(a.length-1)/2)/a.length;b.style.height=4+Math.random()*c*22+'px'})}
 function set(st,o={}){Object.assign(S,{st,msg:'',reason:'',undo:null,note:''},o);draw()}
-function idle(msg='',o={}){halt();S.said='';set('idle',{msg,...o})}
+function idle(msg='',o={}){halt();S.said='';set('idle',{msg,...o});if(msg&&S.undo==null)later(()=>{S.msg=S.reason='';draw()},3000)}
 function record(){set('rec',{});level();every(()=>{S.sec++;const t=$('.time');if(t)t.textContent=time();},1000);every(level,90)}
-function start(){halt();S.said='';S.sec=0;set('load');later(()=>{S.link=S.prov==='vosk'||S.prov==='mock';record();const w=RAW.split(' ');let i=0;later(()=>{const l=$('.link');if(l){l.style.maxWidth=l.offsetWidth+'px';l.offsetWidth;l.style.maxWidth='';l.classList.add('off')}later(()=>{S.link=true},300)},S.link?0:1500);every(()=>{if(S.link&&i<w.length){S.said+=(i?' ':'')+w[i++];draw();level()}},260)},500)}
+function start(){halt();if(S.deny)return idle('Zugang in Sona prüfen');S.said='';S.sec=0;set('load');later(()=>{S.link=S.prov==='vosk'||S.prov==='mock';record();const w=RAW.split(' ');let i=0;later(()=>{const l=$('.link');if(l){l.style.maxWidth=l.offsetWidth+'px';l.offsetWidth;l.style.maxWidth='';l.classList.add('off')}later(()=>{S.link=true},300)},S.link?0:1500);every(()=>{if(S.link&&i<w.length){S.said+=(i?' ':'')+w[i++];draw();level()}},260)},500)}
 function insert(t){S.before=S.field;S.field+=(S.field&&!/\s$/.test(S.field)?' ':'')+t}
 function stop(){halt();if(!S.said)return idle('Keine Sprache erkannt');set('finish');later(()=>{if(!S.corr){insert(S.said);return idle('Eingefügt')}set('corr');later(()=>{const raw=S.said;insert(FIX);idle('Korrigiert eingefügt',{undo:raw})},2200)},600)}
 const A={mic:()=>S.st==='rec'?stop():start(),cancel:()=>idle('Abgebrochen'),
@@ -197,7 +198,7 @@ addEventListener('pointerup',()=>{clearTimeout(hold);clearInterval(hold)});addEv
 $('#kb').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.disabled||held&&b.dataset.act==='del')return;
  if(b.dataset.style!=null){S.corr=b.dataset.style;return idle(S.corr?'Korrektur an · '+S.corr:'Korrektur aus')}A[b.dataset.act]?.()});
 $('#ver').addEventListener('click',e=>{const v=e.target.dataset.ver;if(v){S.ver=v;draw()}});
-function scene(v){halt();S.said='';S.sec=0;S.link=v!=='conn';
+function scene(v){halt();S.said='';S.sec=0;S.link=v!=='conn';S.warn=v==='old'?'OpenAI: Anmeldung abgelaufen':'';S.deny=!!S.warn;if(v==='old')v='idle';
  if(v==='rec'){S.said=RAW;S.sec=14;record()}else if(v==='wait'||v==='conn')record();
  else if(v==='finish'||v==='corr'){S.said=RAW;set(v)}
  else if(v==='done'){S.field='';insert(FIX);set('idle',{msg:'Korrigiert eingefügt',undo:RAW})}
