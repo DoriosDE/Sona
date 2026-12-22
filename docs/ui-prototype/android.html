@@ -66,15 +66,13 @@ dialog .btns{justify-content:flex-end}
 #toast.on{opacity:1;transform:none}
 .split{display:flex;align-items:center;padding-right:8px}.split+.split,.card>div+.row{border-top:1px solid var(--line)}
 .split .row{flex:1;min-width:0}.split small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.kb{display:flex;align-items:center;justify-content:space-between;gap:12px;background:#172d32;color:#a6f3c7;border-radius:14px;padding:8px 14px;margin:12px 0 6px;font-size:14px}
-.chip{display:flex;align-items:center;gap:6px;min-height:48px;max-width:210px;padding:0 14px;border-radius:12px;background:#30494d;color:#fff;font-weight:600}
-.chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.chip.on{background:#a6f3c7;color:#172d32}.chip svg{width:18px;height:18px}
+#ime{border:0;width:100%;height:0;flex:none;display:block;background:#172d32}#ime[hidden]{display:none}
 .foot{text-align:center;padding-top:8px}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
 <body>
-<div id="phone"><header id="head"></header><main id="main"></main><div id="toast" role="status"></div></div>
+<div id="phone"><header id="head"></header><main id="main"></main><iframe id="ime" title="Sona-Tastatur" src="android-tastatur.html?embed" hidden></iframe><div id="toast" role="status"></div></div>
 <dialog id="dlg" aria-labelledby="dlgT"></dialog>
 <script>
 (()=>{
@@ -84,6 +82,7 @@ const I={mic:'<path d="M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Z"/><p
  user:'<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/>',
  pulse:'<path d="M3 12h4l3-8 4 16 3-8h4"/>',flask:'<path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3"/>',
  down:'<path d="m6 9 6 6 6-6"/>',plus:'<path d="M12 5v14M5 12h14"/>',
+ kbd:'<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h.01M10.3 10h.01M13.7 10h.01M17 10h.01M8 14h8"/>',
  back:'<path d="M20 12H4M11 5l-7 7 7 7"/>',next:'<path d="m9 5 7 7-7 7"/>',check:'<path d="m5 13 4 4L19 7"/>',warn:'<path d="M12 7v6M12 17v.01"/>'};
 const svg=n=>`<svg viewBox="0 0 24 24" aria-hidden="true">${I[n]}</svg>`;
 const STT={vosk:{t:'Vosk',s:'Offline auf diesem Gerät, nur Deutsch. Kein Konto nötig.'},
@@ -119,7 +118,9 @@ Formuliere so kurz und prägnant wie möglich, ohne Informationen oder Bedeutung
 
 Gib ausschließlich den überarbeiteten Text aus.
 Keine Erklärungen, Einleitungen oder Kommentare.`;
-const S={stt:'openai',mock:false,corr:true,cor:'claude',model:MODELS[0],styles:[{id:1,name:'Standard',text:STD},{id:2,name:'Caveman',text:CAVE}],style:1,edit:0,setup:true,in:{openai:true,claude:true},wait:null,theme:'auto'};
+const LOOK={komp:{t:'Kompakt',s:'Zeigt Korrektur und Anbieter dauerhaft in einer Zeile über den Tasten.'},
+ min:{t:'Minimal',s:'Nur eine Tastenzeile. Vorschau und Meldungen erscheinen bei Bedarf darüber.'}};
+const S={look:'komp',text:'',ime:false,stt:'openai',mock:false,corr:true,cor:'claude',model:MODELS[0],styles:[{id:1,name:'Standard',text:STD},{id:2,name:'Caveman',text:CAVE}],style:1,edit:0,setup:true,in:{openai:true,claude:true},wait:null,theme:'auto'};
 const style=()=>S.styles.find(x=>x.id===S.style);
 const esc=t=>t.replace(/[&<>"]/g,c=>`&#${c.charCodeAt(0)};`);
 const sttAcc=()=>S.mock?null:STT[S.stt].acc, corAcc=()=>S.corr?COR[S.cor].acc:null;
@@ -145,12 +146,11 @@ start:['Sona',()=>{
   <div class="card">
   ${link('erkennung','mic','Spracherkennung',S.mock?'Mock · Testmodus':STT[S.stt].t)}
   ${link('korrektur','pen','Korrektur',S.corr?esc(style().name)+' · '+corName():'Aus')}
+  ${link('tastatur','kbd','Tastatur',LOOK[S.look].t)}
   ${link('konten','user','Konten',m.length?`${m.map(a=>ACC[a].t).join(' und ')}: Anmeldung fehlt`:(['openai','claude'].filter(a=>S.in[a]).map(a=>ACC[a].t).join(' und ')||'Kein Konto')+' angemeldet',m.length)}
   ${link('diagnose','pulse','Diagnose','Zeiten, letzte Korrektur, Testmodus')}
   </div>
-  <h2><label for="try">Diktat ausprobieren</label></h2><textarea id="try" rows="3" placeholder="Hier tippen und mit Sona diktieren"></textarea>
-  <div class="kb" role="group" aria-label="Tastatur, Ausschnitt"><span>${S.mock?'Mock · Testmodus':STT[S.stt].t}</span><button class="chip ${S.corr?'on':''}" data-act="chip" aria-haspopup="dialog"><span>${S.corr?esc(style().name):'Korrektur aus'}</span>${svg('down')}</button></div>
-  <small>So sieht der Korrekturschalter oben auf der Tastatur aus.</small>
+  <h2><label for="try">Diktat ausprobieren</label></h2><textarea id="try" rows="3" placeholder="Hier tippen und mit Sona diktieren">${esc(S.text)}</textarea>
   <div class="card" style="margin-top:24px">${link('zustand','flask','Prototyp-Zustände','Gehört nicht zur App')}</div>
   <small class="foot">Prototyp, alle Anmeldungen sind simuliert</small>`}],
 erkennung:['Spracherkennung',()=>`${need(sttAcc())}
@@ -164,6 +164,10 @@ korrektur:['Korrektur',()=>`${need(corAcc())}
   <h2>Modell</h2><div class="card" role="radiogroup" aria-label="Korrekturanbieter">${radio('cor','claude',S.cor==='claude',COR.claude.t,'Über dein Claude-Konto')}${radio('cor','openai',S.cor==='openai','OpenAI','Über dein ChatGPT-Abo')}</div>
   ${S.cor==='openai'&&S.in.openai?`<div class="card">${`<button class="row" data-act="model"><span><b>OpenAI-Modell</b><small>${S.model}</small></span>${svg('next')}</button>`}</div>`:''}
   <p class="note">Bei Fehlern oder nach zehn Sekunden fügt Sona das Original ein.</p>`],
+tastatur:['Tastatur',()=>`<h2 id="look" style="margin-top:8px">Darstellung</h2>
+  <div class="card" role="radiogroup" aria-labelledby="look">${Object.entries(LOOK).map(([k,v])=>radio('look',k,S.look===k,v.t,v.s)).join('')}</div>
+  <p class="note">Beide haben dieselben Funktionen.</p>
+  <h2><label for="try">Ausprobieren</label></h2><textarea id="try" rows="3" placeholder="Hier tippen und mit Sona diktieren">${esc(S.text)}</textarea>`],
 konten:['Konten',()=>`<p class="note" style="margin-bottom:16px">Einmal anmelden, dann für Spracherkennung und Korrektur nutzbar.</p>
   ${['openai','claude'].map(account).join('')}
   <p class="note">Zugangsdaten liegen verschlüsselt auf diesem Gerät. Vosk braucht kein Konto.</p>`],
@@ -200,8 +204,23 @@ function render(focus){
   $('#main').scrollTop=focus?(pos[page]||0):y;
   if(focus)$('h1').focus({preventScroll:true});
   document.documentElement.dataset.theme=S.theme==='auto'?(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light'):S.theme;
+  sync();
 }
-function route(){pos[page]=$('#main').scrollTop;const h=location.hash.slice(1);const from=page;page=PAGES[h]?h:'start';if(page==='start')depth=0;if(from==='konten'&&page!=='konten')S.wait=null;if(page!=='start')pos[page]=0;render(true);}
+/* Die Tastatur ist der eigene Prototyp android-tastatur.html, hier nur eingebettet. */
+const ime=$('#ime');
+function sync(){
+  ime.hidden=!(page==='tastatur'||page==='start'&&S.ime);
+  ime.contentWindow.postMessage({ver:S.look,corr:S.corr?style().name:'',styles:S.styles.map(x=>x.name),prov:S.mock?'mock':S.stt==='claude'?'cloud':S.stt,rev:S.cor==='openai'?'OpenAI':'Haiku 4.5',field:S.text},'*');
+}
+addEventListener('message',e=>{const d=e.data;if(e.source!==ime.contentWindow||!d)return;
+  if(d.ready)return sync();
+  if(d.toast)return toast(d.toast);
+  if(d.h)ime.style.height=d.h+'px';
+  S.text=d.field;const t=$('#try');if(t&&t.value!==d.field){t.value=d.field;t.scrollTop=1e6;}
+  if(d.corr!==(S.corr?style().name:'')){S.corr=!!d.corr;const x=S.styles.find(x=>x.name===d.corr);if(x)S.style=x.id;render();}});
+$('#main').addEventListener('input',e=>{if(e.target.id==='try'){S.text=e.target.value;sync();}});
+$('#main').addEventListener('focusin',e=>{if(e.target.id==='try'&&!S.ime){S.ime=true;sync();requestAnimationFrame(()=>$('#try').scrollIntoView({block:'nearest'}));}});
+function route(){pos[page]=$('#main').scrollTop;const h=location.hash.slice(1);const from=page;page=PAGES[h]?h:'start';S.ime=false;if(page==='start')depth=0;if(from==='konten'&&page!=='konten')S.wait=null;if(page!=='start')pos[page]=0;render(true);}
 let tt;function toast(s){const t=$('#toast');t.textContent=s;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),2600);}
 function ask(title,text,yes,fn){
   const d=$('#dlg');d.innerHTML=`<h2 id="dlgT">${title}</h2>${text}<div class="btns"><button class="btn alt" data-x>Abbrechen</button>${yes?`<button class="btn" data-y>${yes}</button>`:''}</div>`;
@@ -220,11 +239,9 @@ const A={
   if(x)Object.assign(x,{name,text});else{const id=Math.max(...S.styles.map(x=>x.id))+1;S.styles.push({id,name,text});S.style=id;}
   leave();toast(x?'Gespeichert':`„${name}“ angelegt und ausgewählt`);},
  del(){const x=S.styles.find(x=>x.id===S.edit);ask(`„${esc(x.name)}“ löschen?`,S.style===x.id?`<p>Danach gilt wieder „${esc(S.styles[0].name)}“.</p>`:'<p>Die Anweisung wird endgültig entfernt.</p>','Löschen',()=>{S.styles=S.styles.filter(y=>y!==x);if(S.style===x.id)S.style=1;leave();toast('Anweisung gelöscht');});},
- chip(){
-  const o=(v,on,t)=>`<button class="row" data-pick="${v}" role="radio" aria-checked="${on}" style="padding:12px 0;min-height:56px"><i class="rd"></i><span>${t}</span></button>`;
-  ask('Korrektur',o('aus',!S.corr,'Aus')+S.styles.map(x=>o(x.id,S.corr&&S.style===x.id,esc(x.name))).join(''),null,v=>{S.corr=v!=='aus';if(S.corr)S.style=+v;render();});},
  stt(v){if(!S.mock&&S.stt===v)return;const set=()=>{S.stt=v;S.mock=false;render();};
   v==='vosk'?set():ask(`${STT[v].t} verwenden?`,`<p>Nach dem Start geht deine Aufnahme zur Erkennung an ${ACC[v].firm}.</p>`,'Verwenden',set);},
+ look(v){S.look=v;render();},
  corr(){S.corr=!S.corr;render();}, cor(v){S.cor=v;render();}, mock(){S.mock=!S.mock;render();}, std(){$('#stext').value=STD;toast('Standardtext eingesetzt, noch nicht gespeichert');},
  model(){ask('OpenAI-Modell',MODELS.map(m=>`<button class="row" data-pick="${m}" role="radio" aria-checked="${m===S.model}" style="padding:12px 0;min-height:56px"><i class="rd"></i><span>${m}</span></button>`).join(''),null,m=>{S.model=m;render();});},
  login(v){S.wait=v;render();$(v==='claude'?'#code':'[data-act=done]').focus();},

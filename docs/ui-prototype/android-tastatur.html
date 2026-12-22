@@ -70,6 +70,9 @@ button:disabled{opacity:.45;cursor:default}.go.busy:disabled{opacity:1}
 .alt .r.a button{height:54px}.alt .main{background:var(--mint)!important;color:var(--ink)}
 .alt .list{display:grid;gap:4px;height:160px;overflow:auto}.alt .list button{height:48px}
 @media(max-width:560px){body{padding:0}#phone,#phone.s360{width:100%;height:100dvh;border-radius:0}#tools{width:100%;padding:0 16px 24px}}
+/* Eingebettet im Menü-Prototyp: nur Tastatur und Systemleiste */
+.embed{padding:0;display:block;background:var(--ink)}.embed #tools,.embed #chat{display:none}
+.embed #phone{width:100%;height:auto;min-height:0;border-radius:0;background:none}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -97,11 +100,13 @@ const I={mic:'<path d="M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Z"/><p
  space:'<path d="M5 10v5h14v-5"/>',del:'<path d="M9 5h11v14H9l-6-7Z"/><path d="m12 9.5 5 5m0-5-5 5"/>',
  Enter:'<path d="M20 6v5a3 3 0 0 1-3 3H5m4-4-4 4 4 4"/>',Suchen:'<circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/>',Senden:'<path d="M4 12h15m-6-6 6 6-6 6"/>',
  x:'<path d="m6 6 12 12M18 6 6 18"/>',down:'<path d="m7 10 5 5 5-5"/>',ok:'<path d="m5 12 5 5 9-10"/>'};
-const BADGE={openai:'OpenAI · Cloud',cloud:'Anthropic · Cloud',vosk:'Vosk · offline'};
+const BADGE={openai:'OpenAI · Cloud',cloud:'Anthropic · Cloud',vosk:'Vosk · offline',mock:'Mock · Testmodus'};
 const RAW='Wir treffen uns am Mittwoch um vierzehn Uhr im Büro äh nein im Besprechungsraum zwei und gehen dort gemeinsam den Zeitplan durch danach schicke ich allen die Unterlagen';
 const FIX='Wir treffen uns am Mittwoch um 14 Uhr im Besprechungsraum 2 und gehen dort gemeinsam den Zeitplan durch. Danach schicke ich allen die Unterlagen.';
-const STYLES=['Standard','Caveman','Stichpunkte für Protokolle'];
-const S={ver:'komp',st:'idle',corr:'Standard',prov:'openai',enter:'Enter',field:'',said:'',sec:0,msg:'',reason:'',undo:null,note:''};
+let STYLES=['Standard','Caveman','Stichpunkte für Protokolle'];
+const EMBED=location.search==='?embed';document.body.classList.toggle('embed',EMBED);
+const tell=m=>EMBED&&parent.postMessage(m,'*');
+const S={ver:'komp',st:'idle',corr:'Standard',prov:'openai',rev:'Haiku 4.5',enter:'Enter',field:'',said:'',sec:0,msg:'',reason:'',undo:null,note:''};
 let timers=[];
 const later=(f,ms)=>timers.push(setTimeout(f,ms)),every=(f,ms)=>timers.push(setInterval(f,ms));
 const halt=()=>{timers.forEach(t=>{clearTimeout(t);clearInterval(t)});timers=[]};
@@ -129,7 +134,7 @@ function line(){
 }
 function go(){
  if(S.st==='rec')return `<button class="go live" data-act="mic" aria-label="Aufnahme stoppen"><span class="dot"></span>${bars(S.ver==='min'?17:21)}<span class="time">${time()}</span><span class="stop"></span></button>`;
- if(busy())return `<button class="go busy" disabled><span>${S.st==='load'?'Lädt …':S.st==='finish'?'Abschluss …':'Korrigiere mit Haiku 4.5 …'}</span></button>`;
+ if(busy())return `<button class="go busy" disabled><span>${S.st==='load'?'Lädt …':S.st==='finish'?'Abschluss …':`Korrigiere mit ${S.rev} …`}</span></button>`;
  return `<button class="go" data-act="mic" aria-label="Diktat starten" ${locked()?'disabled':''}>${svg(I.mic)}</button>`;
 }
 function neu(){
@@ -139,7 +144,7 @@ function neu(){
 }
 function alt(){
  const b=busy(),d=b?'disabled':'';
- const status=S.st==='pick'?'Korrektur wählen':S.st==='rec'?`Aufnahme ${time()} · ${S.said?'hört zu':'bereit'}`:S.st==='finish'?'Aufnahme beendet':S.st==='corr'?'Korrigiere mit Haiku 4.5 …':S.reason||BADGE[S.prov];
+ const status=S.st==='pick'?'Korrektur wählen':S.st==='rec'?`Aufnahme ${time()} · ${S.said?'hört zu':'bereit'}`:S.st==='finish'?'Aufnahme beendet':S.st==='corr'?`Korrigiere mit ${S.rev} …`:S.reason||BADGE[S.prov];
  const text=locked()?lockText():b?S.said||'Jetzt sprechen …':S.msg||'Bereit zum Diktieren';
  const main=S.st==='rec'?'■   Stopp':S.st==='load'?'Lädt …':S.st==='finish'?'Abschluss …':S.st==='corr'?'Original':'●   Start';
  return `<div class="alt"><div class="top"><div>${status}${S.st==='rec'?bars(24):''}</div>${chip().replace('data-act',d+' data-act')}</div>`+
@@ -159,6 +164,7 @@ function draw(){
  $('#ver').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.ver===S.ver));
  $('#why').textContent=WHY[S.ver];
  $('#size').innerHTML=`<b>Höhe: ${Math.round($('#kb').offsetHeight)} dp</b>${S.note?' · '+S.note:''}`;
+ tell({h:$('#phone').offsetHeight,field:S.field,corr:S.corr});
 }
 function level(){document.querySelectorAll('.bars i').forEach((b,i,a)=>{const c=1-Math.abs(i-(a.length-1)/2)/a.length;b.style.height=4+Math.random()*c*22+'px'})}
 function set(st,o={}){Object.assign(S,{st,msg:'',reason:'',undo:null,note:''},o);draw()}
@@ -170,7 +176,7 @@ function stop(){halt();if(!S.said)return idle('Keine Sprache erkannt');set('fini
 const A={mic:()=>S.st==='rec'?stop():start(),cancel:()=>idle('Abgebrochen'),
  original(){if(S.undo!=null){const r=S.undo;S.field=S.before;insert(r);idle('Original wiederhergestellt')}else{insert(S.said);idle('Original eingefügt')}},
  pick:()=>S.st==='pick'?idle():(halt(),set('pick')),
- swap(){idle('');S.note='wechselt zur vorherigen Tastatur';draw()},
+ swap(){idle('');S.note='wechselt zur vorherigen Tastatur';draw();tell({toast:'Wechselt zur vorherigen Tastatur'})},
  space(){S.field+=' ';touch()},del(){S.field=[...S.field].slice(0,-1).join('');touch()},
  enter(){if(S.enter==='Enter'){S.field+='\n';touch()}else{touch();S.note='löst „'+S.enter+'“ aus';draw()}}};
 /* Eine Eingabe von Hand macht „Original“ ungültig und räumt die Meldung weg. */
@@ -190,7 +196,10 @@ function scene(v){halt();S.said='';S.sec=0;
 $('#scene').onchange=e=>scene(e.target.value);
 $('#prov').onchange=e=>{S.prov=e.target.value;draw()};$('#ent').onchange=e=>{S.enter=e.target.value;draw()};
 $('#wid').onchange=e=>{$('#phone').className=e.target.value;draw()};
-window.kb={S,scene,draw};draw();
+window.kb={S,scene,draw};
+if(EMBED){addEventListener('message',e=>{if(e.source!==parent)return;const {styles,...o}=e.data;
+ STYLES=styles;if(o.field!==S.field&&!busy())Object.assign(S,{undo:null,msg:'',reason:''});Object.assign(S,o);draw()});
+ addEventListener('resize',draw);tell({ready:true})}else draw();
 })();
 </script>
 </body>
