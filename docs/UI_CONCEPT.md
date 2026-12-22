@@ -84,7 +84,7 @@ stateDiagram-v2
 | Verarbeitung | Pegel friert ein, Fortschrittspunkte | „Fertigstellen …“ | Kurz, bis `Session::finish()` zurückkehrt |
 | Korrektur | Funkel-Symbol, Schaltflächen „Original“ und „Abbruch“ | Zweizeilig „Korrigiere mit“ und darunter der volle Modellname, z. B. „Claude Haiku 4.5 …“ | Nur mit aktivierter Korrektur, Zeitlimit zehn Sekunden. Bei Fehler, abgelehnter Anmeldung oder erschöpftem OpenAI-Kontingent wird das Original eingefügt und der Grund kurz genannt |
 | Eingefügt | Häkchen | „Eingefügt“ | Ersetzt sich nach 1,2 s durch Ausblenden |
-| In Zwischenablage | Zwischenablage-Symbol | „In Zwischenablage · Strg + V“ | Rückfall nach [ADR-007](DECISIONS.md#entscheidung-3--zwischenablage), etwa nach Fensterwechsel. Bleibt 3 s sichtbar, Grund in der Diagnose |
+| In Zwischenablage | Zwischenablage-Symbol | „In Zwischenablage · Strg + V“ | Rückfall nach [ADR-008](DECISIONS.md#entscheidung-3--zwischenablage), etwa nach Fensterwechsel. Bleibt 3 s sichtbar, Grund in der Diagnose |
 | Fehler | Warnsymbol, Kurztext | z. B. „Kein Mikrofon“ | Details im Hauptfenster unter Diagnose |
 
 Das Verhalten in der Korrekturphase folgt [Ablauf und Fehlerfälle](DICTATION_CORRECTION.md#ablauf-und-fehlerfälle): „Original“ übernimmt den erkannten Text sofort, „Abbruch“ verwirft das Diktat, späte Antworten lösen keine Einfügung aus.
@@ -98,7 +98,7 @@ Das Verhalten in der Korrekturphase folgt [Ablauf und Fehlerfälle](DICTATION_CO
 | Abbruch | `Esc` | Verwirft das Diktat in jeder Phase |
 | Original | `Tab` oder Klick | Nur in der Korrekturphase |
 
-Ob ein Druck „halten“ oder „tippen“ ist, entscheidet eine Schwelle von etwa 250 ms. Der Standard-Hotkey ist eine gehaltene Modifier-Kombination: `Strg + Win` unter Windows, `Ctrl + Option` unter macOS und `Strg + Super` unter Linux X11. Unter Wayland legt der Desktop das Kürzel fest. Kommt während des Haltens eine weitere Taste dazu, verwirft Sona das Diktat still, damit Systemkürzel wie `Strg + Win + D` weiter funktionieren. Begründung und Umsetzung stehen in [ADR-007](DECISIONS.md#entscheidung-1--standard-hotkey). Ab v0.4.3 ist das Kürzel konfigurierbar.
+Ob ein Druck „halten“ oder „tippen“ ist, entscheidet eine Schwelle von etwa 250 ms. Der Standard-Hotkey ist eine gehaltene Modifier-Kombination: `Strg + Win` unter Windows, `Ctrl + Option` unter macOS und `Strg + Super` unter Linux X11. Unter Wayland legt der Desktop das Kürzel fest. Kommt während des Haltens eine weitere Taste dazu, verwirft Sona das Diktat still, damit Systemkürzel wie `Strg + Win + D` weiter funktionieren. Begründung und Umsetzung stehen in [ADR-008](DECISIONS.md#entscheidung-1--standard-hotkey). Ab v0.4.3 ist das Kürzel konfigurierbar.
 
 ### Fokus und Plattformen
 
@@ -109,7 +109,7 @@ Das Overlay ist ein rahmenloses, transparentes Tauri-Fenster, immer im Vordergru
 | Windows | Fensterstil ohne Aktivierung (`WS_EX_NOACTIVATE`, `WS_EX_TOOLWINDOW`) | Hotkey über eigenen Low-Level-Hook. Das Loslassen der Win-Taste darf das Startmenü nicht öffnen |
 | macOS | Nicht aktivierendes Panel (`NSPanel`), Rechte für Bedienungshilfen und Mikrofon | Berechtigungen müssen in der Ersteinrichtung geführt werden |
 | Linux X11 | Fenstertyp „Utility/Notification“, kein Fokus | – |
-| Linux Wayland | Layer-Shell, wo der Compositor es anbietet. Unter GNOME X11-Fenster über XWayland | Hotkey und Einfügen über Portale, Rückfälle nach [ADR-007](DECISIONS.md#entscheidung-2--wayland) |
+| Linux Wayland | Layer-Shell, wo der Compositor es anbietet. Unter GNOME X11-Fenster über XWayland | Hotkey und Einfügen über Portale, Rückfälle nach [ADR-008](DECISIONS.md#entscheidung-2--wayland) |
 
 ## Hauptfenster
 
@@ -140,7 +140,7 @@ Ein schmales Fenster (etwa 880 × 600 px) mit Seitenleiste links und Inhalt rech
 | Korrektur | Schalter, Modell (Claude Haiku 4.5 oder ein OpenAI-Modell), editierbare Anweisung mit „Standard wiederherstellen“ | v0.4.3 |
 | Mikrofon | Geräteauswahl, Pegeltest, Sprache | v0.4.3 |
 | Kürzel | Hotkey aufnehmen und prüfen, Konflikte anzeigen | v0.4.3 |
-| Allgemein | Autostart, Einfügemethode (Standard nach [ADR-007](DECISIONS.md#entscheidung-3--zwischenablage)), Erscheinungsbild, Overlay-Position | v0.4.2 / v0.4.3 |
+| Allgemein | Autostart, Einfügemethode (Standard nach [ADR-008](DECISIONS.md#entscheidung-3--zwischenablage)), Erscheinungsbild, Overlay-Position | v0.4.2 / v0.4.3 |
 | Diagnose | Verbindungsstatus, Laufzeiten, Anfragekennungen. Ohne Zugangsdaten und Diktatinhalte | v0.4.0 |
 
 ### Namen
@@ -264,7 +264,7 @@ Frontend-Technik ist noch offen. Ein kleines Framework ohne große Laufzeit (Sve
 
 ## Entschiedene Fragen
 
-Festgehalten in [ADR-007](DECISIONS.md#adr-007--hotkey-wayland-und-zwischenablage-auf-dem-desktop).
+Festgehalten in [ADR-008](DECISIONS.md#adr-008--hotkey-wayland-und-zwischenablage-auf-dem-desktop).
 
 1. **Standard-Hotkey.** Gehaltene Modifier-Kombination links unten: `Strg + Win` (Windows), `Ctrl + Option` (macOS), `Strg + Super` (Linux X11). `Strg + Leertaste` scheidet aus, weil es in Entwicklungsumgebungen, Eingabemethoden und unter macOS belegt ist. `Fn` ist unter macOS wählbar, aber nicht Standard.
 2. **Wayland.** Unterstützt mit Einschränkungen: Hotkey über das Portal `GlobalShortcuts`, Einfügen über das Portal `RemoteDesktop`, Overlay über Layer-Shell oder unter GNOME über XWayland. Rückfall ist ein Befehl für ein Desktop-Kürzel (nur Freihand) und die Zwischenablage.
@@ -282,4 +282,4 @@ Festgehalten in [ADR-007](DECISIONS.md#adr-007--hotkey-wayland-und-zwischenablag
 
 1. Den [klickbaren Prototyp](ui-prototype/index.html) (Overlay und Hauptfenster, simuliert) im Browser durchspielen und Look and Feel mit dem Konzept abgleichen. Die Ersteinrichtung ist darin noch nicht enthalten.
 2. Tauri-Gerüst mit nicht fokussierendem Overlay auf Windows, macOS, X11 und Wayland (GNOME und KDE) testen. Das ist das größte technische Risiko der Oberfläche.
-3. Im selben Gerüst die mit „im PoC prüfen“ markierten Punkte aus ADR-007 bestätigen: Startmenü-Unterdrückung unter Windows und Overlay über XWayland unter GNOME.
+3. Im selben Gerüst die mit „im PoC prüfen“ markierten Punkte aus ADR-008 bestätigen: Startmenü-Unterdrückung unter Windows und Overlay über XWayland unter GNOME.

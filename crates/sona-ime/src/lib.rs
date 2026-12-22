@@ -1,6 +1,7 @@
 //! A single serial JNI worker owns the engine. No native handles escape to Kotlin.
 mod cloud;
 mod correction;
+mod openai;
 use jni::{
     objects::{JObject, JShortArray, JString},
     sys::{jint, jstring},
@@ -22,7 +23,12 @@ struct Engine {
     account: Option<Arc<sona_anthropic::AnthropicClient>>,
     cloud: Option<Arc<sona_anthropic::AnthropicStt>>,
     correcting: Option<tokio::task::JoinHandle<sona_core::Outcome>>,
-    last_corrector: Option<sona_anthropic::CorrectionReport>,
+    last_corrector: Option<correction::Report>,
+    openai: Option<Arc<sona_openai::OpenAiClient>>,
+    openai_voice: Option<Arc<sona_openai::OpenAiStt>>,
+    openai_login: Option<openai::Login>,
+    openai_report: Option<sona_openai::SignInReport>,
+    openai_failure: Option<String>,
     offline: Option<Arc<Vosk>>,
     rt: Runtime,
 }
@@ -42,6 +48,11 @@ impl Engine {
             cloud: None,
             correcting: None,
             last_corrector: None,
+            openai: None,
+            openai_voice: None,
+            openai_login: None,
+            openai_report: None,
+            openai_failure: None,
             rt,
         })
     }

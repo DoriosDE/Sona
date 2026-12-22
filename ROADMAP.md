@@ -46,27 +46,29 @@ Die Versionsreihe v0.2.x bleibt für die Weiterentwicklung und Optimierung der K
 
 Die OpenAI-Teile waren zuvor in v0.1.x und v0.2.x geplant. Sie folgen nach der Claude-Korrektur und ihrer Optimierung unter Android und vor dem Desktop-Grundgerüst, weil der Abo-Zugang derzeit nur Text erlaubt.
 
-**Stand der Prüfung am 20.12.2026:** Die [Doku zur Anmeldung](https://developers.openai.com/siwc/token-sharing-open-source/sign-in) beschreibt die Registrierung ohne Prüfung durch OpenAI nur für Desktop- und lokal gehostete Apps. Für [Mobil-Apps](https://developers.openai.com/siwc/native-mobile) verlangt sie einen registrierten Client mit App Link, der derzeit nur ausgewählten Partnern offensteht. Zahlreiche Android-Apps nutzen dennoch die Desktop-Anmeldung mit einem lokalen Rückruf-Server in der App, darunter die Diktier-Tastatur [OpenHinoVoice](https://github.com/iiinno/OpenHinoVoice) mit Rust-Kern. Sona folgt diesem Weg. Er ist für Android nicht offiziell dokumentiert und hängt davon ab, dass OpenAI ihn weiter zulässt. Fremder Code wird nur nach Lizenzprüfung übernommen.
+**Stand der Prüfung am 20.12.2026:** Die [Doku zur Anmeldung](https://developers.openai.com/siwc/token-sharing-open-source/sign-in) beschreibt die Registrierung ohne Prüfung durch OpenAI nur für Desktop- und lokal gehostete Apps. Für [Mobil-Apps](https://developers.openai.com/siwc/native-mobile) verlangt sie einen registrierten Client mit App Link, der derzeit nur ausgewählten Partnern offensteht. Zahlreiche Android-Apps nutzen dennoch die Desktop-Anmeldung mit einem lokalen Rückruf-Server in der App, darunter die Diktier-Tastatur [OpenHinoVoice](https://github.com/iiinno/OpenHinoVoice) mit Rust-Kern. Sona folgt diesem Weg. Er ist für Android nicht offiziell dokumentiert und hängt davon ab, dass OpenAI ihn weiter zulässt. Fremder Code wird nur nach Lizenzprüfung übernommen. **Stand 21.12.2026:** Sona meldet sich stattdessen mit dem öffentlichen Codex-Client an, ohne Registrierung (siehe [Anmeldung](docs/OPENAI_LOGIN.md) und ADR-007).
 
-- [ ] `sona-openai` nach derselben Struktur wie `sona-anthropic` aufbauen. OAuth mit PKCE (S256), `state` und `nonce`, geschützte Speicherung, Token-Erneuerung und Abmeldung vorsehen. Zugangs-Token gelten eine Stunde, Refresh-Token 30 Tage. Refresh-Token werden bei jeder Erneuerung ersetzt, Erneuerungen laufen deshalb nacheinander.
-- [ ] Registrierung und Anmeldung gemäß Doku: Erstregistrierung mit `client_id=dynamic_agent_client` und `agent_name_hint=Sona`, ausgegebene `client_id` je Konto speichern und bei späteren Anmeldungen und Erneuerungen verwenden. Dauerhafte `ext_agent_host_id` je Installation im Format `urn:uuid:<UUIDv4>`. ID-Token gegen die JWKS von `https://auth.openai.com` prüfen (`iss`, `aud`, `exp`, `nonce`, `sub`). Refresh-Token bei Abmeldung widerrufen.
-- [ ] Android: Anmeldung in den Einstellungen, nicht in der Tastatur. Lokaler Rückruf-Server auf `127.0.0.1` mit freiem Port und Rückruf über `http://127.0.0.1:<port>/auth/callback`. Anmeldeseite im Systembrowser (Custom Tabs), keine WebView. Die Tastatur verwendet nur die gespeicherten Tokens.
-- [ ] Scopes `openid profile email offline_access resource.invoke chatgpt.tokens.use.direct` mit `resource=https://api.openai.com/v1` anfordern und die erteilten Scopes nach der Anmeldung prüfen. Ohne `chatgpt.tokens.use.direct` keine Korrektur über das Abo. Kein separater API-Key, keine zusätzliche API-Abrechnung und kein automatischer Wechsel auf einen kostenpflichtigen Zugang. Audio ist über diesen Zugang nicht möglich.
-- [ ] [Modelle über das Abo](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference) zur Laufzeit über `GET /v1/models` abfragen, nur Einträge mit `visibility == "list"` anzeigen und keine Modellnamen fest eintragen.
-- [ ] Korrektur über `POST /v1/responses` mit `stream: true` und `store: false`, Anweisungen über `instructions`, Diktat als Eingabe. Nicht erlaubte Felder wie `max_output_tokens` und `temperature` weglassen. Erfolg nur bei `response.completed`. Kontolimits (`subscription_sharing_usage_limit_exceeded`) in der Diagnose anzeigen. Bei Plus gilt ein gemeinsames Fünf-Stunden-Kontingent aller Apps.
-- [ ] Separat wählbarer Korrekturprovider. Nur den bestätigten Text an den gewählten Korrekturprovider übergeben, unabhängig von der Spracherkennung.
-- [ ] Kombinationen mit Vosk und Anthropic STT sowie Abbruch und Rückkehr zum Original testen.
+- [x] `sona-openai` nach derselben Struktur wie `sona-anthropic` aufbauen. OAuth mit PKCE (S256) und `state`, geschützte Speicherung, Token-Erneuerung und Abmeldung. Zugangs-Token gelten eine Stunde, ohne Angabe nimmt Sona 3600 s an. Refresh-Token werden bei jeder Erneuerung ersetzt, Erneuerungen laufen deshalb nacheinander.
+- [x] Anmeldung mit dem öffentlichen Codex-Client `app_EMoamEEZ73f0CkXaXp7hrann` im Browser, Rückruf über `http://localhost:1455/auth/callback` (Ausweichport 1457, belegter Port wird per `/cancel` freigegeben). Konto-ID aus dem Token ohne Signaturprüfung. Refresh-Token bei Abmeldung widerrufen. In der CLI am 21.12.2026 mit echtem Konto geprüft (Anmeldung, Modelle, Korrektur, Abmeldung). Keine Anmeldung per Gerätecode.
+- [x] Android: Anmeldung in den Einstellungen, nicht in der Tastatur, mit dem Codex-Client und Rückruf über `localhost:1455`. Anmeldeseite im Systembrowser (Custom Tabs), keine WebView. Die Tastatur verwendet nur die gespeicherten Tokens. Kotlin und JNI sind umgestellt, alte Anmeldungen werden lokal gelöscht. Am 21.12.2026 auf dem Gerät geprüft (Anmeldung, Modellwahl, Korrektur).
+- [x] Scopes `openid profile email offline_access`. Kein separater API-Key, keine zusätzliche API-Abrechnung und kein automatischer Wechsel auf einen kostenpflichtigen Zugang. Audio ist über diesen Zugang nicht möglich.
+- [x] Modelle zur Laufzeit über `GET https://chatgpt.com/backend-api/codex/models?client_version=0.179.0` abfragen (mit Sonas eigener Version kommt eine leere Liste), nur Einträge mit `visibility == "list"` und Version über 5.5 außer `gpt-5.6` anzeigen, keine Modellnamen fest eintragen.
+- [x] Korrektur über `POST https://chatgpt.com/backend-api/codex/responses` mit `stream: true` und `store: false`, zstd-komprimiert, Header `originator: sona`, `chatgpt-account-id` und `session-id`. Anweisungen über `instructions`, Diktat als Eingabe. Nicht erlaubte Felder wie `max_output_tokens` und `temperature` weglassen. Erfolg nur bei `response.completed`. Kontolimits in der Diagnose anzeigen. Bei Plus gilt ein gemeinsames Fünf-Stunden-Kontingent aller Apps.
+- [x] Separat wählbarer Korrekturprovider. Nur den bestätigten Text an den gewählten Korrekturprovider übergeben, unabhängig von der Spracherkennung.
+- [ ] ~~Kombinationen mit Vosk und Anthropic STT sowie Abbruch und Rückkehr zum Original testen~~ (für v0.3.0 übersprungen)
 
 ### v0.3.1 – OpenAI Realtime STT über das Abo
 
 Setzt die OpenAI-Anmeldung aus v0.3.0 voraus.
 
 - [x] [ASA](https://github.com/FezVrasta/ai-subscription-assist/blob/b5f456c065de0a5d53463fa7a06080cada9a0da8/custom_components/ai_subscription_assist/stt.py#L54-L56) prüfen. Die STT-Integration ist dort auf Claude beschränkt.
-- [ ] Einen für Sona autorisierten Abo-Zugang für reine Live-Transkription ohne generierte Antworten bestätigen. Bis dahin bleibt die Funktion offen.
-- [ ] Bei bestätigtem Zugang Streaming, native Live-Vorschau und Endtext in Rust und Android integrieren. Audio nur nach expliziter Auswahl übertragen. Kein zweiter STT-Anbieter.
+- [ ] Einen für Sona autorisierten Abo-Zugang für reine Live-Transkription ohne generierte Antworten bestätigen. Bis dahin bleibt die Funktion experimentell und inoffiziell.
+- [x] Live-Transkription mit `gpt-live-transcribe` in `sona-openai` hinter dem Feature `stt`, nutzbar über `sona-cli openai stt`. Mit einem ChatGPT-Konto geprüft.
+- [x] Abrechnung klären. Laut OpenAI wird die Audioeingabe nicht abgerechnet.
+- [x] Native Live-Vorschau und Endtext in Android integrieren. Audio nur nach expliziter Auswahl übertragen. Kein zweiter STT-Anbieter.
 
-**Zugangsstatus am 20.12.2026**
-Der [offizielle Abo-Zugang für Apps](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations) unterstützt derzeit weder Audioeingaben noch die Transkriptions-API. Die [Diktierfunktion von Codex](https://github.com/openai/codex/blob/main/codex-rs/backend-client/src/client.rs) verarbeitet einzelne Audioclips. Daraus ergibt sich keine Freigabe für Sona. Bis zur Bestätigung bleibt die OpenAI-Spracherkennung offen. Es gibt keinen automatischen Wechsel auf eine kostenpflichtige API. Die Textkorrektur kann unabhängig davon weiterentwickelt werden.
+**Zugangsstatus am 22.12.2026**
+Der [offizielle Abo-Zugang für Apps](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations) unterstützt derzeit weder Audioeingaben noch die Transkriptions-API. Die [Diktierfunktion von Codex](https://github.com/openai/codex/blob/main/codex-rs/backend-client/src/client.rs) verarbeitet einzelne Audioclips. Daraus ergibt sich keine Freigabe für Sona. Technisch nimmt die Realtime-API die Codex-Anmeldung für die Transkription an, siehe [OPENAI_LOGIN.md](docs/OPENAI_LOGIN.md#live-transkription-experimentell). Es gibt keinen automatischen Wechsel auf eine kostenpflichtige API. Die Textkorrektur kann unabhängig davon weiterentwickelt werden.
 
 ### v0.3.2 – Anbieter vergleichen und optimieren
 
@@ -82,7 +84,7 @@ Oberfläche und Bedienung: [UI-Konzept](docs/UI_CONCEPT.md).
 - [ ] Integration der KI-gestützten Diktatkorrektur aus v0.2.0
 - [ ] Wiederverwendung des bestehenden Rust-Kerns
 - [ ] System-Tray
-- [ ] Globaler Tastatur-Hotkey nach [ADR-007](docs/DECISIONS.md#adr-007--hotkey-wayland-und-zwischenablage-auf-dem-desktop)
+- [ ] Globaler Tastatur-Hotkey nach [ADR-008](docs/DECISIONS.md#adr-008--hotkey-wayland-und-zwischenablage-auf-dem-desktop)
 - [ ] Mikrofonaufnahme
 - [ ] Start, Stopp und Abbruch
 - [ ] Vosk- und Anthropic-Provider
@@ -100,8 +102,8 @@ Oberfläche und Bedienung: [UI-Konzept](docs/UI_CONCEPT.md).
 - [ ] Einfügen in das aktive Eingabefeld
 - [ ] Unterstützung von Windows, macOS und Linux
 - [ ] Schutz vor versehentlichem Einfügen nach Fensterwechsel
-- [ ] Konfigurierbare Einfügemethode, Zwischenablage als Rückfall nach ADR-007
-- [ ] Wayland über die Portale `GlobalShortcuts` und `RemoteDesktop` mit Rückfällen nach ADR-007
+- [ ] Konfigurierbare Einfügemethode, Zwischenablage als Rückfall nach ADR-008
+- [ ] Wayland über die Portale `GlobalShortcuts` und `RemoteDesktop` mit Rückfällen nach ADR-008
 
 ### v0.4.3 – Einstellungen und Providerverwaltung
 

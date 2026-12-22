@@ -1,4 +1,4 @@
-# Sona 0.2.0 · Streaming-Diktat in Rust
+# Sona 0.3.3 · Streaming-Diktat in Rust
 
 Der Workspace enthält den plattformunabhängigen Diktierkern, drei Provider und eine CLI für PCM-Audio. Der Mock läuft ohne Konto und Netzwerk. Anthropic Voice ist experimentell. Das Produktziel ist eine eigenständige Desktop-Anwendung. Die Android-Diktiertastatur soll als Proof of Concept zeigen, dass der gemeinsame Rust-Kern den Diktierablauf auf beiden Plattformen steuern kann. Sona benötigt weder Home Assistant noch einen eigenen Server.
 
@@ -31,6 +31,28 @@ cargo build --locked --release
 ```
 
 Die Demo speist synthetische Stille ein. Der Mock liefert schrittweise den festen Text „Hallo von Sona.“. Die CLI schreibt die Vorschau auf stderr und das Endergebnis auf stdout. Beide können sensible Inhalte enthalten. Sona legt keine Aufnahme oder Verlaufdatei an.
+
+## Mit Docker bauen
+
+Im Projektverzeichnis mit Docker Compose v2 oder neuer ausführen. Docker Desktop muss im Linux-Modus laufen. Rust, Clippy und rustfmt in Version 1.89.0 kommen aus dem Container. Beim ersten Aufruf lädt Docker die Images und Cargo die Abhängigkeiten.
+
+| Befehl | Ergebnis |
+|---|---|
+| `docker compose run --rm check` | Prüft die Formatierung und führt Clippy für alle Workspace-Targets aus. |
+| `docker compose run --rm test` | Führt die Workspace-Tests, die Demo und die Offline-Korrektur aus der CI aus. |
+| `docker compose run --rm build` | Baut den Linux-Release und kopiert die CLI nach `target/docker/sona-cli`. |
+| `docker compose run --rm android` | Baut die testsignierte APK für ARM64 und x86-64, prüft sie und führt den JNI-Smoke-Test aus. Die APK liegt danach unter `target/docker/Sona-v<Version>.apk`. |
+
+Für Android muss `ANDROID_HOME` auf ein lokales Android-SDK mit der bereits akzeptierten Lizenz unter `licenses/android-sdk-license` zeigen. Docker bindet diese Datei während der SDK-Installation als Build-Secret ein. Das Image verwendet JDK 21, Android 35, Build-Tools 35.0.0 und NDK 27.3.13750724. Der erste Build benötigt mehrere GB freien Platz.
+
+Die Quellen sind schreibgeschützt eingebunden. Cargo-Cache, Zwischenprodukte und der lokale Android-Testschlüssel bleiben in Docker-Volumes erhalten. Wer die Volumes löscht, benötigt für ein Update der installierten Test-App den bisherigen Schlüssel oder muss die App neu installieren. Nach Änderungen am Dockerfile den jeweiligen Befehl mit `--build` vor dem Dienstnamen ausführen.
+
+Für die **Windows-EXE** in PowerShell mit Rust und den Visual Studio C++ Build Tools nativ bauen. Dafür ist rustfmt optional.
+
+```powershell
+cargo build --locked --workspace --release -j 2
+.\target\release\sona-cli.exe demo
+```
 
 ## Mikrofon oder Datei
 
@@ -157,7 +179,7 @@ Für eine App `OAuthSource::new(client_id, refresh_token, store)` erstellen und 
 
 ### Android-Tokenverwaltung
 
-Die Android-Tastatur bietet einen temporären Zugang im Arbeitsspeicher oder einen verschlüsselten OAuth-Speicher mit Android Keystore. Der Rust-Provider meldet die Token-Rotation über `RefreshStore::issued` an Kotlin. Der Browser-Login ist auch in der Android-App verfügbar. Die Desktop-Schlüsselbunde verwendet die CLI. [Android-Einrichtung und Voraussetzungen](android/README.md#anthropic-voice-einrichten)
+Die Android-Tastatur bietet einen temporären Zugang im Arbeitsspeicher oder einen verschlüsselten OAuth-Speicher mit Android Keystore. Der Rust-Provider meldet die Token-Rotation über `RefreshStore::issued` an Kotlin. Der Browser-Login ist auch in der Android-App verfügbar. Die Desktop-Schlüsselbunde verwendet die CLI. [Android-Einrichtung und Voraussetzungen](android/README.md#spracherkennung-mit-anthropic-einrichten)
 
 ### Optionaler lokaler Tokenlieferant für die CLI
 
@@ -185,6 +207,26 @@ Seit 0.1.10 fordert der gemeinsame Provider die Conversation Engine mit Deepgram
 
 Das Sprachprotokoll verwendet Mono-PCM mit je 500 ms Stille vor und nach dem Audio, KeepAlive alle acht Sekunden und CloseStream zum Abschluss. Die Vorschau ersetzt unbestätigten Text. Ein Endpoint bestätigt ein Segment. Nach CloseStream wartet Sona zunächst 1,5 s, bei weiteren Textmeldungen bis zu 5 s und nach Bestätigung noch bis zu 350 ms auf Nachläufer. Diese Zeitfenster sind heuristisch. Der TLS-Client verwendet rustls mit ring und WebPKI-Wurzeln. Der ring-Provider hat keine hybriden Post-Quanten-Gruppen.
 
+## OpenAI über das ChatGPT-Abo
+
+**Experimentell.** `sona-openai` meldet sich mit der öffentlichen Codex-Client-ID `app_EMoamEEZ73f0CkXaXp7hrann` bei ChatGPT an. Der Ablauf ist in [docs/OPENAI_LOGIN.md](docs/OPENAI_LOGIN.md) beschrieben. Sona nutzt das Kontingent des ChatGPT-Abos für die Textkorrektur, ohne API-Key und ohne API-Abrechnung. Die Live-Transkription läuft mit derselben Anmeldung in `sona-cli` und in der Android-Tastatur. OpenAI dokumentiert sie für Apps nicht. Laut OpenAI wird die Audioeingabe nicht abgerechnet. Bei Plus teilen sich alle Apps, die das Abo nutzen, ein Fünf-Stunden-Kontingent.
+
+```sh
+cargo run --locked -p sona-cli -- openai login --profile-dir "$HOME/.sona-openai"
+cargo run --locked -p sona-cli -- openai models --profile-dir "$HOME/.sona-openai"
+echo "wir treffen uns äh am dienstag nein am mittwoch um 14 uhr" | cargo run --locked -q -p sona-cli -- openai correct de --model SLUG --profile-dir "$HOME/.sona-openai"
+cargo run --locked -q -p sona-cli -- openai stt de --profile-dir "$HOME/.sona-openai" < aufnahme.pcm
+cargo run --locked -p sona-cli -- openai logout --profile-dir "$HOME/.sona-openai"
+```
+
+1. `login` zeigt einen Link zu `auth.openai.com`. Ihn im Browser auf demselben Rechner öffnen und mit ChatGPT anmelden. Sona empfängt die Antwort über `http://localhost:1455/auth/callback` und weicht auf Port 1457 aus. Ist 1455 belegt, bittet Sona eine dort laufende Anmeldung per `/cancel`, den Port freizugeben. Sona wartet bis zu fünf Minuten.
+2. Im Schlüsselspeicher des Betriebssystems liegen das Refresh-Token und die ChatGPT-Konto-ID aus dem Token. Die Signatur des Tokens prüft Sona nicht, es kommt direkt vom Token-Endpunkt.
+3. Modellliste und Korrektur laufen über `https://chatgpt.com/backend-api/codex` mit den Headern `originator: sona`, `chatgpt-account-id` und `session-id`. Der Request-Body ist zstd-komprimiert. Angeboten werden nur `gpt-`-Modelle mit einer Version über 5.5, außer `gpt-5.6`. `openai correct` gibt den korrigierten Text auf stdout und die Diagnose (Reasoning-Stufe, Token, Zeiten) auf stderr aus.
+4. `openai stt` liest rohes PCM (s16le, mono, 16 kHz) von stdin und sendet das Audio an `wss://api.openai.com/v1/realtime?intent=transcription` mit dem Modell `gpt-live-transcribe`. Vorschau und Zeiten gehen auf stderr, der Endtext auf stdout.
+5. `logout` widerruft das Refresh-Token und löscht den lokalen Zugang. Anmeldungen einer älteren Sona-Version (dynamische Registrierung) gelten als abgemeldet.
+
+Die Android-App nutzt denselben Weg, siehe [android/README.md](android/README.md).
+
 ## Prüfung und Plattformen
 
 ```sh
@@ -193,7 +235,7 @@ cargo clippy --locked --workspace --all-targets -- -D warnings
 cargo test --locked --workspace
 ```
 
-Die Tests laufen ohne Cloudzugriff, darunter ein echter WebSocket-Handshake über einen lokalen In-Memory-Duplexkanal mit simulierten Antworten. Die CI-Datei bereitet Linux, Windows, macOS und einen Check für Android ARM64 vor. Für den Android-Check Rust-Target aarch64-linux-android und Android NDK installieren. Die Variablen für Clang und llvm-ar stehen in .github/workflows/ci.yml. Ein cargo check prüft den Code, aber weder APK-Linking noch Mikrofonhardware.
+Die Tests laufen ohne Cloudzugriff, darunter ein echter WebSocket-Handshake über einen lokalen In-Memory-Duplexkanal mit simulierten Antworten. Die CI-Datei bereitet Linux, Windows und einen Check für Android ARM64 vor. macOS läuft nur bei manuellem Start: auf GitHub unter „Actions“ → „Sona“ → „Run workflow“. Für den Android-Check Rust-Target aarch64-linux-android und Android NDK installieren. Die Variablen für Clang und llvm-ar stehen in .github/workflows/ci.yml. Ein cargo check prüft den Code, aber weder APK-Linking noch Mikrofonhardware.
 
 ## Referenzen
 

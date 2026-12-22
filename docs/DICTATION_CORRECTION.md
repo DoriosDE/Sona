@@ -2,11 +2,11 @@
 
 ## Festgelegter Umfang für v0.2.0
 
-Die [Android-Tastatur](../android/README.md#diktatkorrektur-mit-claude) kann den bestätigten Text nach dem Stopp korrigieren. Der Schalter ist standardmäßig aus. Die Einstellung gilt unabhängig vom gewählten Spracherkenner. Auch bei Vosk verlässt der Text das Gerät, sobald die Cloud-Korrektur aktiv ist.
+Die [Android-Tastatur](../android/README.md#diktatkorrektur) kann den bestätigten Text nach dem Stopp korrigieren. Der Schalter ist standardmäßig aus. Die Einstellung gilt unabhängig vom gewählten Spracherkenner. Auch bei Vosk verlässt der Text das Gerät, sobald die Cloud-Korrektur aktiv ist.
 
 ### Anweisung und Datenschutz
 
-Der Rust-Kern setzt die feste englische Sicherheitsanweisung vor die lokal editierbare Korrekturanweisung. Standard ist ein deutscher Caveman-Prompt für knappe Texte in der Originalsprache. Eigene Anweisungen bleiben bei Updates erhalten. Eine leere Eingabe stellt den Standard wieder her.
+Der Rust-Kern setzt die feste englische Sicherheitsanweisung vor die lokal editierbare Korrekturanweisung. Standard ist eine deutsche Anweisung, die Fehler, Füllwörter und Selbstkorrekturen bereinigt und den Wortlaut behält. Android bietet zusätzlich „Caveman“ für knappe Texte an. Eigene Anweisungen bleiben bei Updates erhalten. Eine leere Eingabe stellt den Standard wieder her.
 
 Das Diktat steht als reiner Text in einer eigenen Benutzernachricht. Die Korrekturanfrage enthält keine Audiodaten und bietet keine Werkzeuge an. Diktierte Befehle und Fragen sollen als Text erhalten bleiben. Die Sicherheitsanweisung kann Fehlinterpretationen durch das Modell nicht ausschließen. Vor der Weitergabe an andere Assistenten sollten Nutzer insbesondere Namen, Zahlen, Bedingungen und Verneinungen prüfen.
 
@@ -23,6 +23,7 @@ Das Diktat steht als reiner Text in einer eigenen Benutzernachricht. Die Korrekt
 - `sona-anthropic` nutzt mit dem Feature `correction` die bestehende OAuth-Anmeldung. Der Zugang zur Spracherkennung garantiert keinen Zugriff auf die Korrektur. Es gibt keinen API-Key-Fallback.
 - Das Modell ist `claude-haiku-4-5-20251001`. Die Anfrage verwendet API-Version `2023-06-01`, JSON, höchstens 8192 Ausgabetokens und deaktiviertes Thinking. Streaming, Prompt-Caching und Modellabruf entfallen.
 - Die Diagnose zeigt Status, Dauer, Anfragekennungen und gemeldete Tokenzahlen. Fehlende Verbrauchswerte bleiben unbekannt.
+- Bei OpenAI zeigt sie zusätzlich die gesendete Reasoning-Stufe, Cache-Token sowie die Zeiten für das Nachladen der Modellliste, den ersten und letzten Text und die Gesamtdauer. Details in [OPENAI_LOGIN.md](OPENAI_LOGIN.md#nutzung-des-tokens).
 
 ### Abnahme
 

@@ -2,6 +2,60 @@
 
 Die Einträge beschreiben den Entwicklungsverlauf. Die Zuordnung früherer Beobachtungen zu veröffentlichten Builds ist offen.
 
+## v0.3.3 – Neue Android-Oberfläche und einheitliche Namen
+
+- Android: Die App hat jetzt eine Startseite mit Menü. Spracherkennung, Korrektur, Konten und Diagnose haben eigene Seiten. Die Einrichtung erscheint nur, solange etwas fehlt.
+- Android: Einheitliche Namen. Anbieter und Konten heißen „OpenAI · ChatGPT-Subscription“ und „Anthropic · Claude-Subscription“, die Korrektur nennt immer das genaue Modell, auch auf der Tastatur.
+- Android: Die Seite „Konten“ steht im Menü oben und zeigt je Konto Status, mögliche Funktionen und genau eine Taste.
+- Android: Sona merkt sich, wenn ein Anbieter die Anmeldung ablehnt, und zeigt „Anmeldung abgelaufen“, in der App und auf der Tastatur. „Neu anmelden“ ersetzt den alten Zugang erst nach Erfolg.
+- Android: Anbieter und Modelle sind nur mit gültiger Anmeldung wählbar. „Ändern“ öffnet die Modellliste von OpenAI direkt am Eintrag.
+- Android: Mehrere Korrekturanweisungen mit eigenem Namen. Neu ist „Standard“: Fehler, Füllwörter und Selbstkorrekturen werden bereinigt, der Wortlaut bleibt. „Caveman“ ist löschbar und bleibt ausgewählt, wenn die Korrektur schon genutzt wurde, auch mit angepasstem Text. Die Korrekturtaste auf der Tastatur zeigt die aktuelle und öffnet die Auswahl mit „Aus“ und allen Anweisungen.
+- Android: Die Abmeldung ändert nur, was das Konto genutzt hat. Bisher wechselte die Spracherkennung nach der Abmeldung von Anthropic immer zu Vosk, auch wenn OpenAI eingestellt war.
+- Android: „Token manuell einrichten“ für Anthropic entfällt, die Anmeldung läuft über den Browser. Gespeicherte Zugänge bleiben erhalten.
+- Die Standardanweisung der Korrektur behält den Wortlaut bei, statt den Text im Caveman-Stil zu kürzen. Das gilt auch außerhalb von Android, wenn keine eigene Anweisung gesetzt ist.
+- Android: Dunkelmodus nach Systemeinstellung.
+- Android: Der Mock ist ein Testmodus auf der Seite „Diagnose“.
+- Tastatur: Flachere Darstellung mit Symboltasten, etwa halb so hoch wie bisher. Auf der neuen Seite „Tastatur“ ist „Kompakt“ oder „Minimal“ wählbar.
+- Tastatur: Folgt dem hellen oder dunklen Modus von Android, auch die Systemleiste darunter.
+- Tastatur: „verbinde …“ steht in der Aufnahmetaste neben der Zeit und blendet weich aus, sobald die Verbindung steht.
+- Tastatur: „Original“ steht oben rechts statt auf der Starttaste. Meldungen verschwinden nach drei Sekunden, Fehler bleiben stehen.
+- Tastatur: Die Vorschau wächst auf bis zu vier Zeilen und zeigt immer die neuesten Wörter.
+- Tastatur: Neue Tasten „Löschen“, „Leerzeichen“ und „Enter“. „Enter“ übernimmt die Aktion des Feldes, z. B. „Suchen“.
+- Tastatur: Pegelanzeige während der Aufnahme, Vibration bei Aufnahmestart und Stopp.
+- Tastatur: Verständlicher Status statt Messwerten. Die Zeiten stehen in der Sona-App auf der Seite „Diagnose“.
+- Tastatur: Die Korrekturtaste hat eine größere Tippfläche.
+- Tastatur: Der Inhalt hält Abstand zum Rand.
+- Android: Das Probefeld in der Sona-App bleibt über der Tastatur sichtbar.
+- Android-VersionCode 46.
+
+## v0.3.2 – Spracherkennung mit OpenAI in Android
+
+- Experimentell: Die Tastatur kann Diktate mit der ChatGPT-Anmeldung über `gpt-live-transcribe` erkennen. Auswahl unter „Spracherkennung“, mit Bestätigung vor der ersten Übertragung.
+- Die Aufnahme startet auch hier sofort. Bei Fehlern zeigt die Tastatur den Fehlercode von OpenAI.
+- Laut OpenAI wird die Audioeingabe nicht abgerechnet.
+- Android-VersionCode 32.
+
+## v0.3.1 – Kürzere Wartezeiten, Live-Transkription mit OpenAI in der CLI
+
+- Die Tastatur nimmt sofort auf, während die Verbindung zu Anthropic noch aufgebaut wird. Sona puffert bis zu 15 Sekunden und sendet sie danach. Scheitert die Verbindung, geht das Gesprochene verloren.
+- Beim Einblenden der Tastatur erneuert Sona ein fehlendes oder abgelaufenes Anthropic-Token vorab. Audio wird dabei nicht gesendet.
+- Bei der Korrektur mit OpenAI erneuert Sona das Token schon während der Aufnahme statt erst nach dem Stopp.
+- Folgende Korrekturen mit Claude verwenden die offene HTTP-Verbindung wieder.
+- Nach einem kurzen Diktat mit langsamem Verbindungsaufbau wartet Sona länger auf den Endtext, damit das vorab Gesprochene vollständig ankommt.
+- Experimentell: `sona-cli openai stt` transkribiert mit der ChatGPT-Anmeldung live über `gpt-live-transcribe`. OpenAI dokumentiert diesen Zugang für Apps nicht, die Abrechnung ist ungeklärt.
+- `sona-openai` hat dafür das Cargo-Feature `stt`. Android bindet es noch nicht ein.
+- Android-VersionCode 30.
+
+## v0.3.0 – OpenAI als zweiter Korrekturprovider
+
+- Die Diktatkorrektur kann statt Claude Haiku 4.5 ein OpenAI-Modell über das ChatGPT-Abo nutzen, ohne API-Key und ohne API-Abrechnung. Es korrigiert immer nur der gewählte Anbieter, Audio geht nie an OpenAI.
+- Anmeldung in CLI und Android mit dem öffentlichen Codex-Client im Browser, Rückruf über `localhost:1455`. Anmeldungen aus Testbuilds mit dynamischer Registrierung gelten als abgemeldet und müssen einmal neu gemacht werden.
+- Die Modellliste stammt aus dem Abo. GPT-6.1 Terra ist als empfohlen markiert.
+- Für kurze Antwortzeiten sendet Sona die niedrigste Reasoning-Stufe des Modells und `text.verbosity: low`, speichert beides mit der Modellwahl und nutzt die Verbindung für weitere Korrekturen wieder.
+- Die Diagnose zeigt bei OpenAI zusätzlich Reasoning-Stufe, Cache-Token und die Zeiten für Modellliste, ersten und letzten Text. `sona-cli openai correct` gibt sie auf stderr aus.
+- Die Anmeldebereiche für ChatGPT und Claude stehen über der Korrekturanweisung und lassen sich einklappen.
+- Android-VersionCode 27. Kombinationen mit Vosk und Anthropic STT sowie Abbruch und Rückkehr zum Original sind mit OpenAI nicht gesondert getestet.
+
 ## v0.2.0 – KI-gestützte Diktatkorrektur
 
 - Android und Rust-Kern unterstützen eine optionale Korrektur mit Claude Haiku 4.5 nach Abschluss der Spracherkennung.

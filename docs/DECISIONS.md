@@ -64,7 +64,24 @@ Ein gemeinsamer Zugang pro Anbieter vereinfacht die Token-Erneuerung. Separate C
 
 Eine spätere Aufteilung bleibt möglich, falls Module eigene Veröffentlichungszyklen oder eine stärkere Trennung ihrer Abhängigkeiten benötigen. Die [Architektur](ARCHITECTURE.md) beschreibt die Modulgrenzen. Die [Roadmap](../ROADMAP.md) führt die offenen Prüfschritte auf.
 
-## ADR-007 – Hotkey, Wayland und Zwischenablage auf dem Desktop
+## ADR-007 – OpenAI-Anmeldung mit dem öffentlichen Codex-Client
+
+**Beschlossen am 21.12.2026 für v0.3.0.** Ersetzt die zuvor geplante dynamische Registrierung („Sign in with ChatGPT“ für Open-Source-Apps).
+
+### Entscheidung
+
+`sona-openai` meldet sich ausschließlich im Browser mit dem öffentlichen Codex-Client `app_EMoamEEZ73f0CkXaXp7hrann` an: Authorization Code mit PKCE (S256), Rückruf über `http://localhost:1455/auth/callback` (Ausweichport 1457), Token-Endpunkt `https://auth.openai.com/oauth/token`. Modelle und Korrektur laufen über `https://chatgpt.com/backend-api/codex`. Sona sendet `originator: sona` und `User-Agent: sona/<Version>`. Der genaue Ablauf steht in [OPENAI_LOGIN.md](OPENAI_LOGIN.md).
+
+- Keine Registrierung, keine Host-ID, kein `nonce` und keine JWKS-Prüfung. Die Konto-ID kommt ungeprüft aus dem Token, das direkt vom Token-Endpunkt stammt.
+- Keine Anmeldung per Gerätecode. Sie wird nicht gebraucht und ist im ATS-Workspace ohnehin gesperrt.
+- `/models` erhält `client_version` der aktuellen Codex CLI (0.179.0), weil das Backend mit Sonas eigener Version keine Modelle liefert.
+- Gespeicherte Anmeldungen der Registrierung gelten als abgemeldet.
+
+### Begründung und Folgen
+
+Der Codex-Client ist der Weg, den Codex CLI und andere Werkzeuge verwenden, und funktioniert mit dem ATS-Workspace. Am 21.12.2026 wurden Anmeldung, Modellliste, Korrektur und Abmeldung über die CLI mit echtem Konto geprüft. Der Weg ist für Drittanbieter-Apps nicht offiziell dokumentiert und hängt davon ab, dass OpenAI ihn weiter zulässt. `client_version` muss bei neuen Modellen von Hand nachgezogen werden. Die Android-App wird in einem eigenen Schritt umgestellt.
+
+## ADR-008 – Hotkey, Wayland und Zwischenablage auf dem Desktop
 
 **Beschlossen für v0.4.x.** Beantwortet die offenen Fragen 1 bis 3 aus dem [UI-Konzept](UI_CONCEPT.md#entschiedene-fragen). Die mit „im PoC prüfen“ markierten Punkte werden im Tauri-Gerüst von v0.4.0 bestätigt oder als Änderung dieses ADR nachgetragen.
 

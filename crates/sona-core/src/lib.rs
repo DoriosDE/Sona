@@ -5,7 +5,7 @@ pub use async_trait::async_trait;
 mod correction;
 pub use correction::{
     correction_system_prompt, Correction, Corrector, Outcome, ScriptedCorrector,
-    CORRECTION_TIMEOUT, DEFAULT_CORRECTION_PROMPT,
+    CAVEMAN_CORRECTION_PROMPT, CORRECTION_TIMEOUT, DEFAULT_CORRECTION_PROMPT,
 };
 use std::{sync::Arc, time::Duration};
 use thiserror::Error;
@@ -17,7 +17,8 @@ use tokio::{
 
 pub const SAMPLE_RATE: usize = 16_000;
 pub const FRAME_SAMPLES: usize = 320; // 20 ms, last frame may be shorter
-const QUEUE: usize = 100;
+/// 15 seconds. Hosts record while the provider still connects, which may take 12 seconds.
+const QUEUE: usize = 750;
 pub type Result<T> = std::result::Result<T, Error>;
 
 /// Last observed access to one service. A login alone does not grant access.
@@ -327,6 +328,13 @@ mod tests {
             io.partial("not finished");
             io.commit();
             Ok(())
+        }
+    }
+    #[tokio::test]
+    async fn speech_is_kept_while_the_provider_connects() {
+        let s = Session::start(Arc::new(Stuck), "de").unwrap();
+        for _ in 0..12 * SAMPLE_RATE / FRAME_SAMPLES {
+            s.try_push(&[0; FRAME_SAMPLES]).unwrap();
         }
     }
     #[tokio::test]

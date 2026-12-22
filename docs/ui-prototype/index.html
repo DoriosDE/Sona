@@ -247,7 +247,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 const $ = (s, r=document) => r.querySelector(s);
 const $$ = (s, r=document) => [...r.querySelectorAll(s)];
 const isMac = /Mac/i.test(navigator.platform);
-const HK = isMac ? 'Ctrl + Option' : 'Strg + Win';   // ADR-007
+const HK = isMac ? 'Ctrl + Option' : 'Strg + Win';   // ADR-008
 const HK_SUB = 'Strg + Leertaste';                    // Ersatz im Browser, der Win-Taste und reine Modifier nicht zuverlässig sieht
 const PASTE_KEY = isMac ? '⌘ V' : 'Strg + V';
 

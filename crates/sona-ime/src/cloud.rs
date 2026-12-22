@@ -105,6 +105,18 @@ pub extern "system" fn Java_de_sona_ime_Bridge_configure(
     })
 }
 
+/// Renews an expired token before the user starts. Returns at once, sends no audio.
+#[no_mangle]
+pub extern "system" fn Java_de_sona_ime_Bridge_cloudWarmUp(env: JNIEnv, _: JObject) -> jstring {
+    call(env, |engine, _| {
+        if let Some(account) = &engine.account {
+            let _guard = engine.rt.enter();
+            account.warm_up();
+        }
+        Ok(String::new())
+    })
+}
+
 #[no_mangle]
 pub extern "system" fn Java_de_sona_ime_Bridge_cloudStart(
     env: JNIEnv,

@@ -12,22 +12,37 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 
 internal enum class Mode(val title: String, val badge: String) {
-    VOSK("Vosk","DE · OFFLINE"), CLOUD("Anthropic","ANTHROPIC · CLOUD"), MOCK("Mock","MOCK")
+    VOSK("Vosk","Vosk · offline"), CLOUD("Anthropic","Anthropic · Cloud"),
+    OPENAI("OpenAI","OpenAI · Cloud"), MOCK("Mock","Mock · Testmodus")
 }
 internal val Context.mode: Mode get() {
     val old = if (prefs.getBoolean("mock",false)) Mode.MOCK else Mode.VOSK
     return Mode.entries.firstOrNull { it.name == prefs.getString("provider",old.name) } ?: Mode.VOSK
 }
+internal fun Context.useMode(mode:Mode)=prefs.edit().putString("provider",mode.name).apply()
+
+/** The mock replaces the provider for tests and gives it back afterwards. */
+internal fun Context.useMock(on:Boolean){
+    if(on==(mode==Mode.MOCK))return
+    if(on)prefs.edit().putString("providerBeforeMock",mode.name).putString("provider",Mode.MOCK.name).apply()
+    else useMode(Mode.entries.firstOrNull{it.name==prefs.getString("providerBeforeMock",null) && it!=Mode.MOCK} ?: Mode.VOSK)
+}
+/** After signing out. Also applies to the provider that waits behind the mock. */
+internal fun Context.leaveMode(gone:Mode){
+    if(mode==gone)useMode(Mode.VOSK)
+    if(prefs.getString("providerBeforeMock",null)==gone.name)prefs.edit().remove("providerBeforeMock").apply()
+}
 
 /** The same thread owns the Rust engine for the setup screen and keyboard. */
 internal object Account {
     @Volatile var lastReport=""
+    /** Times of the last inserted dictation, without any text. */
+    @Volatile var lastTimes=""
     val worker = Executors.newSingleThreadExecutor()
     private const val alias=Envelope.alias
     private const val provider="AndroidKeyStore"
     private var epoch=0L
     private var configured=false
-    private var temporary=false
     private fun file(c:Context)=AtomicFile(File(c.noBackupFilesDir,"voice.v1"))
     private fun keys()=KeyStore.getInstance(provider).apply { load(null) }
 
@@ -81,11 +96,15 @@ internal object Account {
         check(id.isNotEmpty()){"expired"}
         val target=synchronized(this){Rotation(c.applicationContext,id,epoch+1,true)}
         Bridge.loginFinish(code,target)
-        synchronized(this){configured=true;temporary=false}
+        synchronized(this){configured=true}
+        c.noteAccess(Reviser.ANTHROPIC,null)
     }
 
+    fun saved(c:Context)=file(c).exists()
+    @Synchronized fun signedIn(c:Context)=
+        file(c).exists() && try{decode(c).fill(0);true}catch(_:Exception){false}
+
     @Synchronized fun status(c:Context):String {
-        if(temporary)return "Zugang nur für diese App-Sitzung"
         if(!file(c).exists())return "Kein Zugang gespeichert"
         val data=decode(c)
         try {
@@ -93,20 +112,6 @@ internal object Account {
             return if(expiry>0) "OAuth gespeichert · Letzter Access-Token bis "+java.text.DateFormat.getDateTimeInstance().format(java.util.Date(expiry))
                 else "OAuth gespeichert · Noch nicht geprüft"
         } finally {data.fill(0)}
-    }
-
-    @Synchronized fun install(c:Context,id:String,token:ByteArray) {
-        require(id.length<=1024 && id.all{it.code in 33..126})
-        require(token.size in 1..16384 && token.all{it.toInt() in 33..126})
-        if(id.isEmpty())check(!file(c).exists()){"logout"}
-        val next=epoch+1
-        if(id.isNotEmpty())write(c,id,token,0)
-        epoch=next
-        configured=false
-        Bridge.forget()
-        Bridge.configure(id,token,if(id.isEmpty())null else Rotation(c.applicationContext,id,next))
-        configured=true
-        temporary=id.isEmpty()
     }
 
     @Synchronized fun restore(c:Context){
@@ -131,8 +136,8 @@ internal object Account {
     @Synchronized fun logout(c:Context){
         lastReport=""
         epoch++
+        c.noteAccess(Reviser.ANTHROPIC,null)
         configured=false
-        temporary=false
         Bridge.forget()
         val ks=keys()
         if(ks.containsAlias(alias))ks.deleteEntry(alias)

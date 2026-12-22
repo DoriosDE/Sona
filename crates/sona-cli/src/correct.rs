@@ -10,7 +10,7 @@ use std::{
 
 pub const EXAMPLE: &str = "wir treffen uns äh am dienstag nein am mittwoch um 14 uhr";
 const EXAMPLE_FIXED: &str = "Wir treffen uns am Mittwoch um 14 Uhr.";
-const MAX_INPUT: u64 = 64 * 1024;
+pub(crate) const MAX_INPUT: u64 = 64 * 1024;
 
 #[derive(Default)]
 struct Options {

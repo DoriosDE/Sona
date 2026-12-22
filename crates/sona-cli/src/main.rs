@@ -3,6 +3,7 @@
 mod correct;
 mod credentials;
 mod oauth;
+mod openai;
 mod vault;
 use sona_anthropic::AnthropicStt;
 use sona_core::{Error, Phase, Provider, Result, Session, FRAME_SAMPLES};
@@ -22,6 +23,7 @@ sona-cli auth-check (--token-helper ABSOLUTE_PATH | --oauth-dir ABSOLUTE_DIR)
 sona-cli correct [lang] --model (claude-haiku-4-5-20251001 | scripted) [--token-helper ABSOLUTE_PATH | --oauth-dir ABSOLUTE_DIR]
 Input: raw s16le mono 16 kHz via stdin. EOF finalizes. Ctrl+C cancels.
 correct reads UTF-8 text via stdin and sends only that text to Claude. scripted runs offline.
+sona-cli openai --help shows the OpenAI commands (ChatGPT plan, text correction, experimental transcription).
 demo uses synthetic silence and the mock provider. No network.
 anthropic sends audio to an unofficial remote service and requires SONA_VOICE_TOKEN, OAuth or a trusted helper.
 Use only when authorized. Never pass secrets as arguments.";
@@ -42,6 +44,9 @@ async fn run() -> Result<()> {
     let mode = args.next().unwrap_or_else(|| "demo".to_owned());
     if mode == "correct" {
         return correct::correct(args).await;
+    }
+    if mode == "openai" {
+        return openai::run(args).await;
     }
     let mut args = args.peekable();
     let language = if matches!(mode.as_str(), "mock" | "anthropic" | "vosk")
@@ -104,7 +109,7 @@ async fn run() -> Result<()> {
         "demo" | "mock" => Arc::new(Mock::default()),
         "anthropic" => Arc::new(voice()?),
         "--help" | "-h" => {
-            println!("{HELP}");
+            println!("{HELP}\n\n{}", openai::HELP);
             return Ok(());
         }
         _ => {
