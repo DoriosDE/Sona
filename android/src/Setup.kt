@@ -359,14 +359,14 @@ class Setup : Activity() {
     }
     private fun styleFields()=with(ui) {
         val old=original()
-        val title=field(EditText(this@Setup),"z. B. E-Mail").apply {
+        val title=field(EditText(this@Setup),"z. B. Nur Fehler").apply {
             // Fixed ids let Android keep the input when the activity is built again.
             id=1
             inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
             filters=arrayOf(InputFilter.LengthFilter(24))
             setText(old?.name.orEmpty())
         }
-        val body=field(EditText(this@Setup),"z. B. Formuliere als höfliche E-Mail. Namen und Zahlen bleiben erhalten.").apply {
+        val body=field(EditText(this@Setup),"z. B. Korrigiere nur Rechtschreibung, Grammatik und Zeichensetzung. Behalte meinen Wortlaut bei.").apply {
             id=2
             inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             imeOptions=EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING

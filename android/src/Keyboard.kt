@@ -233,22 +233,12 @@ class Keyboard : InputMethodService() {
             it.alpha=if(it.isEnabled)1f else .45f
         }
         val on=Corrections.enabled(this)
-        val styles=Corrections.styles(this)
-        val choice=styles.size>1
         val style=Corrections.style(this).name
-        toggle.text=when {
-            !choice -> if(on)"Korrektur an" else "Korrektur aus"
-            on -> "$style  ▾"
-            else -> "Korrektur aus  ▾"
-        }
+        toggle.text=if(on)"$style  ▾" else "Korrektur aus  ▾"
         toggle.background=InsetDrawable(box(if(on)mint else slate,12),0,dp(6),0,dp(6))
         toggle.setPadding(dp(12),0,dp(12),0)
         toggle.setTextColor(if(on)ink else Color.WHITE)
-        toggle.contentDescription=when {
-            choice -> "Korrektur wählen, aktuell "+if(on)style else "aus"
-            on -> "Korrektur ausschalten"
-            else -> "Korrektur einschalten"
-        }
+        toggle.contentDescription="Korrektur wählen, aktuell "+if(on)style else "aus"
         toggle.isEnabled=active==null
         toggle.alpha=if(toggle.isEnabled)1f else .6f
     }
@@ -391,15 +381,7 @@ class Keyboard : InputMethodService() {
 
     private fun switchCorrection() {
         if(active!=null)return
-        if(Corrections.styles(this).size>1){
-            if(picker.visibility==View.VISIBLE)idle() else openPicker()
-        }else if(Corrections.enabled(this)){
-            Corrections.disable(this)
-            idle("Korrektur aus")
-        }else{
-            Corrections.enable(this)
-            idle("Korrektur an · "+Corrections.reviser(this).badge)
-        }
+        if(picker.visibility==View.VISIBLE)idle() else openPicker()
     }
 
     /** Takes the place of the keys, so the keyboard keeps its height and needs no extra window. */

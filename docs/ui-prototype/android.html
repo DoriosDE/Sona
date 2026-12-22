@@ -137,7 +137,7 @@ start:['Sona',()=>{
   ${link('diagnose','pulse','Diagnose','Zeiten, letzte Korrektur, Testmodus')}
   </div>
   <h2><label for="try">Diktat ausprobieren</label></h2><textarea id="try" rows="3" placeholder="Hier tippen und mit Sona diktieren"></textarea>
-  <div class="kb" role="group" aria-label="Tastatur, Ausschnitt"><span>${S.mock?'Mock · Testmodus':STT[S.stt].t}</span><button class="chip ${S.corr?'on':''}" data-act="chip" ${S.styles.length>1?'aria-haspopup="dialog"':`aria-pressed="${S.corr}"`}>${S.styles.length>1?`<span>${S.corr?esc(style().name):'Korrektur aus'}</span>${svg('down')}`:S.corr?'Korrektur an':'Korrektur aus'}</button></div>
+  <div class="kb" role="group" aria-label="Tastatur, Ausschnitt"><span>${S.mock?'Mock · Testmodus':STT[S.stt].t}</span><button class="chip ${S.corr?'on':''}" data-act="chip" aria-haspopup="dialog"><span>${S.corr?esc(style().name):'Korrektur aus'}</span>${svg('down')}</button></div>
   <small>So sieht der Korrekturschalter oben auf der Tastatur aus.</small>
   <div class="card" style="margin-top:24px">${link('zustand','flask','Prototyp-Zustände','Gehört nicht zur App')}</div>
   <small class="foot">Prototyp, alle Anmeldungen sind simuliert</small>`}],
@@ -156,8 +156,8 @@ konten:['Konten',()=>`<p class="note" style="margin-bottom:16px">Einmal anmelden
   ${['openai','claude'].map(account).join('')}
   <p class="note">Zugangsdaten liegen verschlüsselt auf diesem Gerät. Vosk braucht kein Konto.</p>`],
 anweisung:[()=>S.edit?'Anweisung bearbeiten':'Neue Anweisung',()=>{const x=S.styles.find(x=>x.id===S.edit)||{name:'',text:''};return `
-  <h2 style="margin-top:8px"><label for="sname">Name</label></h2><input id="sname" maxlength="24" autocomplete="off" placeholder="z. B. E-Mail" value="${esc(x.name)}">
-  <h2><label for="stext">Was soll mit dem Text passieren?</label></h2><textarea id="stext" rows="12" placeholder="z. B. Formuliere als höfliche E-Mail. Namen und Zahlen bleiben erhalten.">${esc(x.text)}</textarea>
+  <h2 style="margin-top:8px"><label for="sname">Name</label></h2><input id="sname" maxlength="24" autocomplete="off" placeholder="z. B. Nur Fehler" value="${esc(x.name)}">
+  <h2><label for="stext">Was soll mit dem Text passieren?</label></h2><textarea id="stext" rows="12" placeholder="z. B. Korrigiere nur Rechtschreibung, Grammatik und Zeichensetzung. Behalte meinen Wortlaut bei.">${esc(x.text)}</textarea>
   <div class="btns"><button class="btn" data-act="save">Speichern</button>${x.id===1?'<button class="btn alt" data-act="std">Standardtext einsetzen</button>':x.id?'<button class="btn alt" data-act="del">Löschen</button>':''}</div>
   <p class="note" style="margin-top:16px">Sona sendet die Anweisung bei jeder Korrektur an den gewählten Anbieter und stellt eine feste Sicherheitsanweisung voran.</p>`;}],
 diagnose:['Diagnose',()=>`<div class="card pad"><b class="name">Letztes Diktat</b><dl><dt>Erste Vorschau</dt><dd>640 ms</dd><dt>Stopp bis Text</dt><dd>1180 ms</dd><dt>davon Korrektur</dt><dd>790 ms</dd></dl></div>
@@ -208,7 +208,7 @@ const A={
   if(x)Object.assign(x,{name,text});else{const id=Math.max(...S.styles.map(x=>x.id))+1;S.styles.push({id,name,text});S.style=id;}
   leave();toast(x?'Gespeichert':`„${name}“ angelegt und ausgewählt`);},
  del(){const x=S.styles.find(x=>x.id===S.edit);ask(`„${esc(x.name)}“ löschen?`,S.style===x.id?`<p>Danach gilt wieder „${esc(S.styles[0].name)}“.</p>`:'<p>Die Anweisung wird endgültig entfernt.</p>','Löschen',()=>{S.styles=S.styles.filter(y=>y!==x);if(S.style===x.id)S.style=1;leave();toast('Anweisung gelöscht');});},
- chip(){if(S.styles.length<2)return A.corr();
+ chip(){
   const o=(v,on,t)=>`<button class="row" data-pick="${v}" role="radio" aria-checked="${on}" style="padding:12px 0;min-height:56px"><i class="rd"></i><span>${t}</span></button>`;
   ask('Korrektur',o('aus',!S.corr,'Aus')+S.styles.map(x=>o(x.id,S.corr&&S.style===x.id,esc(x.name))).join(''),null,v=>{S.corr=v!=='aus';if(S.corr)S.style=+v;render();});},
  stt(v){if(!S.mock&&S.stt===v)return;const set=()=>{S.stt=v;S.mock=false;render();};
@@ -223,7 +223,7 @@ const A={
   ask(`Von ${ACC[v].t} abmelden?`,`<p>${text}</p>`,'Abmelden',()=>{if(fall)S.stt='vosk';if(c)S.corr=false;S.in[v]=false;render();toast(`Von ${ACC[v].t} abgemeldet`);});},
  setup(){S.setup=true;render();toast('Tastatur eingerichtet');}, theme(v){S.theme=v;render();},
  scene(v){Object.assign(S,{stt:'openai',mock:false,corr:true,cor:'claude',setup:true,in:{openai:true,claude:true},wait:null,styles:[{id:1,name:'Caveman',text:STD}],style:1});
-  if(v==='stile'){S.styles.push({id:2,name:'E-Mail',text:'Formuliere als höfliche E-Mail. Namen und Zahlen bleiben erhalten.'},{id:3,name:'Nur Fehler',text:'Korrigiere nur Rechtschreibung und Grammatik. Der Wortlaut bleibt.'});}
+  if(v==='stile'){S.styles.push({id:2,name:'Nur Fehler',text:'Korrigiere nur Rechtschreibung, Grammatik und Zeichensetzung. Behalte meinen Wortlaut bei.'},{id:3,name:'Stichpunkte',text:'Gliedere den Inhalt in kurze Stichpunkte. Lasse nichts weg und ergänze nichts.'});}
   if(v==='nogpt')S.in.openai=false;
   if(v==='lokal'||v==='neu')Object.assign(S,{stt:'vosk',corr:false,in:{openai:false,claude:false},setup:v!=='neu'});
   pos.start=0;A.back();}

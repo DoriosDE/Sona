@@ -54,10 +54,10 @@ Nur der letzte Bericht bleibt im Arbeitsspeicher. Er enthält keine Rohdaten, Tr
 
 Die Korrektur ist standardmäßig aus und unabhängig von der Spracherkennung. Sie nutzt Claude Haiku 4.5. Eine Cloud-Spracherkennung überträgt unabhängig von dieser Einstellung Audio.
 
-1. Auf der Seite „Korrektur“ „Diktat korrigieren“ einschalten oder auf der Tastatur „Korrektur aus“ antippen. Der Zustand bleibt nach dem Neustart erhalten. Bei Bedarf unter „Konten“ bei Claude anmelden.
+1. Auf der Seite „Korrektur“ „Diktat korrigieren“ einschalten oder auf der Tastatur „Korrektur aus“ antippen und eine Anweisung wählen. Der Zustand bleibt nach dem Neustart erhalten. Bei Bedarf unter „Konten“ bei Claude anmelden.
 2. Unter „Anweisung“ steht anfangs nur „Caveman“. „Neue Anweisung“ legt weitere an, der Stift bearbeitet Name und Text. „Caveman“ lässt sich ändern und mit „Standardtext“ zurücksetzen, aber nicht löschen. Eine vor diesem Update angepasste Anweisung bleibt als Text von „Caveman“ erhalten. Alle Anweisungen gelten für beide Korrekturanbieter.
 
-   Mit einer einzigen Anweisung schaltet die Taste auf der Tastatur die Korrektur ein und aus. Ab zwei Anweisungen zeigt sie den Namen der aktuellen und öffnet eine Auswahl mit „Aus“ und allen Anweisungen.
+   Die Korrekturtaste auf der Tastatur zeigt die aktuelle Anweisung oder „Korrektur aus“. Antippen öffnet die Auswahl mit „Aus“ und allen Anweisungen.
 
 3. Nach „Stopp“ zeigt die Tastatur den erkannten Text und „Korrigiere …“. „Original“ fügt sofort den erkannten Text ein, „Abbruch“ verwirft das Diktat. Danach wird eine spätere Antwort verworfen.
 4. Der korrigierte Text wird direkt eingefügt. Solange der Cursor direkt hinter dem eingefügten Text steht, ersetzt „Original“ ihn durch den erkannten Text. Sona verfolgt dafür nur die Cursorposition und liest keinen Feldinhalt. Nach einer Cursorbewegung, einem Feldwechsel oder dem nächsten Diktat ist das Original nicht mehr wiederherstellbar.

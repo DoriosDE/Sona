@@ -6,7 +6,7 @@ Die Einträge beschreiben den Entwicklungsverlauf. Die Zuordnung früherer Beoba
 
 - Android: Die App hat jetzt eine Startseite mit Menü. Spracherkennung, Korrektur, Konten und Diagnose haben eigene Seiten. Die Einrichtung erscheint nur, solange etwas fehlt.
 - Android: Die Seite „Konten“ zeigt ChatGPT und Claude mit Zweck und Status. Fehlt eine benötigte Anmeldung, weist Sona darauf hin.
-- Android: Mehrere Korrekturanweisungen mit eigenem Namen. Anfangs gibt es nur „Caveman“, eine bereits angepasste Anweisung bleibt darin erhalten. Ab zwei Anweisungen wechselt die Korrekturtaste auf der Tastatur zwischen ihnen.
+- Android: Mehrere Korrekturanweisungen mit eigenem Namen. Anfangs gibt es nur „Caveman“, eine bereits angepasste Anweisung bleibt darin erhalten. Die Korrekturtaste auf der Tastatur zeigt die aktuelle und öffnet die Auswahl mit „Aus“ und allen Anweisungen.
 - Android: Die Abmeldung ändert nur, was das Konto genutzt hat. Bisher wechselte die Spracherkennung nach der Abmeldung von Claude immer zu Vosk, auch wenn OpenAI eingestellt war.
 - Android: „Token manuell einrichten“ für Claude entfällt, die Anmeldung läuft über den Browser. Gespeicherte Zugänge bleiben erhalten.
 - Android: Dunkelmodus nach Systemeinstellung.
@@ -15,7 +15,7 @@ Die Einträge beschreiben den Entwicklungsverlauf. Die Zuordnung früherer Beoba
 - Tastatur: Neue Tasten „Löschen“, „Leerzeichen“ und „Enter“. „Enter“ übernimmt die Aktion des Feldes, z. B. „Suchen“.
 - Tastatur: Pegelanzeige während der Aufnahme, Vibration bei Aufnahmestart und Stopp.
 - Tastatur: Verständlicher Status statt Messwerten. Die Zeiten stehen in der Sona-App auf der Seite „Diagnose“.
-- Tastatur: „Korrektur an/aus“ hat eine größere Tippfläche.
+- Tastatur: Die Korrekturtaste hat eine größere Tippfläche.
 - Tastatur: Der Inhalt hält Abstand zum Rand.
 - Android: Das Probefeld in der Sona-App bleibt über der Tastatur sichtbar.
 
