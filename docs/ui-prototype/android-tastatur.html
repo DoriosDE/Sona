@@ -58,6 +58,7 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke
 .go.live{background:var(--kp);color:var(--kt);justify-content:space-between}
 .go.busy{background:var(--kp);color:var(--kt)}
 .go span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.go small{display:block;font-size:12px;font-weight:400;line-height:1.2;color:var(--km)}
 .dot{width:10px;height:10px;border-radius:50%;background:var(--rec);flex:none}
 .bars{flex:1;height:28px;display:flex;align-items:center;justify-content:center;gap:3px;overflow:hidden}
 .bars i{flex:none;width:3px;height:4px;border-radius:2px;background:var(--ka);transition:height 70ms linear}
@@ -113,7 +114,7 @@ const FIX='Wir treffen uns am Mittwoch um 14 Uhr im Besprechungsraum 2 und gehen
 let STYLES=['Standard','Caveman','Stichpunkte für Protokolle'];
 const EMBED=location.search==='?embed';document.body.classList.toggle('embed',EMBED);
 const tell=m=>EMBED&&parent.postMessage(m,'*');
-const S={ver:'komp',theme:'auto',size:'',st:'idle',corr:'Standard',prov:'openai',rev:'Haiku 4.5',enter:'Enter',field:'',said:'',sec:0,link:true,msg:'',reason:'',undo:null,note:''};
+const S={ver:'komp',theme:'auto',size:'',st:'idle',corr:'Standard',prov:'openai',rev:'Claude Haiku 4.5',enter:'Enter',field:'',said:'',sec:0,link:true,msg:'',reason:'',undo:null,note:''};
 let timers=[];
 const later=(f,ms)=>timers.push(setTimeout(f,ms)),every=(f,ms)=>timers.push(setInterval(f,ms));
 const halt=()=>{timers.forEach(t=>{clearTimeout(t);clearInterval(t)});timers=[]};
@@ -141,7 +142,7 @@ function line(){
 }
 function go(){
  if(S.st==='rec')return `<button class="go live" data-act="mic" aria-label="Aufnahme stoppen"><span class="dot"></span>${bars(S.ver==='min'?17:21)}${S.link?'':'<span class="link" role="status">verbinde …</span>'}<span class="time">${time()}</span><span class="stop"></span></button>`;
- if(busy())return `<button class="go busy" disabled><span>${S.st==='load'?'Lädt …':S.st==='finish'?'Abschluss …':`Korrigiere mit ${S.rev} …`}</span></button>`;
+ if(busy())return `<button class="go busy" disabled><span>${S.st==='load'?'Lädt …':S.st==='finish'?'Abschluss …':`<small>Korrigiere mit</small>${S.rev} …`}</span></button>`;
  return `<button class="go" data-act="mic" aria-label="Diktat starten" ${locked()?'disabled':''}>${svg(I.mic)}</button>`;
 }
 function neu(){

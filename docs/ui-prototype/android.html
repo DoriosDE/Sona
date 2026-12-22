@@ -89,8 +89,9 @@ const STT={vosk:{t:'Vosk',s:'Offline auf diesem Gerät, nur Deutsch. Kein Konto 
  openai:{t:'OpenAI',s:'Live-Erkennung in der Cloud, experimentell. Nutzt deine OpenAI-Subscription.',acc:'openai'},
  claude:{t:'Anthropic',s:'Live-Erkennung in der Cloud, experimentell. Nutzt deine Anthropic-Subscription. Nur für freigegebene Zugänge.',acc:'claude'}};
 /* Namensregel: Anbieter und Konto heißen nach der Firma, die Korrektur nennt das Modell.
-   ChatGPT und Claude stehen nur dort, wo es um Anmeldung oder Abo geht. */
-const COR={claude:{t:'Haiku 4.5',acc:'claude'},openai:{acc:'openai'}};
+   Modellnamen stehen immer ungekürzt da, auch „Claude Haiku 4.5“.
+   Sonst stehen ChatGPT und Claude nur dort, wo es um Anmeldung oder Abo geht. */
+const COR={claude:{t:'Claude Haiku 4.5',acc:'claude'},openai:{acc:'openai'}};
 const ACC={openai:{t:'OpenAI',login:'ChatGPT'},claude:{t:'Anthropic',login:'Claude'}};
 const MODELS=['GPT-6.1 Terra','GPT-6.1 Terra mini'];
 const STD=`Bereinige den diktierten Text und behalte den Wortlaut bei.
