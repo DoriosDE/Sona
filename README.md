@@ -6,7 +6,7 @@ Der Workspace enthält den plattformunabhängigen Diktierkern, drei Provider und
 
 Mit v0.2.0 kann die [Android-Tastatur](apps/android/README.md) nach dem Stopp den erkannten Text mit Claude Haiku 4.5 korrigieren. Die [Diktatkorrektur](docs/DICTATION_CORRECTION.md) ist standardmäßig aus. Auch bei lokaler Vosk-Erkennung sendet die aktivierte Korrektur Text und Anweisung an Claude. Der vorhandene OAuth-Zugang muss für diesen Dienst freigeschaltet sein.
 
-[Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md) · [Architektur](docs/ARCHITECTURE.md) · [Entscheidungen](docs/DECISIONS.md) · [Android](apps/android/README.md) · [UI-Konzept Desktop](docs/UI_CONCEPT.md)
+[Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md) · [Architektur](docs/ARCHITECTURE.md) · [Entscheidungen](docs/DECISIONS.md) · [Android](apps/android/README.md) · [Desktop](apps/desktop/README.md) · [UI-Konzept Desktop](docs/UI_CONCEPT.md)
 
 ## Offline-Diktat auf dem Desktop
 
@@ -180,7 +180,7 @@ Für eine App `OAuthSource::new(client_id, refresh_token, store)` erstellen und 
 
 ### Android-Tokenverwaltung
 
-Die Android-Tastatur bietet einen temporären Zugang im Arbeitsspeicher oder einen verschlüsselten OAuth-Speicher mit Android Keystore. Der Rust-Provider meldet die Token-Rotation über `RefreshStore::issued` an Kotlin. Der Browser-Login ist auch in der Android-App verfügbar. Die Desktop-Schlüsselbunde verwendet die CLI. [Android-Einrichtung und Voraussetzungen](apps/android/README.md#spracherkennung-mit-anthropic-einrichten)
+Die Android-Tastatur bietet einen temporären Zugang im Arbeitsspeicher oder einen verschlüsselten OAuth-Speicher mit Android Keystore. Der Rust-Provider meldet die Token-Rotation über `RefreshStore::issued` an Kotlin. Der Browser-Login ist auch in der Android-App verfügbar. Die Schlüsselbunde der Desktop-Systeme verwenden CLI und Desktop-App über `sona-credentials`. [Android-Einrichtung und Voraussetzungen](apps/android/README.md#spracherkennung-mit-anthropic-einrichten)
 
 ### Optionaler lokaler Tokenlieferant für die CLI
 

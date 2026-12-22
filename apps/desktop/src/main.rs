@@ -61,6 +61,8 @@ fn session_code(e: &Error) -> Code {
         Error::NoSpeech | Error::EmptyAudio => "no-speech",
         Error::Unauthorized | Error::Rejected(401 | 403) => "login",
         Error::Rejected(429) => "quota",
+        Error::ProfileBusy => "busy",
+        Error::Storage => "storage",
         Error::Transport | Error::Timeout => "network",
         _ => "failed",
     }
@@ -231,11 +233,15 @@ fn main() {
                 app: app.handle().clone(),
                 window: overlay,
             };
+            // The CLI signs in here until the settings exist. It creates only the last directory.
+            let profiles = app.path().app_config_dir()?;
+            std::fs::create_dir_all(&profiles)?;
             tauri::async_runtime::spawn(async move {
                 // The hotkey works once the model is loaded.
-                let provider = tauri::async_runtime::spawn_blocking(provider::load)
-                    .await
-                    .unwrap_or(Err("failed"));
+                let provider =
+                    tauri::async_runtime::spawn_blocking(move || provider::load(&profiles))
+                        .await
+                        .unwrap_or(Err("failed"));
                 if let Err(e) = platform::listen(sender) {
                     eprintln!("{e}");
                     overlay.app.exit(1);

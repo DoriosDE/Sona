@@ -2,7 +2,7 @@
 
 ## Ordner
 
-Ausführbare Anwendungen liegen unter `apps/`, gemeinsame Rust-Bibliotheken unter `crates/`. Dazu gehört auch `crates/sona-android`, die JNI-Bibliothek der Android-App.
+Ausführbare Anwendungen liegen unter `apps/`, gemeinsame Rust-Bibliotheken unter `crates/`. Dazu gehört auch `crates/sona-android`, die JNI-Bibliothek der Android-App. `crates/sona-credentials` speichert Anmeldungen für CLI und Desktop-App im Schlüsselspeicher des Betriebssystems und sperrt jedes Profil für einen Prozess. Android verwendet stattdessen den Keystore.
 
 ## Gemeinsamer Rust-Kern
 
@@ -42,6 +42,10 @@ Die Aufnahme läuft von `apps/android/src/Keyboard.kt` über `Bridge.kt` und `cr
 - **Android und Kotlin** stellen die Tastatur über `InputMethodService` bereit, holen die Mikrofonberechtigung ein, erfassen Audio mit `AudioRecord` und zeigen die Vorschau an. Vor dem Einfügen prüft Android, ob das ursprüngliche Eingabefeld noch aktiv ist. Die Tastatur ermöglicht die Rückkehr zur vorherigen Eingabemethode.
 - **JNI** überträgt Audioblöcke und Bedienereignisse an Rust sowie Status und Text zurück an Android. Die Sitzungslogik bleibt an einer Stelle in Rust.
 
+
+## Desktop
+
+[`apps/desktop`](../apps/desktop/README.md) nimmt das Standardmikrofon auf und wandelt es in 16 kHz Mono um, weil Windows nur das Format des Geräts liefert. Die Aufnahme beginnt vor dem Verbindungsaufbau, der Kern puffert sie. Den Anbieter lädt die App einmal beim Start.
 
 ## Geplante Erweiterungen
 
