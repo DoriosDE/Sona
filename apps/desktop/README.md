@@ -110,6 +110,14 @@ cargo run --manifest-path apps/desktop/Cargo.toml
 
 Kürzel kurz antippen: Sona spielt die Datei in Echtzeit ab und beendet die Aufnahme an ihrem Ende selbst. Wer das Kürzel hält und früher loslässt, schneidet die Datei ab. Eine neue Datei unter demselben Pfad gilt ab dem nächsten Diktat. Zurück zum Mikrofon: `Remove-Item Env:SONA_AUDIO_FILE` und Sona neu starten.
 
+Der ganze Ablauf mit Vosk läuft auch automatisch, von der simulierten Taste bis zum eingefügten Text:
+
+```powershell
+pwsh apps/desktop/test-diktat.ps1
+```
+
+Der Test braucht PowerShell 7, die Stimme „Hedda“ und einen entsperrten Desktop. Sona darf nicht schon laufen. Für etwa 15 Sekunden erscheint ein Testfenster, in dieser Zeit nicht tippen oder klicken. Es geht nichts an einen Anbieter.
+
 ## Fehlersuche
 
 Das Overlay nennt den Grund in Kurzform. Einzelheiten stehen im Terminal, aber nur im Debug-Build.
