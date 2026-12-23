@@ -2,7 +2,9 @@
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{Error, ErrorKind, FromSample, Sample, SampleFormat, SizedSample, StreamConfig};
 use sona_core::{FRAME_SAMPLES, SAMPLE_RATE};
+use std::path::{Path, PathBuf};
 use std::sync::mpsc;
+use std::time::{Duration, Instant};
 use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver};
 
 enum Input {
@@ -21,11 +23,20 @@ pub struct Microphone {
 
 impl Microphone {
     pub fn open() -> Self {
+        // For tests without speaking. A release build always records the microphone.
+        let file = cfg!(debug_assertions)
+            .then(|| std::env::var_os("SONA_AUDIO_FILE"))
+            .flatten();
+        Self::start(file.map(PathBuf::from))
+    }
+
+    /// Plays the WAV file instead of recording, if there is one.
+    fn start(file: Option<PathBuf>) -> Self {
         let (input, received) = mpsc::channel();
         let (sender, frames) = unbounded_channel();
         let callback = input.clone();
         std::thread::spawn(move || {
-            let result = capture(callback, received, |frame| {
+            let result = capture(file, callback, received, |frame| {
                 let _ = sender.send(Ok(frame));
             });
             if let Err(e) = result {
@@ -52,26 +63,18 @@ impl Drop for Microphone {
 }
 
 fn capture(
+    file: Option<PathBuf>,
     input: mpsc::Sender<Input>,
     received: mpsc::Receiver<Input>,
     mut emit: impl FnMut(Vec<i16>),
 ) -> Result<(), Error> {
-    let device = cpal::default_host()
-        .default_input_device()
-        .ok_or(ErrorKind::DeviceNotAvailable)?;
-    // Windows records only in the format of the device, usually 48 kHz.
-    let supported = device.default_input_config()?;
-    let format = supported.sample_format();
-    let config: StreamConfig = supported.into();
-    let mut converter = Converter::new(config.sample_rate, config.channels);
-    let stream = match format {
-        SampleFormat::F32 => build::<f32>(&device, config, input),
-        SampleFormat::I16 => build::<i16>(&device, config, input),
-        SampleFormat::I32 => build::<i32>(&device, config, input),
-        SampleFormat::U8 => build::<u8>(&device, config, input),
-        _ => Err(ErrorKind::UnsupportedConfig.into()),
-    }?;
-    stream.play()?;
+    let (mut converter, stream) = match file {
+        Some(path) => (play(&path, input)?, None),
+        None => {
+            let (converter, stream) = listen(input)?;
+            (converter, Some(stream))
+        }
+    };
     while let Ok(message) = received.recv() {
         match message {
             Input::Samples(samples) => converter.push(&samples, &mut emit),
@@ -87,6 +90,66 @@ fn capture(
     }
     converter.finish(&mut emit);
     Ok(())
+}
+
+fn listen(input: mpsc::Sender<Input>) -> Result<(Converter, cpal::Stream), Error> {
+    let device = cpal::default_host()
+        .default_input_device()
+        .ok_or(ErrorKind::DeviceNotAvailable)?;
+    // Windows records only in the format of the device, usually 48 kHz.
+    let supported = device.default_input_config()?;
+    let format = supported.sample_format();
+    let config: StreamConfig = supported.into();
+    let converter = Converter::new(config.sample_rate, config.channels);
+    let stream = match format {
+        SampleFormat::F32 => build::<f32>(&device, config, input),
+        SampleFormat::I16 => build::<i16>(&device, config, input),
+        SampleFormat::I32 => build::<i32>(&device, config, input),
+        SampleFormat::U8 => build::<u8>(&device, config, input),
+        _ => Err(ErrorKind::UnsupportedConfig.into()),
+    }?;
+    stream.play()?;
+    Ok((converter, stream))
+}
+
+/// Delivers the file as fast as someone would speak it, then stops the recording.
+fn play(path: &Path, input: mpsc::Sender<Input>) -> Result<Converter, Error> {
+    let (spec, samples) = read(path).map_err(|e| {
+        let message = format!("SONA_AUDIO_FILE {}: {e}", path.display());
+        Error::with_message(ErrorKind::InvalidInput, message)
+    })?;
+    let channels = usize::from(spec.channels);
+    std::thread::spawn(move || {
+        let start = Instant::now();
+        let mut played = 0;
+        for block in samples.chunks((spec.sample_rate as usize / 50).max(1) * channels) {
+            played += block.len() / channels;
+            let due = Duration::from_secs_f64(played as f64 / f64::from(spec.sample_rate));
+            std::thread::sleep(due.saturating_sub(start.elapsed()));
+            // Fails once the recording was stopped.
+            if input.send(Input::Samples(block.to_vec())).is_err() {
+                return;
+            }
+        }
+        let _ = input.send(Input::Stop);
+    });
+    Ok(Converter::new(spec.sample_rate, spec.channels))
+}
+
+fn read(path: &Path) -> hound::Result<(hound::WavSpec, Vec<f32>)> {
+    let reader = hound::WavReader::open(path)?;
+    let spec = reader.spec();
+    let samples = match spec.sample_format {
+        hound::SampleFormat::Float => reader.into_samples().collect::<hound::Result<_>>()?,
+        hound::SampleFormat::Int => {
+            let full = 2_f32.powi(i32::from(spec.bits_per_sample) - 1);
+            let samples = reader.into_samples::<i32>();
+            samples
+                .map(|s| s.map(|s| s as f32 / full))
+                .collect::<hound::Result<_>>()?
+        }
+    };
+    Ok((spec, samples))
 }
 
 fn build<T: SizedSample>(
@@ -339,6 +402,58 @@ mod tests {
         assert!(!silence.too_long());
         silence.push(0.0, 1);
         assert!(silence.too_long());
+    }
+
+    /// One second of a constant level in stereo.
+    fn wav(name: &str) -> PathBuf {
+        let path = std::env::temp_dir().join(format!("sona-{}-{name}.wav", std::process::id()));
+        let spec = hound::WavSpec {
+            channels: 2,
+            sample_rate: 22_050,
+            bits_per_sample: 16,
+            sample_format: hound::SampleFormat::Int,
+        };
+        let mut writer = hound::WavWriter::create(&path, spec).unwrap();
+        for _ in 0..2 * spec.sample_rate {
+            writer.write_sample(8192_i16).unwrap();
+        }
+        writer.finalize().unwrap();
+        path
+    }
+
+    #[tokio::test]
+    async fn a_file_plays_in_real_time_and_stops_by_itself() {
+        let path = wav("whole");
+        let start = Instant::now();
+        let mut microphone = Microphone::start(Some(path.clone()));
+        let mut all = Vec::new();
+        while let Some(frame) = microphone.next().await {
+            all.extend(frame.unwrap());
+        }
+        std::fs::remove_file(path).unwrap();
+        assert!(start.elapsed() >= Duration::from_secs(1));
+        assert_eq!(all.len(), SAMPLE_RATE);
+        assert!((i32::from(all[SAMPLE_RATE / 2]) - 8192).abs() < 10);
+    }
+
+    #[tokio::test]
+    async fn stop_ends_a_file_early() {
+        let path = wav("stopped");
+        let mut microphone = Microphone::start(Some(path.clone()));
+        let mut length = microphone.next().await.unwrap().unwrap().len();
+        microphone.stop();
+        while let Some(frame) = microphone.next().await {
+            length += frame.unwrap().len();
+        }
+        std::fs::remove_file(path).unwrap();
+        assert!(length < SAMPLE_RATE);
+    }
+
+    #[tokio::test]
+    async fn a_missing_file_does_not_fall_back_to_the_microphone() {
+        let mut microphone = Microphone::start(Some("missing.wav".into()));
+        assert!(microphone.next().await.unwrap().is_err());
+        assert!(microphone.next().await.is_none());
     }
 
     #[test]
