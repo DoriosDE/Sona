@@ -57,7 +57,7 @@ async fn browser(redirect_uri: &str, target: &str) -> String {
 }
 
 async fn sign_in(base: &str) -> OpenAiOAuth {
-    OpenAiOAuth::start_at(base, Loopback::open(0, 0).await)
+    OpenAiOAuth::start_at(base, Loopback::open(0, 0).await, &Texts::new(["de"]))
         .await
         .unwrap()
 }

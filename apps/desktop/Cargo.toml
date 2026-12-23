@@ -16,6 +16,7 @@ tauri-build = "2.8"
 sona-core = { path = "../../crates/sona-core" }
 sona-anthropic = { path = "../../crates/sona-anthropic", default-features = false, features = ["stt", "correction"] }
 sona-credentials = { path = "../../crates/sona-credentials" }
+sona-texts = { path = "../../crates/sona-texts" }
 sona-openai = { path = "../../crates/sona-openai", default-features = false, features = ["stt", "correction"] }
 sona-mock = { path = "../../crates/sona-mock" }
 sona-vosk = { path = "../../crates/sona-vosk" }
@@ -29,6 +30,7 @@ tokio = { version = "1", features = ["macros", "sync", "time"] }
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation",
+    "Win32_Globalization",
     "Win32_Graphics_Gdi",
     "Win32_Security",
     "Win32_System_DataExchange",

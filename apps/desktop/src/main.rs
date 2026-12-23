@@ -20,10 +20,12 @@ use provider::Correcting;
 use serde::Serialize;
 use settings::Service;
 use sona_core::{Correction, Error, Outcome, Phase, Session, Snapshot, Transcriber, FRAME_SAMPLES};
+use sona_texts::Texts;
 use std::str::FromStr;
 use std::sync::{atomic::Ordering, Arc};
 use std::time::Duration;
 use tauri::menu::{Menu, MenuItem};
+use tauri::plugin::TauriPlugin;
 use tauri::tray::{MouseButton, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, DeviceEventFilter, Emitter, Manager, WindowEvent};
 use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver};
@@ -387,12 +389,24 @@ fn hotkey_choice() -> Result<(Combination, Mode), String> {
     Ok((choice("SONA_HOTKEY")?, choice("SONA_HOTKEY_MODE")?))
 }
 
+/// Hands the texts to both pages before their own scripts run.
+fn pages<R: tauri::Runtime>(texts: &Texts) -> TauriPlugin<R> {
+    let (language, json) = (texts.language, texts.json);
+    tauri::plugin::Builder::new("texts")
+        .js_init_script(format!(
+            "window.LANGUAGE = \"{language}\"; window.TEXTS = {json};"
+        ))
+        .build()
+}
+
 fn main() {
     if !platform::first_instance() {
         eprintln!("Sona is already running.");
         return;
     }
+    let texts = Texts::new(platform::languages());
     tauri::Builder::default()
+        .plugin(pages(&texts))
         // Raw input for the own window would keep the keys from the hotkey hook while it has the focus.
         .device_event_filter(DeviceEventFilter::Always)
         .invoke_handler(tauri::generate_handler![
@@ -411,7 +425,7 @@ fn main() {
                 let _ = window.hide();
             }
         })
-        .setup(|app| {
+        .setup(move |app| {
             let window = app
                 .get_webview_window("overlay")
                 .ok_or("overlay window missing")?;
@@ -427,14 +441,16 @@ fn main() {
                     (Default::default(), false)
                 }
             };
-            let verb = if mode == Mode::Toggle {
-                "drücken"
+            let hold = if mode == Mode::Toggle {
+                "hotkey.press"
             } else {
-                "halten"
+                "hotkey.hold"
             };
-            let quit = MenuItem::with_id(app, "quit", "Sona beenden", true, None::<&str>)?;
-            let open = MenuItem::with_id(app, "open", "Einstellungen", true, None::<&str>)?;
-            let hotkey = format!("{combination} {verb}");
+            let quit = MenuItem::with_id(app, "quit", texts.get("tray.quit"), true, None::<&str>)?;
+            let open = MenuItem::with_id(app, "open", texts.get("tray.open"), true, None::<&str>)?;
+            let hotkey = texts
+                .get(hold)
+                .replace("{keys}", &combination.label(&texts));
             let mut tray = TrayIconBuilder::new()
                 .tooltip(format!("Sona · {hotkey}"))
                 .menu(&Menu::with_items(app, &[&open, &quit])?)

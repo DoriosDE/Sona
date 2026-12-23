@@ -1,6 +1,7 @@
 //! Creates the speech provider and the optional corrector for the choice. It comes from the
 //! environment until the settings exist. A failure never switches to another provider.
 use crate::accounts::Accounts;
+use crate::platform;
 use crate::settings::{self, Model, Settings, Speech};
 use crate::{session_code, Code};
 use serde::de::{value::Error as Unknown, DeserializeOwned, IntoDeserializer};
@@ -8,6 +9,7 @@ use sona_anthropic::{AnthropicClient, AnthropicCorrector, AnthropicStt};
 use sona_core::{Corrector, Transcriber};
 use sona_mock::{MockStt, ScriptedCorrector};
 use sona_openai::{OpenAiClient, OpenAiCorrector, OpenAiStt};
+use sona_texts::Texts;
 use sona_vosk::{LoadError, ModelSpec, VoskStt};
 use std::{sync::Arc, time::Duration};
 
@@ -111,7 +113,9 @@ pub async fn load(
 }
 
 async fn correcting(settings: &Settings, accounts: &Accounts) -> Result<Correcting, Code> {
-    let instruction = settings.instruction().to_owned();
+    let instruction = settings
+        .instruction(Texts::new(platform::languages()).language)
+        .to_owned();
     match settings.corrector {
         settings::Corrector::OpenAi => {
             let client = accounts.openai().await.map_err(|e| session_code(&e))?;

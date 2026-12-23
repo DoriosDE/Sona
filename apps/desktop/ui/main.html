@@ -1,38 +1,38 @@
 <!doctype html>
-<html lang="de">
+<html lang="en">
 <meta charset="utf-8">
 <title>Sona</title>
 <link rel="stylesheet" href="main.css">
-<nav class="side" aria-label="Seiten">
+<nav class="side" data-t-label="nav.pages">
   <div class="brand"><i></i>Sona</div>
-  <button data-page="start" aria-current="page">Start</button>
-  <button data-page="accounts">Konten</button>
+  <button data-page="start" aria-current="page" data-t="nav.start"></button>
+  <button data-page="accounts" data-t="nav.accounts"></button>
   <div class="version" id="version"></div>
 </nav>
 <main>
   <section id="start">
-    <h1>Start</h1>
-    <p class="lead">Sona läuft im Tray. Zum Diktieren brauchst du dieses Fenster nicht.</p>
+    <h1 data-t="nav.start"></h1>
+    <p class="lead" data-t="start.lead"></p>
     <div class="status" id="status" role="status"><i></i><div><b id="state"></b><small id="using"></small></div></div>
-    <div class="notice" id="notice" hidden><span class="warn" id="reason"></span><button class="button" id="toAccounts">Zu den Konten</button></div>
+    <div class="notice" id="notice" hidden><span class="warn" id="reason"></span><button class="button" id="toAccounts" data-t="start.to-accounts"></button></div>
     <div class="card">
-      <h2><label for="try">Hier ausprobieren</label></h2>
-      <p>Klick in das Feld und diktiere: <kbd id="hotkey"></kbd></p>
+      <h2><label for="try" data-t="start.try"></label></h2>
+      <p><span data-t="start.try-hint"></span> <kbd id="hotkey"></kbd></p>
       <textarea id="try" rows="4" spellcheck="false"></textarea>
       <p class="privacy" id="privacy"></p>
     </div>
     <div class="card">
-      <h2>Letztes Diktat</h2>
-      <p>Nur im Arbeitsspeicher. Verschwindet beim Beenden.</p>
+      <h2 data-t="start.last"></h2>
+      <p data-t="start.last-hint"></p>
       <p class="last" id="last"></p>
-      <button class="button" id="discard">Verwerfen</button>
+      <button class="button" id="discard" data-t="start.discard"></button>
     </div>
   </section>
   <section id="accounts" hidden>
-    <h1>Konten</h1>
-    <p class="lead">Einmal anmelden, dann für alle aufgeführten Funktionen nutzbar.</p>
+    <h1 data-t="nav.accounts"></h1>
+    <p class="lead" data-t="accounts.lead"></p>
     <div id="cards"></div>
-    <p class="note">Zugangsdaten liegen verschlüsselt auf diesem Gerät. Vosk braucht kein Konto.</p>
+    <p class="note" data-t="accounts.storage"></p>
   </section>
 </main>
 <template id="card">
@@ -42,8 +42,8 @@
       <button class="button" data-act></button>
     </div>
     <form data-form hidden>
-      <label>Authentifizierungscode<small>Nur für diese Anmeldung gültig. Nach 10 Minuten oder einem Neustart von Sona bitte neu anmelden.</small><input data-code type="password" placeholder="Authentifizierungscode" autocomplete="off" spellcheck="false" required></label>
-      <button class="button primary">Übernehmen</button>
+      <label><span data-t="account.code"></span><small data-t="account.code-hint"></small><input data-code type="password" data-t-hint="account.code" autocomplete="off" spellcheck="false" required></label>
+      <button class="button primary" data-t="account.code-accept"></button>
     </form>
     <ul data-can></ul>
     <p data-note role="status"></p>
@@ -53,9 +53,9 @@
   <form method="dialog">
     <h2 id="question"></h2>
     <p id="details"></p>
-    <div class="end"><button class="button" value="no">Zurück</button><button class="button primary" id="yes" value="yes"></button></div>
+    <div class="end"><button class="button" value="no" data-t="dialog.back"></button><button class="button primary" id="yes" value="yes"></button></div>
   </form>
 </dialog>
-<script src="errors.js"></script>
+<script src="texts.js"></script>
 <script src="main.js"></script>
 </html>

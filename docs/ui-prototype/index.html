@@ -434,7 +434,7 @@ function keyDown(){
 function keyUp(){
   if(!run || !run.pending) return;
   run.pending=false;
-  if (performance.now()-downAt >= 250) stop(); else run.mode='free';
+  if (performance.now()-downAt >= 500) stop(); else run.mode='free';
   renderStatus();
 }
 addEventListener('keydown', e=>{
@@ -584,7 +584,7 @@ function renderPage(){
     h=`<h2>Kürzel</h2><p class="lead">Ein Tastenkürzel für Halten und Freihand.</p><div class="card">
     <div class="row2"><div class="l">Diktat-Kürzel<small>Reine Modifier-Kombination oder Modifier plus eine Haupttaste.</small></div><button class="hk" id="hkBtn" type="button"><kbd class="k">${HK}</kbd></button></div>
     <div class="row2"><div class="l">Weitere Taste beim Halten<small>Verwirft das Diktat still, damit Systemkürzel wie ${isMac?'⌃⌥ + Pfeil':'Strg + Win + D'} weiter funktionieren.</small></div><span>verwerfen</span></div>
-    <div class="row2"><div class="l">Haltezeit für „Halten“<small>Kürzer gilt als Tippen (Freihand).</small></div><span>250 ms</span></div>
+    <div class="row2"><div class="l">Haltezeit für „Halten“<small>Kürzer gilt als Tippen (Freihand).</small></div><span>500 ms</span></div>
     <div class="row2"><div class="l">Abbruch</div><kbd class="k">Esc</kbd></div>
     <div class="row2"><div class="l">Original übernehmen<small>Nur während der Korrektur.</small></div><kbd class="k">Tab</kbd></div></div>
     <p id="hkMsg" style="color:var(--muted)">Kein Konflikt mit anderen Programmen erkannt.</p>

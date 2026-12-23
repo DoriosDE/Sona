@@ -36,12 +36,15 @@ internal object Corrections {
         if(used && p.getInt(STYLE,STANDARD)==STANDARD)edit.putInt(STYLE,id)
         edit.apply()
     }
+    /** The standard instruction in the current language. */
+    fun standardText()=shown("")
+    private fun shown(text:String)=try{Bridge.prompt(text)}catch(_:LinkageError){text}
     fun styles(c:Context):List<CorrectionStyle> {
         val more=try {
             val all=JSONArray(c.prefs.getString(STYLES,null) ?: "[]")
-            List(all.length()){all.getJSONObject(it).run{CorrectionStyle(getInt("id"),getString("name"),getString("text"))}}
+            List(all.length()){all.getJSONObject(it).run{CorrectionStyle(getInt("id"),getString("name"),shown(getString("text")))}}
         } catch(_:org.json.JSONException){emptyList()}
-        val first=CorrectionStyle(STANDARD,c.prefs.getString(NAME,null) ?: "Standard",c.prefs.getString(PROMPT,null).orEmpty())
+        val first=CorrectionStyle(STANDARD,c.prefs.getString(NAME,null) ?: "Standard",shown(c.prefs.getString(PROMPT,null).orEmpty()))
         return listOf(first)+more
     }
     fun style(c:Context):CorrectionStyle {
@@ -55,7 +58,7 @@ internal object Corrections {
         val more=styles(c).drop(1)
         if(id==STANDARD){
             edit.putString(NAME,name)
-            if(text==Bridge.defaultPrompt())edit.remove(PROMPT) else edit.putString(PROMPT,text)
+            if(text==standardText())edit.remove(PROMPT) else edit.putString(PROMPT,text)
         } else if(id!=null)edit.putString(STYLES,json(more.map{if(it.id==id)CorrectionStyle(id,name,text) else it}))
         else {
             val next=(more.maxOfOrNull{it.id} ?: STANDARD)+1
@@ -102,16 +105,20 @@ internal object Corrections {
         }
     }
 
-    /** Worker thread. Combines the error with the server's reason from Rust. */
-    fun reason(message:String?,started:Boolean):String {
-        val detail=if(!started)"" else try{Bridge.correctReport()}catch(_:Exception){""}catch(_:LinkageError){""}
-        return detail.ifEmpty{when(message){
-            "operation timed out"->"Zeitlimit von 10 Sekunden überschritten"
-            "missing or invalid authorization","login"->"Anmeldung fehlt oder wurde abgelehnt"
-            "model"->"Kein OpenAI-Modell gewählt"
-            "secure credential storage unavailable, locked or invalid","storage"->"Schlüsselspeicher nicht lesbar"
-            else->message ?: "unbekannt"
-        }}
+    /** Why the keyboard inserted the original. */
+    fun reason(message:String)=t(when(message){
+        "operation timed out"->"error.timeout"
+        "login",DENIED,"server refused the request (HTTP 401)","server refused the request (HTTP 403)"->"error.login"
+        "server refused the request (HTTP 429)"->"error.quota"
+        "transport failed"->"error.network"
+        "storage","secure credential storage unavailable, locked or invalid"->"error.storage"
+        "model"->"correction.no-model"
+        unavailable->"error.correction-model"
+        else->"overlay.correction-failed"
+    })
+    /** Worker thread. The server's reason from Rust, or else the error itself. For the diagnostics page. */
+    fun detail(message:String,started:Boolean):String {
+        val report=if(!started)"" else try{Bridge.correctReport()}catch(_:Exception){""}catch(_:LinkageError){""}
+        return report.ifEmpty{message}
     }
-
 }

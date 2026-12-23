@@ -128,7 +128,13 @@ fun main(args: Array<String>) {
         }
         error("correction did not finish")
     }
-    check(Bridge.defaultPrompt().startsWith("Bereinige den diktierten Text"))
+    fun texts(tags:String)=Bridge.texts(tags).substringAfter("\"error.no-speech\": \"").substringBefore('"')
+    check(texts("de-AT,en-US")=="Keine Sprache erkannt" && texts("fr-FR,de-DE")=="Keine Sprache erkannt")
+    check(texts("fr-FR")=="No speech recognized" && texts("")=="No speech recognized")
+    println("Texts in the first known language, else English OK")
+    check(Bridge.prompt("").startsWith("Clean up the dictated text") && Bridge.prompt(Bridge.cavemanPrompt()).startsWith("Revise the dictated text"))
+    Bridge.texts("de-DE")
+    check(Bridge.prompt("").startsWith("Bereinige den diktierten Text") && Bridge.prompt("Eigener Text")=="Eigener Text")
     check(Bridge.cavemanPrompt().startsWith("Überarbeite den diktierten Text im Caveman-Stil."))
     check(runCatching{Bridge.correctStart("anthropic","","","",raw,"de")}.isFailure)
     check(runCatching{Bridge.correctStart("openai","gpt-test","","",raw,"de")}.isFailure)

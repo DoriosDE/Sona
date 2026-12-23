@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only what Android itself shows. All other texts are in crates/sona-texts. -->
+<resources>
+    <string name="keyboard">Sona Dictation</string>
+</resources>

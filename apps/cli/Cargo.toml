@@ -10,6 +10,7 @@ tokio = { workspace = true, features = ["signal","io-util","process"] }
 sona-core.workspace = true
 sona-credentials.workspace = true
 sona-mock.workspace = true
+sona-texts.workspace = true
 sona-vosk.workspace = true
 serde_json.workspace = true
 rpassword = "7"

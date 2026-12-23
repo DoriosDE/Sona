@@ -9,11 +9,12 @@ use jni::{
     JNIEnv,
 };
 use sona_core::{Error, Phase, Result, Session, Transcriber, Updates, FRAME_SAMPLES};
+use sona_texts::Texts;
 use sona_vosk::{ModelSpec, VoskStt};
 use std::{
     cell::RefCell,
     panic::{catch_unwind, AssertUnwindSafe},
-    sync::Arc,
+    sync::{Arc, Mutex},
 };
 use tokio::runtime::{Builder, Runtime};
 
@@ -119,6 +120,14 @@ impl Engine {
         }
     }
 }
+/// Set by `Bridge.texts`, so that reports, instructions and the browser page match the app.
+static LANGUAGE: Mutex<&str> = Mutex::new("en");
+fn language() -> &'static str {
+    *LANGUAGE.lock().unwrap_or_else(|e| e.into_inner())
+}
+fn texts() -> Texts {
+    Texts::new([language()])
+}
 thread_local! {static ENGINE:RefCell<Option<Engine>>=const{RefCell::new(None)};}
 fn call(
     mut env: JNIEnv<'_>,
@@ -143,6 +152,21 @@ fn call(
             std::ptr::null_mut()
         }
     }
+}
+/// The texts as JSON, for the first known language in a comma-separated list such as `de-AT,en-US`.
+/// Runs on the main thread, so it stays away from the engine, which every calling thread would get anew.
+#[no_mangle]
+pub extern "system" fn Java_de_sona_ime_Bridge_texts(
+    mut env: JNIEnv,
+    _: JObject,
+    tags: JString,
+) -> jstring {
+    let tags: String = env.get_string(&tags).map(Into::into).unwrap_or_default();
+    let texts = Texts::new(tags.split(','));
+    *LANGUAGE.lock().unwrap_or_else(|e| e.into_inner()) = texts.language;
+    env.new_string(texts.json)
+        .map(|s| s.into_raw())
+        .unwrap_or(std::ptr::null_mut())
 }
 #[no_mangle]
 pub extern "system" fn Java_de_sona_ime_Bridge_start(

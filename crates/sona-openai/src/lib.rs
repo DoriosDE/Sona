@@ -22,6 +22,8 @@ pub use auth::{AccessToken, TokenSource};
 pub use client::OpenAiClient;
 #[cfg(feature = "correction")]
 pub use correction::{OpenAiCorrectionReport, OpenAiCorrector, OpenAiModel};
+#[cfg(any(feature = "correction", feature = "stt"))]
+pub use failure::explain;
 pub use login::OpenAiLogin;
 pub use oauth::{
     revoke, OpenAiAccount, OpenAiOAuth, OpenAiSignInReport, OpenAiSource, RefreshStore,

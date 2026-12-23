@@ -1,9 +1,11 @@
 //! Decides what the chosen keys mean. Learns of any other key only that it was pressed.
-use std::fmt;
+use sona_texts::Texts;
 use std::str::FromStr;
 use std::time::{Duration, Instant};
 
-pub const HOLD: Duration = Duration::from_millis(250);
+/// A press this long means holding. Anything shorter would be too short to say something, because the
+/// microphone needs a moment to open.
+pub const HOLD: Duration = Duration::from_millis(500);
 
 pub const CTRL_LEFT: u8 = 1;
 pub const CTRL_RIGHT: u8 = 2;
@@ -16,38 +18,35 @@ pub const ALT: u8 = 64;
 /// Never part of a combination, but tells AltGr + E from Ctrl + E.
 pub const ALT_GR: u8 = 128;
 
-/// Name in the configuration, accepted keys and label.
-const NAMES: [(&str, u8, &str); 10] = [
-    ("ctrl", CTRL_LEFT | CTRL_RIGHT, "Strg"),
-    ("left-ctrl", CTRL_LEFT, "Strg links"),
-    ("right-ctrl", CTRL_RIGHT, "Strg rechts"),
-    ("win", WIN_LEFT | WIN_RIGHT, "Win"),
-    ("left-win", WIN_LEFT, "Win links"),
-    ("right-win", WIN_RIGHT, "Win rechts"),
-    ("shift", SHIFT_LEFT | SHIFT_RIGHT, "Umschalt"),
-    ("left-shift", SHIFT_LEFT, "Umschalt links"),
-    ("right-shift", SHIFT_RIGHT, "Umschalt rechts"),
-    ("alt", ALT, "Alt"),
+/// Name in the configuration and accepted keys. The texts have a label for each name.
+const NAMES: [(&str, u8); 10] = [
+    ("ctrl", CTRL_LEFT | CTRL_RIGHT),
+    ("left-ctrl", CTRL_LEFT),
+    ("right-ctrl", CTRL_RIGHT),
+    ("win", WIN_LEFT | WIN_RIGHT),
+    ("left-win", WIN_LEFT),
+    ("right-win", WIN_RIGHT),
+    ("shift", SHIFT_LEFT | SHIFT_RIGHT),
+    ("left-shift", SHIFT_LEFT),
+    ("right-shift", SHIFT_RIGHT),
+    ("alt", ALT),
 ];
 
-/// Virtual key code and label of a key that is not a modifier.
-fn main_key(name: &str) -> Option<(u16, String)> {
-    let named = |code, label: &str| Some((code, label.to_owned()));
+/// Virtual key code of a key that is not a modifier.
+fn main_key(name: &str) -> Option<u16> {
     match name {
-        "space" => return named(0x20, "Leertaste"),
-        "pause" => return named(PAUSE, "Pause"),
-        "scroll" => return named(SCROLL, "Rollen"),
-        "insert" => return named(0x2D, "Einfg"),
-        "menu" => return named(0x5D, "Menü"),
+        "space" => return Some(0x20),
+        "pause" => return Some(PAUSE),
+        "scroll" => return Some(SCROLL),
+        "insert" => return Some(0x2D),
+        "menu" => return Some(0x5D),
         _ => {}
     }
-    let upper = name.to_ascii_uppercase();
-    if let [c] = *upper.as_bytes() {
-        return c.is_ascii_alphanumeric().then(|| (u16::from(c), upper));
+    if let [c] = *name.as_bytes() {
+        let letter = c.is_ascii_alphanumeric();
+        return letter.then(|| u16::from(c.to_ascii_uppercase()));
     }
-    (1..=24)
-        .find(|n| upper == format!("F{n}"))
-        .map(|n| (0x6F + n, upper))
+    (1..=24).find(|n| name == format!("f{n}")).map(|n| 0x6F + n)
 }
 
 const PAUSE: u16 = 0x13;
@@ -58,7 +57,7 @@ fn types_text(code: u16) -> bool {
     code == 0x20 || (0x30..=0x5A).contains(&code)
 }
 
-/// The keys to press: modifiers, each as its accepted keys and its label, and at most one other key.
+/// The keys to press: modifiers, each as its accepted keys and its name, and at most one other key.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Combination {
     modifiers: Vec<(u8, &'static str)>,
@@ -123,8 +122,8 @@ impl Default for Combination {
     fn default() -> Self {
         Self {
             modifiers: vec![
-                (CTRL_LEFT | CTRL_RIGHT, "Strg"),
-                (WIN_LEFT | WIN_RIGHT, "Win"),
+                (CTRL_LEFT | CTRL_RIGHT, "ctrl"),
+                (WIN_LEFT | WIN_RIGHT, "win"),
             ],
             main: None,
         }
@@ -140,14 +139,14 @@ impl FromStr for Combination {
         };
         for part in s.split('+') {
             let part = part.trim().to_ascii_lowercase();
-            if let Some((_, keys, label)) = NAMES.iter().find(|(name, ..)| *name == part) {
+            if let Some((name, keys)) = NAMES.iter().find(|(name, _)| *name == part) {
                 if chosen.uses(*keys) {
                     return Err(format!("key \"{part}\" is given twice"));
                 }
-                chosen.modifiers.push((*keys, *label));
+                chosen.modifiers.push((*keys, *name));
             } else {
                 let key = main_key(&part).ok_or_else(|| format!("unknown key \"{part}\""))?;
-                if chosen.main.replace(key).is_some() {
+                if chosen.main.replace((key, part)).is_some() {
                     return Err("only one key besides the modifiers is possible".into());
                 }
             }
@@ -156,12 +155,20 @@ impl FromStr for Combination {
     }
 }
 
-impl fmt::Display for Combination {
-    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        let modifiers = self.modifiers.iter().map(|(_, label)| *label);
-        let main = self.main.iter().map(|(_, label)| label.as_str());
-        let labels: Vec<_> = modifiers.chain(main).collect();
-        f.write_str(&labels.join(" + "))
+impl Combination {
+    pub fn label(&self, texts: &Texts) -> String {
+        let modifiers = self.modifiers.iter().map(|(_, name)| *name);
+        let main = self.main.iter().map(|(_, name)| name.as_str());
+        let label = |name: &str| {
+            let key = format!("key.{name}");
+            match texts.get(&key) {
+                // Letters, digits and function keys are called the same everywhere.
+                same if same == key => name.to_ascii_uppercase(),
+                label => label.to_owned(),
+            }
+        };
+        let labels: Vec<_> = modifiers.chain(main).map(label).collect();
+        labels.join(" + ")
     }
 }
 
@@ -407,8 +414,8 @@ mod tests {
             let start = k.send(second, true, 10);
             assert_eq!((start.action, start.mask_menu), (Some(Action::Start), true));
             assert_eq!(k.act(second, true, 200), None, "auto repeat");
-            assert_eq!(k.act(second, false, 260), Some(Action::Stop));
-            assert_eq!(k.act(first, false, 270), None);
+            assert_eq!(k.act(second, false, 510), Some(Action::Stop));
+            assert_eq!(k.act(first, false, 520), None);
         }
     }
 
@@ -417,8 +424,8 @@ mod tests {
         let mut k = Keys::new();
         k.act(CTRL, true, 0);
         assert_eq!(k.act(WIN, true, 0), Some(Action::Start));
-        assert_eq!(k.act(WIN, false, 249), Some(Action::HandsFree));
-        assert_eq!(k.act(CTRL, false, 250), None);
+        assert_eq!(k.act(WIN, false, 499), Some(Action::HandsFree));
+        assert_eq!(k.act(CTRL, false, 500), None);
         assert_eq!(
             k.act(Key::Other, true, 900),
             None,
@@ -461,8 +468,8 @@ mod tests {
         let mut k = Keys::new();
         k.act(CTRL, true, 0);
         k.act(WIN, true, 0);
-        assert_eq!(k.act(WIN, false, 300), Some(Action::Stop));
-        assert_eq!(k.act(WIN, true, 350), None);
+        assert_eq!(k.act(WIN, false, 600), Some(Action::Stop));
+        assert_eq!(k.act(WIN, true, 650), None);
         assert_eq!(k.act(WIN, false, 900), None);
         k.active = false;
         assert_eq!(k.act(WIN, true, 1000), Some(Action::Start));
@@ -484,7 +491,7 @@ mod tests {
         assert_eq!(k.act(CTRL, true, 0), None);
         assert_eq!(k.act(CTRL, false, 10), None);
         assert_eq!(k.act(right, true, 20), Some(Action::Start));
-        assert_eq!(k.act(right, false, 400), Some(Action::Stop));
+        assert_eq!(k.act(right, false, 600), Some(Action::Stop));
         k.active = false;
         assert_eq!(k.act(right, true, 1000), Some(Action::Start));
         assert_eq!(k.act(right, false, 1050), Some(Action::HandsFree));
@@ -514,10 +521,10 @@ mod tests {
         assert_eq!((start.action, start.swallow), (Some(Action::Start), true));
         assert!(start.mask_menu);
         assert_eq!(k.act(Key::Other, true, 100), None, "typing goes on");
-        assert_eq!(k.act(CTRL, false, 400), Some(Action::Stop));
-        let repeat = k.send(Key::Main, true, 410);
+        assert_eq!(k.act(CTRL, false, 600), Some(Action::Stop));
+        let repeat = k.send(Key::Main, true, 610);
         assert_eq!((repeat.action, repeat.swallow), (None, true));
-        let up = k.send(Key::Main, false, 420);
+        let up = k.send(Key::Main, false, 620);
         assert_eq!((up.action, up.swallow), (None, true));
     }
 
@@ -555,7 +562,7 @@ mod tests {
         assert_eq!(k.act(Key::Main, true, 0), Some(Action::Start));
         assert_eq!(k.act(Key::Main, false, 100), Some(Action::Cancel));
         assert_eq!(k.act(Key::Main, true, 1000), Some(Action::Start));
-        assert_eq!(k.act(Key::Main, false, 1300), Some(Action::Stop));
+        assert_eq!(k.act(Key::Main, false, 1500), Some(Action::Stop));
     }
 
     #[test]
@@ -577,7 +584,8 @@ mod tests {
 
     #[test]
     fn combinations_are_read_from_text() {
-        let label = |s: &str| s.parse::<Combination>().map(|c| c.to_string());
+        let german = Texts::new(["de"]);
+        let label = |s: &str| s.parse::<Combination>().map(|c| c.label(&german));
         assert_eq!("ctrl+win".parse(), Ok(Combination::default()));
         assert_eq!(label(" Win + ALT "), Ok("Win + Alt".into()));
         assert_eq!(label("right-ctrl"), Ok("Strg rechts".into()));
@@ -586,6 +594,13 @@ mod tests {
             Ok("Strg + Umschalt + Leertaste".into())
         );
         assert_eq!(label("win+y"), Ok("Win + Y".into()));
+        assert_eq!(label("ctrl+f5"), Ok("Strg + F5".into()));
+        let english = Texts::new(["en"]);
+        let keys: Combination = "right-ctrl+space".parse().unwrap();
+        assert_eq!(keys.label(&english), "Right Ctrl + Space");
+        for (name, _) in NAMES {
+            assert_ne!(english.get(&format!("key.{name}")), format!("key.{name}"));
+        }
         let code = |s: &str| s.parse::<Combination>().unwrap().main();
         assert_eq!((code("f1"), code("F24")), (Some(0x70), Some(0x87)));
         assert_eq!((code("pause"), code("alt+7")), (Some(0x13), Some(0x37)));

@@ -8,8 +8,8 @@ pub use secret::SecretStore;
 mod correction;
 mod secret;
 pub use correction::{
-    correction_system_prompt, Correction, Corrector, Outcome, CAVEMAN_CORRECTION_PROMPT,
-    CORRECTION_TIMEOUT, DEFAULT_CORRECTION_PROMPT,
+    correction_prompt, correction_system_prompt, Correction, Corrector, Outcome,
+    CAVEMAN_CORRECTION_PROMPT, CORRECTION_TIMEOUT, DEFAULT_CORRECTION_PROMPT,
 };
 use std::{sync::Arc, time::Duration};
 use thiserror::Error;

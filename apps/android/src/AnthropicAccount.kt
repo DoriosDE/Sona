@@ -22,10 +22,10 @@ internal object AnthropicAccount {
 
     fun status(c:Context):String {
         val state=Bridge.anthropicStatus(guard.current(entry(c)))
-        if(state.isEmpty())return "Kein Zugang gespeichert"
+        if(state.isEmpty())return t("access.none")
         val expiry=state.toLong()
-        return if(expiry>0) "OAuth gespeichert · Letzter Access-Token bis "+DateFormat.getDateTimeInstance().format(Date(expiry*1000))
-            else "OAuth gespeichert · Noch nicht geprüft"
+        return if(expiry>0) t("access.until","time" to DateFormat.getDateTimeInstance().format(Date(expiry*1000)))
+            else t("access.unchecked")
     }
 
     /** Does nothing if Rust already uses the saved sign-in. */

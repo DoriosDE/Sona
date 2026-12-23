@@ -113,7 +113,7 @@ pub extern "system" fn Java_de_sona_ime_Bridge_anthropicReport(env: JNIEnv, _: J
         Ok(engine
             .anthropic_trace
             .take()
-            .map(|d| d.report())
+            .map(|d| d.report(&super::texts()))
             .unwrap_or_default())
     })
 }

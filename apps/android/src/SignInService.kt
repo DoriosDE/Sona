@@ -20,14 +20,15 @@ class SignInService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        Texts.load(this)
         val manager = getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(
-            NotificationChannel(CHANNEL, "Anmeldung", NotificationManager.IMPORTANCE_LOW)
+            NotificationChannel(CHANNEL, t("notification.channel"), NotificationManager.IMPORTANCE_LOW)
                 .apply { setShowBadge(false) })
         val notification = Notification.Builder(this, CHANNEL)
             .setSmallIcon(applicationInfo.icon)
-            .setContentTitle("Sona wartet auf OpenAI")
-            .setContentText("Anmeldung im Browser abschließen und zu Sona zurückkehren.")
+            .setContentTitle(t("notification.title"))
+            .setContentText(t("notification.text"))
             .setOngoing(true)
             .build()
         try {

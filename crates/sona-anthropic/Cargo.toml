@@ -13,6 +13,7 @@ correction = []
 [dependencies]
 tokio.workspace = true
 sona-core.workspace = true
+sona-texts.workspace = true
 async-trait.workspace = true
 futures-util = { workspace = true, optional = true }
 serde = { version = "1", features = ["derive"] }

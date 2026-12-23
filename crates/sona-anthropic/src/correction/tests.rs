@@ -199,12 +199,12 @@ async fn prompt_and_usage() {
     c.correct(RAW, "de").await.unwrap();
     let diag = c.diagnostics();
     assert!(diag
-        .report()
+        .report(&Texts::new(["de"]))
         .contains("Eingabe 23 · Ausgabe 8 · Cache gelesen 0 · Cache geschrieben 9"));
-    assert!(!diag.report().contains(RAW));
+    assert!(!diag.report(&Texts::new(["de"])).contains(RAW));
     assert_eq!(c.correct(RAW, "de").await, Err(Error::Rejected(429)));
     assert!(!diag.last_failure().unwrap().contains(RAW));
-    assert!(!diag.report().contains("Eingabe 23"));
+    assert!(!diag.report(&Texts::new(["de"])).contains("Eingabe 23"));
     let seen = t.await.unwrap();
     assert_eq!(
         seen[0].body.as_ref().unwrap()["system"],

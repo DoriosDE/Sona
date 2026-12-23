@@ -3,6 +3,9 @@ package de.sona.ime
 /** All operations are serialized by the Android worker, or by the JVM smoke test. */
 internal object Bridge {
     init { System.loadLibrary("sona_android") }
+    /** The texts as JSON. tags: preferred languages, separated by commas. */
+    /** Also sets the language of reports, supplied instructions and the page after the OpenAI sign-in. */
+    external fun texts(tags: String): String
     external fun start(model: String): String
     /** `store` is a [CredentialGuard.Handle], here and below. */
     external fun anthropicRestore(store: Any): String
@@ -19,7 +22,8 @@ internal object Bridge {
     external fun anthropicSignOut(store: Any): String
     external fun push(pcm: ShortArray, count: Int): String
     external fun end(commit: Boolean): String
-    external fun defaultPrompt(): String
+    /** Supplied instructions in the language of [texts], the default for blank text. Own ones come back unchanged. */
+    external fun prompt(text: String): String
     external fun cavemanPrompt(): String
     /** provider: "anthropic" or "openai". model: OpenAI slug, empty for Anthropic. */
     external fun correctStart(provider: String, model: String, settings: String, prompt: String, text: String, language: String): String

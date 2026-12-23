@@ -3,7 +3,7 @@
 //! never a fallback to another billing path.
 use crate::{
     auth::Token,
-    failure::{error_code, error_detail, hint},
+    failure::{error_code, error_detail},
     OpenAiClient,
 };
 use reqwest::{
@@ -13,6 +13,7 @@ use reqwest::{
 };
 use serde_json::{json, Value};
 use sona_core::{async_trait, Corrector, Error, Result, ServiceAccess, CORRECTION_TIMEOUT};
+use sona_texts::Texts;
 use std::{
     sync::{Arc, Mutex},
     time::{Duration, Instant},
@@ -89,7 +90,8 @@ struct Info {
     request_id: Option<String>,
     server_id: Option<String>,
     input_bytes: usize,
-    usage: String,
+    /// Text key and count.
+    usage: Vec<(&'static str, u64)>,
     effort: Option<String>,
     /// Model list fetched before this correction.
     listing: Option<Duration>,
@@ -123,28 +125,39 @@ impl OpenAiCorrectionReport {
         self.0.lock().ok()?.error.clone()
     }
 
-    pub fn report(&self) -> String {
+    pub fn report(&self, texts: &Texts) -> String {
         let Ok(info) = self.0.lock() else {
             return String::new();
         };
         let status = info.status.map_or_else(|| "–".into(), |s| s.to_string());
-        let usage = if info.usage.is_empty() {
-            "Tokenverbrauch unbekannt"
-        } else {
-            &info.usage
+        let size = info.input_bytes.to_string();
+        let listing = match info.listing {
+            None => texts.get("report.not-loaded").to_owned(),
+            listed => ms(listed),
         };
-        format!(
-            "OpenAI {} · HTTP {status}\nResponses API · Streaming · store false · Reasoning {}\nDiktat {} Bytes\n{usage}\nModellliste {} · Erster Text {} · Letzter Text {} · Gesamt {}\nAnfrage {}\nServer {}",
-            info.model,
-            info.effort.as_deref().unwrap_or("Standard"),
-            info.input_bytes,
-            info.listing.map_or_else(|| "nicht geladen".into(), |d| ms(Some(d))),
-            ms(info.first_text),
-            ms(info.last_text),
-            ms(info.total),
-            info.request_id.as_deref().unwrap_or("–"),
-            info.server_id.as_deref().unwrap_or("–"),
-        )
+        let (first, last) = (ms(info.first_text), ms(info.last_text));
+        let total = ms(info.total);
+        let times = [
+            ("models", listing.as_str()),
+            ("first", &first),
+            ("last", &last),
+            ("total", &total),
+        ];
+        let effort = info.effort.as_deref();
+        let request = info.request_id.as_deref().unwrap_or("–");
+        [
+            format!("OpenAI {} · HTTP {status}", info.model),
+            format!(
+                "Responses API · Streaming · store false · Reasoning {}",
+                effort.unwrap_or(texts.get("report.default"))
+            ),
+            texts.fill("report.dictation", &[("size", &size)]),
+            texts.tokens(&info.usage),
+            texts.fill("report.times", &times),
+            texts.fill("report.request", &[("id", request)]),
+            format!("Server {}", info.server_id.as_deref().unwrap_or("–")),
+        ]
+        .join("\n")
     }
 }
 
@@ -704,11 +717,7 @@ impl Stream {
                     .unwrap_or("unknown");
                 note(
                     info,
-                    format!(
-                        "{} · {code}{}",
-                        event["type"].as_str().unwrap_or("error"),
-                        hint(code)
-                    ),
+                    format!("{} · {code}", event["type"].as_str().unwrap_or("error")),
                 );
                 Some(Err(Error::Service))
             }
@@ -730,26 +739,18 @@ fn output_text(response: &Value) -> String {
         .collect()
 }
 
-fn usage(v: &Value) -> String {
-    let parts: Vec<String> = [("input_tokens", "Eingabe"), ("output_tokens", "Ausgabe")]
-        .into_iter()
-        .filter_map(|(field, label)| v[field].as_u64().map(|n| format!("{label} {n}")))
-        .chain(
-            v["input_tokens_details"]["cached_tokens"]
-                .as_u64()
-                .map(|n| format!("Cache {n}")),
-        )
-        .chain(
-            v["output_tokens_details"]["reasoning_tokens"]
-                .as_u64()
-                .map(|n| format!("Reasoning {n}")),
-        )
-        .collect();
-    if parts.is_empty() {
-        String::new()
-    } else {
-        format!("Tokens · {}", parts.join(" · "))
-    }
+fn usage(v: &Value) -> Vec<(&'static str, u64)> {
+    let cached = &v["input_tokens_details"]["cached_tokens"];
+    let reasoning = &v["output_tokens_details"]["reasoning_tokens"];
+    [
+        ("report.input", &v["input_tokens"]),
+        ("report.output", &v["output_tokens"]),
+        ("report.cache", cached),
+        ("report.reasoning", reasoning),
+    ]
+    .into_iter()
+    .filter_map(|(key, count)| Some((key, count.as_u64()?)))
+    .collect()
 }
 
 fn network_error(error: reqwest::Error) -> Error {

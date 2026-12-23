@@ -12,6 +12,7 @@ publish = false
 sona-core = { path = "crates/sona-core" }
 sona-mock = { path = "crates/sona-mock" }
 sona-vosk = { path = "crates/sona-vosk" }
+sona-texts = { path = "crates/sona-texts" }
 sona-credentials = { path = "crates/sona-credentials" }
 sona-anthropic = { path = "crates/sona-anthropic", default-features = false }
 sona-openai = { path = "crates/sona-openai", default-features = false }

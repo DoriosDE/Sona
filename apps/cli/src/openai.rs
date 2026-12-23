@@ -106,13 +106,18 @@ fn open(dir: &Path, create: bool) -> Result<OpenAiLogin> {
     Profile::open(dir, OpenAiLogin::SERVICE, create).map(OpenAiLogin::new)
 }
 
+/// The command line speaks English only.
+fn english() -> sona_texts::Texts {
+    sona_texts::Texts::new(["en"])
+}
+
 async fn login(dir: &Path) -> Result<()> {
     let login = open(dir, true)?;
     if login.account()?.is_some() {
         eprintln!("This profile is already signed in. Run logout first to switch accounts.");
         return Err(Error::AlreadySignedIn);
     }
-    let oauth = OpenAiOAuth::start().await.map_err(failed)?;
+    let oauth = OpenAiOAuth::start(&english()).await.map_err(failed)?;
     eprintln!(
         "Open this link in a browser on this computer and sign in with ChatGPT:\n{}\n\
          Waiting up to five minutes for the browser. Ctrl+C cancels.",
@@ -197,14 +202,14 @@ async fn correct(o: &Options, dir: &Path) -> Result<()> {
                 println!("{original}");
                 eprintln!("Correction unavailable, original kept.");
                 if let Some(reason) = corrector.last_failure() {
-                    eprintln!("Reason: {reason}");
+                    eprintln!("Reason: {}", sona_openai::explain(&reason, &english()));
                 }
-                eprintln!("{}", corrector.diagnostics().report());
+                eprintln!("{}", corrector.diagnostics().report(&english()));
                 Err(error)
             }
             outcome => {
                 println!("{}", outcome.text());
-                eprintln!("{}", corrector.diagnostics().report());
+                eprintln!("{}", corrector.diagnostics().report(&english()));
                 Ok(())
             }
         },
