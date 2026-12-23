@@ -4,7 +4,7 @@ resolver = "3"
 
 [package]
 name = "sona-desktop"
-version = "0.4.0-dev"
+version = "0.4.2"
 edition = "2021"
 rust-version = "1.100"
 publish = false

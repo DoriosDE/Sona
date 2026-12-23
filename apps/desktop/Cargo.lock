@@ -3843,7 +3843,7 @@ dependencies = [
 
 [[package]]
 name = "sona-anthropic"
-version = "0.3.4"
+version = "0.4.2"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -3863,7 +3863,7 @@ dependencies = [
 
 [[package]]
 name = "sona-core"
-version = "0.3.4"
+version = "0.4.2"
 dependencies = [
  "async-trait",
  "thiserror 2.0.21",
@@ -3872,7 +3872,7 @@ dependencies = [
 
 [[package]]
 name = "sona-credentials"
-version = "0.3.4"
+version = "0.4.2"
 dependencies = [
  "keyring",
  "ring",
@@ -3882,7 +3882,7 @@ dependencies = [
 
 [[package]]
 name = "sona-desktop"
-version = "0.4.0-dev"
+version = "0.4.2"
 dependencies = [
  "auto-launch",
  "cpal",
@@ -3905,7 +3905,7 @@ dependencies = [
 
 [[package]]
 name = "sona-mock"
-version = "0.3.4"
+version = "0.4.2"
 dependencies = [
  "async-trait",
  "sona-core",
@@ -3914,7 +3914,7 @@ dependencies = [
 
 [[package]]
 name = "sona-openai"
-version = "0.3.4"
+version = "0.4.2"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -3935,14 +3935,14 @@ dependencies = [
 
 [[package]]
 name = "sona-texts"
-version = "0.3.4"
+version = "0.4.2"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
 name = "sona-vosk"
-version = "0.3.4"
+version = "0.4.2"
 dependencies = [
  "async-trait",
  "libloading 0.8.9",
