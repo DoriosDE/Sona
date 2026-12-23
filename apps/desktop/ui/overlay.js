@@ -3,14 +3,6 @@ const LABEL = {
   inserted: 'Eingefügt', clipboard: 'In Zwischenablage · Strg + V', error: 'Diktat fehlgeschlagen',
   original: 'Original eingefügt',
 };
-const ERROR = {
-  'no-speech': 'Nichts erkannt', login: 'Anmeldung fehlt', quota: 'Kontingent erschöpft',
-  busy: 'Konto in Benutzung', storage: 'Schlüsselbund gesperrt',
-  network: 'Keine Verbindung', provider: 'Anbieter unbekannt', hotkey: 'Kürzel ungültig', model: 'Sprachmodell fehlt',
-  timeout: 'Zeitlimit erreicht', correction: 'Korrektur unbekannt', 'correction-model': 'Modell nicht verfügbar',
-  library: 'Vosk fehlt', microphone: 'Mikrofon gestört',
-  'microphone-denied': 'Mikrofon gesperrt', 'microphone-missing': 'Kein Mikrofon',
-};
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
 function setPreview(text) {

@@ -1,4 +1,4 @@
-//! Creates the speech provider and the optional corrector once at startup. The choice comes from the
+//! Creates the speech provider and the optional corrector for the choice. It comes from the
 //! environment until the settings exist. A failure never switches to another provider.
 use crate::accounts::Accounts;
 use crate::settings::{self, Model, Settings, Speech};
@@ -23,13 +23,21 @@ pub struct Providers {
     pub transcriber: Result<Arc<dyn Transcriber>, Code>,
     /// None if switched off. After an error Sona inserts the original and names the reason.
     pub correcting: Option<Result<Correcting, Code>>,
+    speech: Option<Speech>,
 }
 
 impl Providers {
+    /// The loaded Vosk model, if it is the one in use.
+    pub fn vosk(&self) -> Option<Arc<dyn Transcriber>> {
+        let local = self.speech == Some(Speech::Vosk);
+        self.transcriber.clone().ok().filter(|_| local)
+    }
+
     pub fn failed(code: Code) -> Self {
         Self {
             transcriber: Err(code),
             correcting: None,
+            speech: None,
         }
     }
 }
@@ -67,11 +75,19 @@ pub fn from_env() -> Result<Settings, Code> {
     Ok(settings)
 }
 
-pub async fn load(settings: &Settings, accounts: &Accounts) -> Providers {
+/// `loaded` is a Vosk model that is already in memory.
+pub async fn load(
+    settings: &Settings,
+    accounts: &Accounts,
+    loaded: Option<Arc<dyn Transcriber>>,
+) -> Providers {
     let transcriber: Result<Arc<dyn Transcriber>, Code> = match settings.speech {
-        Speech::Vosk => tauri::async_runtime::spawn_blocking(vosk)
-            .await
-            .unwrap_or(Err("failed")),
+        Speech::Vosk => match loaded {
+            Some(vosk) => Ok(vosk),
+            None => tauri::async_runtime::spawn_blocking(vosk)
+                .await
+                .unwrap_or(Err("failed")),
+        },
         Speech::OpenAi => match accounts.openai().await {
             Ok(client) => Ok(Arc::new(OpenAiStt::with_client(client))),
             Err(e) => Err(session_code(&e)),
@@ -90,6 +106,7 @@ pub async fn load(settings: &Settings, accounts: &Accounts) -> Providers {
     Providers {
         transcriber,
         correcting,
+        speech: Some(settings.speech),
     }
 }
 

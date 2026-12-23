@@ -173,7 +173,7 @@ Jedes Konto ist eine Karte mit Status, Funktionsliste und genau einer Taste. Die
 |---|---|---|---|---|
 | Vosk | Lokal, Standard | – | Keine | Modellstatus und Download |
 | OpenAI | Live-Erkennung, experimentell | Modell aus der Liste des Kontos | OAuth im Browser mit lokalem Rückruf auf `127.0.0.1` | Der Zugang ist für Apps nicht freigegeben und kann entfallen. „Kontingent erschöpft“ erscheint in Overlay und Diagnose |
-| Anthropic | Live-Erkennung, experimentell | Claude Haiku 4.5 | OAuth im Browser | Der Zugang zur Spracherkennung ist gesondert freigegeben und kann trotz Anmeldung fehlen |
+| Anthropic | Live-Erkennung, experimentell | Claude Haiku 4.5 | OAuth im Browser, der dort angezeigte Code wird in Sona eingefügt | Der Zugang zur Spracherkennung ist gesondert freigegeben und kann trotz Anmeldung fehlen |
 | Mock | Fester Testtext | – | Keine | Nur zum Ausprobieren |
 
 - Beide Funktionen sind unabhängig wählbar, z. B. Vosk mit OpenAI-Korrektur.

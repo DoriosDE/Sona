@@ -81,14 +81,14 @@ Bei einem ungültigen Wert reagiert Sona auf `Strg + Win`, zeigt aber nur „Kü
 
 ## Anmelden
 
-Die Anmeldung läuft vorerst über die CLI. Sona muss dabei beendet sein, denn die laufende App sperrt ihr Konto. Der Ordner `de.sona.desktop` entsteht beim ersten Start der App.
+Öffne das Fenster mit einem Doppelklick auf das Tray-Symbol oder über „Einstellungen“ im Tray-Menü. Unter „Konten“ meldest du dich an und ab.
 
-```powershell
-cargo run -p sona-cli -- openai login --profile-dir "$env:APPDATA\de.sona.desktop\openai"
-cargo run -p sona-cli -- login --oauth-dir "$env:APPDATA\de.sona.desktop\anthropic"
-```
+- **OpenAI:** Nach der Anmeldung im Browser ist Sona sofort verbunden. Der Versuch läuft nach 5 Minuten ab.
+- **Anthropic:** Der Browser zeigt am Ende einen Code. Kopiere ihn in das Feld in Sona. Der Versuch läuft nach 10 Minuten ab.
 
-Die Zugänge liegen in der Windows-Anmeldeinformationsverwaltung. Der Ordner enthält nur die Sperrdatei.
+Ein neuer Zugang gilt ab dem nächsten Diktat, ohne Neustart. „Abmelden“ schaltet nur ab, was das Konto genutzt hat: Die Erkennung wechselt zu Vosk, die Korrektur geht aus. Solange die Umgebungsvariablen gelten, kehrt die alte Auswahl beim nächsten Start zurück.
+
+Die Zugänge liegen in der Windows-Anmeldeinformationsverwaltung. Der Ordner `%APPDATA%\de.sona.desktop` enthält je Konto nur eine Sperrdatei.
 
 ## Fehlersuche
 

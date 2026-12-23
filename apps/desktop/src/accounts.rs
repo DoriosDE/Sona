@@ -179,8 +179,6 @@ impl Accounts {
     }
 }
 
-// The tests cannot reach the provider, so they leave out the two sign-ins.
-#[expect(dead_code, reason = "the settings window will call it")]
 impl Accounts {
     /// Waits for the browser. Dropping the future cancels the sign-in and keeps the old account.
     pub async fn sign_in_openai(&self, oauth: OpenAiOAuth) -> Result<()> {
@@ -210,12 +208,12 @@ impl Accounts {
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::*;
     use sona_anthropic::RefreshStore;
     use sona_mock::MemoryStore;
 
-    fn accounts() -> Accounts {
+    pub fn accounts() -> Accounts {
         let accounts = Accounts::new(Path::new("unused"));
         accounts.openai.open.try_lock().unwrap().vault = Some(Vault::new(MemoryStore::default()));
         accounts.anthropic.open.try_lock().unwrap().vault =

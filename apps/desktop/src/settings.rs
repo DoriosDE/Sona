@@ -88,11 +88,8 @@ impl Settings {
     }
 }
 
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "the settings window will call it")
-)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Service {
     OpenAi,
     Anthropic,

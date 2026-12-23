@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<title>Sona</title>
+<link rel="stylesheet" href="main.css">
+<nav class="side" aria-label="Seiten">
+  <div class="brand"><i></i>Sona</div>
+  <button data-page="start" aria-current="page">Start</button>
+  <button data-page="accounts">Konten</button>
+  <div class="version" id="version"></div>
+</nav>
+<main>
+  <section id="start">
+    <h1>Start</h1>
+    <p class="lead">Sona läuft im Tray. Zum Diktieren brauchst du dieses Fenster nicht.</p>
+    <div class="status" id="status" role="status"><i></i><div><b id="state"></b><small id="using"></small></div></div>
+    <div class="notice" id="notice" hidden><span class="warn" id="reason"></span><button class="button" id="toAccounts">Zu den Konten</button></div>
+    <div class="card">
+      <h2><label for="try">Hier ausprobieren</label></h2>
+      <p>Klick in das Feld und diktiere: <kbd id="hotkey"></kbd></p>
+      <textarea id="try" rows="4" spellcheck="false"></textarea>
+      <p class="privacy" id="privacy"></p>
+    </div>
+    <div class="card">
+      <h2>Letztes Diktat</h2>
+      <p>Nur im Arbeitsspeicher. Verschwindet beim Beenden.</p>
+      <p class="last" id="last"></p>
+      <button class="button" id="discard">Verwerfen</button>
+    </div>
+  </section>
+  <section id="accounts" hidden>
+    <h1>Konten</h1>
+    <p class="lead">Einmal anmelden, dann für alle aufgeführten Funktionen nutzbar.</p>
+    <div id="cards"></div>
+    <p class="note">Zugangsdaten liegen in der Windows-Anmeldeinformationsverwaltung. Vosk braucht kein Konto.</p>
+  </section>
+</main>
+<template id="card">
+  <section class="card">
+    <div class="row">
+      <div><b data-name></b><small data-state></small></div>
+      <button class="button" data-act></button>
+    </div>
+    <form data-form hidden>
+      <label>Code aus dem Browser<input data-code type="password" autocomplete="off" spellcheck="false" required></label>
+      <button class="button primary">Anmelden</button>
+    </form>
+    <p class="warn" data-error role="alert"></p>
+    <ul data-can></ul>
+  </section>
+</template>
+<dialog id="dialog" aria-labelledby="question">
+  <form method="dialog">
+    <h2 id="question"></h2>
+    <p id="details"></p>
+    <div class="end"><button class="button" value="no">Abbrechen</button><button class="button primary" id="yes" value="yes"></button></div>
+  </form>
+</dialog>
+<script src="errors.js"></script>
+<script src="main.js"></script>
+</html>
