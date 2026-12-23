@@ -90,6 +90,26 @@ Ein neuer Zugang gilt ab dem nächsten Diktat, ohne Neustart. „Abmelden“ sch
 
 Die Zugänge liegen in der Windows-Anmeldeinformationsverwaltung. Der Ordner `%APPDATA%\de.sona.desktop` enthält je Konto nur eine Sperrdatei.
 
+## Ohne Sprechen testen
+
+Im Debug-Build spielt Sona statt des Mikrofons eine WAV-Datei ab, wenn `SONA_AUDIO_FILE` gesetzt ist. Alles danach läuft wie bei einem echten Diktat: Overlay, Erkennung, Korrektur und Einfügen. Mit `openai` oder `anthropic` geht der Inhalt der Datei an den Anbieter. Release-Builds ignorieren die Variable.
+
+Windows kann die Testdatei selbst sprechen, in PowerShell:
+
+```powershell
+Add-Type -AssemblyName System.Speech
+$stimme = New-Object System.Speech.Synthesis.SpeechSynthesizer
+$stimme.SelectVoice('Microsoft Hedda Desktop')
+$stimme.SetOutputToWaveFile("$env:TEMP\sona-test.wav")
+$stimme.Speak('Wir treffen uns am Dienstag, nein, am Mittwoch um vierzehn Uhr.')
+$stimme.Dispose()
+
+$env:SONA_AUDIO_FILE = "$env:TEMP\sona-test.wav"
+cargo run --manifest-path apps/desktop/Cargo.toml
+```
+
+Kürzel kurz antippen: Sona spielt die Datei in Echtzeit ab und beendet die Aufnahme an ihrem Ende selbst. Wer das Kürzel hält und früher loslässt, schneidet die Datei ab. Eine neue Datei unter demselben Pfad gilt ab dem nächsten Diktat. Zurück zum Mikrofon: `Remove-Item Env:SONA_AUDIO_FILE` und Sona neu starten.
+
 ## Fehlersuche
 
 Das Overlay nennt den Grund in Kurzform. Einzelheiten stehen im Terminal, aber nur im Debug-Build.
