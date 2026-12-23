@@ -104,10 +104,14 @@ pub enum Service {
 )]
 impl Settings {
     /// A missing file means the defaults. For any other error the caller uses the defaults too, but
-    /// has to tell the user.
+    /// has to tell the user. A damaged file is copied first, because it may hold own instructions
+    /// and the next save replaces it.
     pub fn load(file: &Path) -> io::Result<Self> {
         match fs::read(file) {
-            Ok(bytes) => Ok(serde_json::from_slice(&bytes)?),
+            Ok(bytes) => serde_json::from_slice(&bytes).or_else(|e| {
+                fs::write(file.with_extension("damaged"), &bytes)?;
+                Err(e.into())
+            }),
             Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(Self::default()),
             Err(e) => Err(e),
         }
@@ -247,6 +251,9 @@ mod tests {
             assert!(Settings::load(&dir.file()).is_err(), "{text}");
             assert_eq!(fs::read_to_string(dir.file()).unwrap(), text);
         }
+        Settings::default().save(&dir.file()).unwrap();
+        let copy = fs::read(dir.file().with_extension("damaged")).unwrap();
+        assert!(!copy.is_empty() && serde_json::from_slice::<Settings>(&copy).is_err());
     }
 
     #[test]
