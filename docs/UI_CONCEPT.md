@@ -42,14 +42,13 @@ Sona läuft nach dem Start im Tray. Das Schließen des Hauptfensters beendet die
 
 ### Aussehen
 
-Eine Pille, etwa 280 × 48 px, mit Vorschau eine Textzeile höher. Die Vorschau ist einzeilig und rechts verankert wie der Pegel auf Android: Neue Wörter erscheinen rechts, ältere laufen links hinaus. Sie sitzt unten mittig auf dem Bildschirm mit dem aktiven Fenster, 24 px über dem unteren Rand und über der Taskleiste. Hintergrund halbtransparent dunkel mit Unschärfe, wo das Betriebssystem es erlaubt, sonst deckend. Sie ist nicht verschiebbar und nicht klickbar, abgesehen von den beiden Schaltflächen in der Korrekturphase.
+Eine Pille, etwa 400 × 48 px, immer einzeilig. Sobald Text da ist, steht die Vorschau links neben Pegel, Laufzeit und Aufnahmemarke und ersetzt die Statusmeldung. Sie ist rechts verankert wie der Pegel auf Android: Neue Wörter erscheinen rechts, ältere laufen links hinaus. Sie sitzt unten mittig auf dem Bildschirm mit dem aktiven Fenster, 24 px über dem unteren Rand und über der Taskleiste. Hintergrund halbtransparent dunkel mit Unschärfe, wo das Betriebssystem es erlaubt, sonst deckend. Sie ist nicht verschiebbar und nicht klickbar, abgesehen von den beiden Schaltflächen in der Korrekturphase.
 
 ```text
 Aufnahme                          Aufnahme mit Vorschau
-┌──────────────────────────┐      ┌────────────────────────────────────┐
-│ ●  ▁▃▅▇▅▃▁▂▄▆▄▂▁   0:07 │      │ … uns am Mittwoch um vierzehn Uhr  │
-└──────────────────────────┘      │ ●  ▁▃▅▇▅▃▁▂▄▆▄▂▁            0:07 │
-                                  └────────────────────────────────────┘
+┌──────────────────────────┐      ┌─────────────────────────────────────┐
+│ ▁▃▅▇▅▃▁▂▄▆▄▂▁   0:07  ● │      │ … Mittwoch um vierzehn ▃▅▇▅▃ 0:07 ● │
+└──────────────────────────┘      └─────────────────────────────────────┘
 Korrektur
 ┌──────────────────────────────────┐
 │ ✦ Korrigiere mit   [Original] ✕ │
