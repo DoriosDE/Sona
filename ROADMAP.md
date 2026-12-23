@@ -74,13 +74,23 @@ Der [offizielle Abo-Zugang für Apps](https://developers.openai.com/siwc/token-s
 
 - [ ] Anthropic und bei verfügbarem Zugang OpenAI mit denselben deutschen Testdiktaten einzeln prüfen. Zeit bis zur ersten Vorschau, Zeit ab Stopp bis zum Endtext und Erkennungsqualität vergleichen.
 - [ ] Abbruch, Feldwechsel, Netzwerkfehler und Kontolimits prüfen. Kein automatischer Anbieterwechsel.
-- [ ] Je nach Funktionsumfang STT allein, Korrektur allein und beide zusammen in der CI testen. Abhängigkeiten und APK-Größe vergleichen. Diese Prüfungen bei Einführung der Korrekturmodule fortführen.
+- [x] Spracherkennung und Korrektur in der CI einzeln und zusammen testen und dabei die Abhängigkeiten prüfen.
+- [ ] APK-Größe je nach Funktionsumfang vergleichen.
+
+### v0.3.3 – Tastatur und Konten unter Android
+
+- [x] Kompakte Tastatur mit mehrzeiliger Vorschau, Bearbeitungstasten und Pegelanzeige, hell und dunkel
+- [x] Anmeldungen im Abschnitt „Konten“ gebündelt, Hinweis bei fehlender oder abgelaufener Anmeldung
+
+### v0.3.4 – Fehlerbehebung unter Android
+
+- [x] Tastaturwechsel läuft nicht mehr ins Leere
 
 ### v0.4.0 – Desktop-Grundgerüst
 
 Oberfläche und Bedienung: [UI-Konzept](docs/UI_CONCEPT.md).
 
-**Stand 23.12.2026:** Die [Desktop-App](apps/desktop/README.md) läuft bisher nur unter Windows. Haken in v0.4.0 bis v0.4.2 bedeuten: unter Windows umgesetzt und von Hand getestet. macOS und Linux stehen als eigene offene Punkte in der Liste.
+**Stand 23.12.2026:** Die [Desktop-App](apps/desktop/README.md) läuft bisher nur unter Windows. Haken in v0.4.0 bis v0.4.3 bedeuten: unter Windows umgesetzt und getestet. Was noch von Hand zu prüfen ist, steht bei v0.4.3. macOS und Linux stehen als eigene offene Punkte in der Liste.
 
 - [ ] Plattformübergreifende Desktop-Anwendung (macOS und Linux fehlen)
 - [x] Integration der KI-gestützten Diktatkorrektur aus v0.2.0, samt Korrekturphase im Overlay
@@ -113,10 +123,15 @@ Oberfläche und Bedienung: [UI-Konzept](docs/UI_CONCEPT.md).
 
 - [x] Grafische Auswahl von Spracherkennung, Korrektur, OpenAI-Modell und Anweisungen
 - [x] OAuth-Anmeldung in der Oberfläche, ohne CLI. Die Zugänge liegen in der Windows-Anmeldeinformationsverwaltung.
+- [x] Oberfläche auf Deutsch und Englisch, mit gemeinsamen Texten für Desktop und Android (`sona-texts`)
+- [x] Seite „Allgemein“ mit Erscheinungsbild, Overlay-Position, Tönen und reduzierter Bewegung
+- [x] Automatischer Test von Diktat und Fenster (`test-diktat.ps1`)
 - [ ] Mikrofon- und Sprachauswahl
 - [ ] Vosk-Modellverwaltung: Sprachmodelle für weitere Sprachen zur Laufzeit herunterladen, für Android und Desktop. Umsetzung in Rust in `sona-vosk`. Bisher ist nur das deutsche Modell in der APK enthalten.
 - [x] Konfigurierbare Hotkeys in der Oberfläche
 - [x] Autostart
+- [ ] [Ersteinrichtung](docs/UI_CONCEPT.md#ersteinrichtung) beim ersten Start. Setzt Mikrofonauswahl und Vosk-Modellverwaltung voraus.
+- [ ] Von Hand prüfen: Abmelden bei einem gewählten Anbieter, Autostart nach einer Windows-Anmeldung, Töne und reduzierte Bewegung mit echtem Mikrofon
 
 ### v0.5.0 – Distribution
 
