@@ -11,7 +11,7 @@
         "label": "overlay",
         "title": "Sona Overlay",
         "width": 440,
-        "height": 132,
+        "height": 64,
         "visible": false,
         "focus": false,
         "focusable": false,

@@ -6,12 +6,18 @@
 <div class="pill" id="pill" data-state="connecting">
   <div class="preview"><span id="preview"></span></div>
   <span class="msg" id="msg" role="status"></span>
+  <div class="correction">
+    <svg class="sparkle" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5 9.6 6.4 14.5 8 9.6 9.6 8 14.5 6.4 9.6 1.5 8 6.4 6.4z"/></svg>
+    <span class="with" aria-hidden="true">Korrigiere mit<b id="model"></b></span>
+    <button id="original" title="Tab">Original</button>
+    <button id="cancel" title="Esc" aria-label="Abbruch"><svg viewBox="0 0 16 16"><path d="m4 4 8 8M12 4l-8 8"/></svg></button>
+  </div>
   <div class="badge" id="badge" aria-hidden="true">
     <span class="dot"></span>
     <div class="bars" id="bars"></div>
     <svg class="icon" data-for="inserted" viewBox="0 0 16 16"><path d="M3 8.5 6.5 12 13 4.5"/></svg>
     <svg class="icon" data-for="clipboard" viewBox="0 0 16 16"><path d="M5.5 3H4a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V4a1 1 0 0 0-1-1h-1.5M5.5 2h5v2.5h-5z"/></svg>
-    <svg class="icon" data-for="error" viewBox="0 0 16 16"><path d="M8 2.5 14.5 13.5h-13zM8 6.5v3.5M8 11.9v.1"/></svg>
+    <svg class="icon" data-for="problem" viewBox="0 0 16 16"><path d="M8 2.5 14.5 13.5h-13zM8 6.5v3.5M8 11.9v.1"/></svg>
   </div>
 </div>
 <script src="overlay.js"></script>

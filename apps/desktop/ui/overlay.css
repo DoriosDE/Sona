@@ -2,9 +2,9 @@ html, body { margin: 0; height: 100%; background: transparent; overflow: hidden;
 body { display: flex; align-items: flex-end; justify-content: center; font: 13px "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; user-select: none; }
 /* Always dark, so it stays readable on any background. A circle that grows to the left and right once there is text. */
 .pill { box-sizing: border-box; position: relative; width: 48px; height: 48px; margin-bottom: 8px; border-radius: 24px; overflow: hidden; color: #f3f1f6; background: rgb(24 22 28 / .94); box-shadow: 0 0 0 1px rgb(255 255 255 / .1) inset; }
-.pill:has(#preview:not(:empty)), [data-state=clipboard], [data-state=error] { width: 400px; }
+.pill:has(#preview:not(:empty)), [data-state=correcting], [data-state=original], [data-state=clipboard], [data-state=error] { width: 400px; }
 /* A new dictation starts as a circle at once, without shrinking from the end of the previous one. */
-.pill:has(#preview:not(:empty)), [data-state=inserted], [data-state=clipboard], [data-state=error] { transition: width .22s ease-out; }
+.pill:has(#preview:not(:empty)), [data-state=correcting], [data-state=inserted], [data-state=original], [data-state=clipboard], [data-state=error] { transition: width .22s ease-out; }
 /* Starts on the left. The auto margin gives way once the line is full, then the newest words stay on the right. */
 .preview, .msg { position: absolute; left: 20px; width: 332px; line-height: 48px; font-size: 14px; white-space: nowrap; overflow: hidden; }
 .preview { box-sizing: border-box; padding-right: 24px; display: flex; justify-content: flex-end; }
@@ -12,21 +12,31 @@ body { display: flex; align-items: flex-end; justify-content: center; font: 13px
 .preview.full { mask-image: linear-gradient(to right, transparent, #000 32px, #000 calc(100% - 24px), transparent); }
 #preview span { animation: appear .1s ease-out; }
 /* Without a visible message it stays readable for screen readers. */
-.pill:not([data-state=clipboard], [data-state=error]) .msg { width: 1px; height: 1px; clip-path: inset(50%); }
+.pill:not([data-state=original], [data-state=clipboard], [data-state=error]) .msg { width: 1px; height: 1px; clip-path: inset(50%); }
 .badge { position: absolute; right: 8px; top: 8px; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: rgb(255 255 255 / .1); color: #a9a3b5; }
 [data-state=recording] .badge { color: #ff6369; }
 [data-state=inserted] .badge { color: #3dd68c; }
 [data-state=clipboard] .badge { color: #7fb2ff; }
-[data-state=error] .badge { color: #f0b429; }
+[data-state=original] .badge, [data-state=error] .badge { color: #f0b429; }
 /* The bars replace the dot only while there is sound. Newest level on the right. */
 .dot { width: 10px; height: 10px; border-radius: 50%; background: currentColor; }
 [data-state=connecting] .dot, [data-state=finishing] .dot { animation: wait .8s ease-in-out infinite alternate; }
-.voice .dot, [data-state=inserted] .dot, [data-state=clipboard] .dot, [data-state=error] .dot { display: none; }
+.voice .dot, [data-state=inserted] .dot, [data-state=original] .dot, [data-state=clipboard] .dot, [data-state=error] .dot { display: none; }
 .bars { display: none; height: 18px; align-items: center; gap: 2px; }
 .bars b { width: 2px; height: 3px; border-radius: 1px; background: currentColor; }
 .voice .bars { display: flex; }
 .icon { display: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-[data-state=inserted] [data-for=inserted], [data-state=clipboard] [data-for=clipboard], [data-state=error] [data-for=error] { display: block; }
+[data-state=inserted] [data-for=inserted], [data-state=clipboard] [data-for=clipboard], [data-state=original] [data-for=problem], [data-state=error] [data-for=problem] { display: block; }
+.correction { display: none; position: absolute; inset: 0 8px 0 16px; align-items: center; gap: 8px; }
+[data-state=correcting] .correction { display: flex; }
+[data-state=correcting] .badge { display: none; }
+.sparkle { flex: none; width: 18px; height: 18px; fill: #c4a7ff; animation: wait .8s ease-in-out infinite alternate; }
+.with { flex: 1; min-width: 0; font-size: 12px; line-height: 16px; color: #a9a3b5; }
+.with b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 600; color: #f3f1f6; }
+.correction button { flex: none; height: 32px; padding: 0 14px; border: 0; border-radius: 16px; font: inherit; color: inherit; background: rgb(255 255 255 / .1); }
+.correction button:hover { background: rgb(255 255 255 / .2); }
+#cancel { width: 32px; padding: 0; display: grid; place-items: center; }
+#cancel svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
 @keyframes wait { to { opacity: .35; } }
 @keyframes appear { from { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .pill { transition: none !important; } .dot, #preview span { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { .pill { transition: none !important; } .dot, .sparkle, #preview span { animation: none !important; } }

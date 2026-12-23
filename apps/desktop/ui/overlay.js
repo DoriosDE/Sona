@@ -1,11 +1,13 @@
 const LABEL = {
-  connecting: 'Verbinde …', recording: 'Aufnahme läuft', finishing: 'Fertigstellen …',
+  connecting: 'Verbinde …', recording: 'Aufnahme läuft', finishing: 'Fertigstellen …', correcting: 'Korrigiere mit',
   inserted: 'Eingefügt', clipboard: 'In Zwischenablage · Strg + V', error: 'Diktat fehlgeschlagen',
+  original: 'Original eingefügt',
 };
 const ERROR = {
   'no-speech': 'Nichts erkannt', login: 'Anmeldung fehlt', quota: 'Kontingent erschöpft',
   busy: 'Konto in Benutzung', storage: 'Schlüsselbund gesperrt',
   network: 'Keine Verbindung', provider: 'Anbieter unbekannt', hotkey: 'Kürzel ungültig', model: 'Sprachmodell fehlt',
+  timeout: 'Zeitlimit erreicht', correction: 'Korrektur unbekannt', 'correction-model': 'Modell nicht verfügbar',
   library: 'Vosk fehlt', microphone: 'Mikrofon gestört',
   'microphone-denied': 'Mikrofon gesperrt', 'microphone-missing': 'Kein Mikrofon',
 };
@@ -49,11 +51,23 @@ window.__TAURI__.event.listen('level', ({ payload }) => {
 
 window.__TAURI__.event.listen('overlay', ({ payload }) => {
   document.getElementById('pill').dataset.state = payload.state;
-  const failed = payload.state === 'error';
-  document.getElementById('msg').textContent = (failed && ERROR[payload.text]) || LABEL[payload.state];
-  setPreview(failed ? '' : payload.text);
+  const { state, text } = payload;
+  let message = LABEL[state];
+  if (state === 'error') message = ERROR[text] ?? message;
+  if (state === 'original') message += ` · ${ERROR[text] ?? 'Korrektur fehlgeschlagen'}`;
+  if (state === 'correcting') {
+    message += ` ${text}`;
+    document.getElementById('model').textContent = `${text} …`;
+  }
+  document.getElementById('msg').textContent = message;
+  // In the other states the text is a name or a reason, not dictated words.
+  setPreview(['error', 'original', 'correcting'].includes(state) ? '' : text);
   if (payload.state !== 'recording') {
     quiet = PAUSE_BARS;
     badge.classList.remove('voice');
   }
 });
+
+for (const id of ['original', 'cancel']) {
+  document.getElementById(id).addEventListener('click', () => window.__TAURI__.core.invoke('choose', { original: id === 'original' }));
+}
