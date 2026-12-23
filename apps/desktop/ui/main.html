@@ -32,7 +32,7 @@
     <h1>Konten</h1>
     <p class="lead">Einmal anmelden, dann für alle aufgeführten Funktionen nutzbar.</p>
     <div id="cards"></div>
-    <p class="note">Zugangsdaten liegen in der Windows-Anmeldeinformationsverwaltung. Vosk braucht kein Konto.</p>
+    <p class="note">Zugangsdaten liegen verschlüsselt auf diesem Gerät. Vosk braucht kein Konto.</p>
   </section>
 </main>
 <template id="card">
@@ -42,18 +42,18 @@
       <button class="button" data-act></button>
     </div>
     <form data-form hidden>
-      <label>Code aus dem Browser<input data-code type="password" autocomplete="off" spellcheck="false" required></label>
-      <button class="button primary">Anmelden</button>
+      <label>Autorisierungscode<small>Nur für diese Anmeldung gültig. Nach 10 Minuten oder einem Neustart von Sona bitte neu anmelden.</small><input data-code type="password" placeholder="Code oder Code#state" autocomplete="off" spellcheck="false" required></label>
+      <button class="button primary">Übernehmen</button>
     </form>
-    <p class="warn" data-error role="alert"></p>
     <ul data-can></ul>
+    <p data-note role="status"></p>
   </section>
 </template>
 <dialog id="dialog" aria-labelledby="question">
   <form method="dialog">
     <h2 id="question"></h2>
     <p id="details"></p>
-    <div class="end"><button class="button" value="no">Abbrechen</button><button class="button primary" id="yes" value="yes"></button></div>
+    <div class="end"><button class="button" value="no">Zurück</button><button class="button primary" id="yes" value="yes"></button></div>
   </form>
 </dialog>
 <script src="errors.js"></script>

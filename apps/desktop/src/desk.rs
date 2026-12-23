@@ -71,6 +71,7 @@ fn account(status: sona_core::Result<AuthStatus>) -> Code {
 
 fn sign_in_code(e: &Error) -> Code {
     match e {
+        Error::Rejected(403) => "forbidden",
         Error::Unauthorized | Error::Rejected(400..=428) => "refused",
         e => session_code(e),
     }
@@ -240,9 +241,9 @@ impl Desk {
         }
     }
 
-    /// True if the provider has confirmed that the sign-in is void. Without it the account is
-    /// removed only from this device.
-    pub async fn sign_out(&self, service: Service) -> Result<bool, Code> {
+    /// Always removes the account from this device. The code says what the provider did: "revoked",
+    /// "unconfirmed" or nothing ("local").
+    pub async fn sign_out(&self, service: Service) -> Result<Code, Code> {
         if ACTIVE.load(Ordering::SeqCst) {
             return Err("dictating");
         }
@@ -252,10 +253,14 @@ impl Desk {
         let revoked = match service {
             Service::OpenAi => {
                 let revoked = self.accounts.sign_out_openai().await;
-                revoked.map(|r| !matches!(r, Some(Err(_))))
+                revoked.map(|r| match r {
+                    Some(Ok(())) => "revoked",
+                    Some(Err(_)) => "unconfirmed",
+                    None => "local",
+                })
             }
             // Offers no way to revoke.
-            Service::Anthropic => self.accounts.sign_out_anthropic().await.map(|()| true),
+            Service::Anthropic => self.accounts.sign_out_anthropic().await.map(|()| "local"),
         };
         if revoked.is_ok() {
             let mut choice = lock(&self.choice);
@@ -295,7 +300,7 @@ mod tests {
         assert_eq!((view.problem, view.anthropic), (None, "out"));
         assert_eq!(view.correction_problem, Some("login"));
 
-        assert_eq!(desk.sign_out(Service::Anthropic).await, Ok(true));
+        assert_eq!(desk.sign_out(Service::Anthropic).await, Ok("local"));
         let view = desk.view().await;
         assert_eq!(view.speech, Some(Speech::Mock));
         assert_eq!((view.corrector, view.correction_problem), (None, None));

@@ -282,7 +282,7 @@ fn cancel_sign_in(desk: Shared<'_>) {
 }
 
 #[tauri::command]
-async fn sign_out(desk: Shared<'_>, service: Service) -> Result<bool, Code> {
+async fn sign_out(desk: Shared<'_>, service: Service) -> Result<Code, Code> {
     desk.sign_out(service).await
 }
 
