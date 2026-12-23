@@ -2,8 +2,10 @@ html, body { margin: 0; height: 100%; background: transparent; overflow: hidden;
 body { display: flex; align-items: flex-end; justify-content: center; font: 13px "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; user-select: none; }
 /* Always dark, so it stays readable on any background. */
 .pill { box-sizing: border-box; width: 300px; margin-bottom: 8px; padding: 0 16px; border-radius: 24px; color: #f3f1f6; background: rgb(24 22 28 / .94); box-shadow: 0 0 0 1px rgb(255 255 255 / .1) inset; }
-.preview { padding-top: 12px; font-size: 14px; line-height: 1.4; color: #e6e2ee; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-.preview:empty { display: none; }
+/* One line anchored on the right, so the newest words stay visible and older ones leave on the left. */
+.preview { padding-top: 12px; font-size: 14px; line-height: 1.4; color: #e6e2ee; display: flex; justify-content: flex-end; white-space: nowrap; overflow: hidden; mask-image: linear-gradient(to right, transparent, #000 32px); }
+.preview span { flex: none; }
+.preview:has(:empty) { display: none; }
 .row { height: 48px; display: flex; align-items: center; gap: 12px; }
 .mark { width: 10px; height: 10px; border-radius: 50%; flex: none; background: #8d8799; }
 .msg { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

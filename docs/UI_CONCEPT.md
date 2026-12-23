@@ -42,15 +42,15 @@ Sona läuft nach dem Start im Tray. Das Schließen des Hauptfensters beendet die
 
 ### Aussehen
 
-Eine Pille, etwa 280 × 48 px, bei Vorschau bis zu drei Zeilen hoch. Sie sitzt unten mittig auf dem Bildschirm mit dem aktiven Fenster, 24 px über dem unteren Rand und über der Taskleiste. Hintergrund halbtransparent dunkel mit Unschärfe, wo das Betriebssystem es erlaubt, sonst deckend. Sie ist nicht verschiebbar und nicht klickbar, abgesehen von den beiden Schaltflächen in der Korrekturphase.
+Eine Pille, etwa 280 × 48 px, mit Vorschau eine Textzeile höher. Die Vorschau ist einzeilig und rechts verankert wie der Pegel auf Android: Neue Wörter erscheinen rechts, ältere laufen links hinaus. Sie sitzt unten mittig auf dem Bildschirm mit dem aktiven Fenster, 24 px über dem unteren Rand und über der Taskleiste. Hintergrund halbtransparent dunkel mit Unschärfe, wo das Betriebssystem es erlaubt, sonst deckend. Sie ist nicht verschiebbar und nicht klickbar, abgesehen von den beiden Schaltflächen in der Korrekturphase.
 
 ```text
 Aufnahme                          Aufnahme mit Vorschau
 ┌──────────────────────────┐      ┌────────────────────────────────────┐
-│ ●  ▁▃▅▇▅▃▁▂▄▆▄▂▁   0:07 │      │ wir treffen uns am Mittwoch um     │
-└──────────────────────────┘      │ vierzehn Uhr im …                  │
-                                  │ ●  ▁▃▅▇▅▃▁▂▄▆▄▂▁            0:07 │
-Korrektur                         └────────────────────────────────────┘
+│ ●  ▁▃▅▇▅▃▁▂▄▆▄▂▁   0:07 │      │ … uns am Mittwoch um vierzehn Uhr  │
+└──────────────────────────┘      │ ●  ▁▃▅▇▅▃▁▂▄▆▄▂▁            0:07 │
+                                  └────────────────────────────────────┘
+Korrektur
 ┌──────────────────────────────────┐
 │ ✦ Korrigiere mit   [Original] ✕ │
 │   Claude Haiku 4.5 …            │

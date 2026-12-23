@@ -52,7 +52,7 @@ body{margin:0;font:14px/1.5 var(--font);background:#d9d6d0;color:var(--text);min
 .screen[data-pos=top] .pill{bottom:auto;top:24px;transform:translate(-50%,-12px)}
 .pill:not([data-state=hidden]){opacity:1;transform:translate(-50%,0)}
 .pill[data-state=correcting],.pill[data-state=error],.pill[data-state=clipboard]{width:340px}
-.pill .preview{padding:12px 0 0;font-size:14px;line-height:1.4;color:#e6e2ee;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.pill .preview{padding:12px 0 0;font-size:14px;line-height:1.4;color:#e6e2ee;display:flex;justify-content:flex-end;white-space:nowrap;overflow:hidden;mask-image:linear-gradient(to right,transparent,#000 32px)}
 .pill .preview:empty{display:none}
 .pill #msg small{display:block;font-size:11px;line-height:1.2;color:#b9b3c6}
 .pill .preview em{color:#9a95a6;font-style:normal}
@@ -289,8 +289,7 @@ function setState(st, msg){
   renderStatus();
 }
 function setPreview(words){
-  const shown = words.length>12 ? ['…',...words.slice(-12)] : words;
-  $('#preview').textContent = shown.join(' ');
+  $('#preview').textContent = words.join(' ');
 }
 function setLevel(v){
   barEls.forEach((b,i)=>{ const c = 1 - Math.abs(i-7)/8; b.style.height = (4 + Math.max(0,v)*c*22*(0.6+Math.random()*0.4)).toFixed(0)+'px'; });
