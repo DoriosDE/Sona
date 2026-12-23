@@ -92,7 +92,19 @@ const STT={vosk:{t:'Vosk',s:'Offline auf diesem Gerät, nur Deutsch. Kein Konto 
    Modellnamen stehen immer ungekürzt da, auch „Claude Haiku 4.5“.
    Sonst stehen ChatGPT und Claude nur dort, wo es um Anmeldung oder Abo geht. */
 const COR={claude:{t:'Claude Haiku 4.5',acc:'claude'},openai:{acc:'openai'}};
-const ACC={openai:{t:'OpenAI',login:'ChatGPT',can:['Spracherkennung','Korrektur']},claude:{t:'Anthropic',login:'Claude',can:['Spracherkennung','Korrektur']}};
+const ACC={
+ openai:{t:'OpenAI',login:'ChatGPT',can:['Spracherkennung','Korrektur'],cancel:'Anmeldung abbrechen',
+  about:'Sona nutzt dein ChatGPT-Abo für die Textkorrektur und, wenn du sie auswählst, für die Spracherkennung, ohne API-Key. Die Anmeldung öffnet sich im Browser. Danach leitet der Browser an Sona auf diesem Gerät zurück (localhost). Sona meldet sich dabei wie die Codex CLI an. Dieser Weg ist für Apps wie Sona nicht offiziell dokumentiert. Bei Plus teilt sich Sona das Fünf-Stunden-Kontingent mit anderen Apps, die das Abo nutzen.',
+  use:'Nach Start sendet Sona deine Aufnahme zur Transkription an OpenAI. Der Zugang nutzt deine ChatGPT-Anmeldung, ist experimentell und von OpenAI für Apps nicht freigegeben. Er kann jederzeit entfallen. Es erfolgt kein automatischer Wechsel zu einem anderen Anbieter.',
+  waiting:'Im Browser mit ChatGPT anmelden. Sona wartet bis zu fünf Minuten.',
+  leaving:'Sona widerruft den Zugang bei OpenAI und löscht ihn samt Modellwahl auf diesem Gerät.',
+  gone:'Von OpenAI abgemeldet. Zugang widerrufen und gelöscht.'},
+ claude:{t:'Anthropic',login:'Claude',can:['Spracherkennung','Korrektur'],cancel:'Abbrechen',
+  about:'Dieser experimentelle Login nutzt die öffentliche Client-ID von Claude Code. Auch wenn im Browser Claude Code steht, erhält Sona die Tokens und ersetzt bei Erfolg den bisherigen Zugang. Anthropic schließt diesen Login für Drittanbieter-Apps aus. Nur mit ausdrücklicher Genehmigung verwenden.',
+  use:'Nach Start sendet Sona deine Aufnahme zur Transkription an Anthropic. Der Dienst ist experimentell und erfordert eine ausdrückliche Berechtigung. Es erfolgt kein automatischer Wechsel zu einem anderen Anbieter.',
+  waiting:'Bei Claude anmelden, den vollständigen Code kopieren und hier eingeben.',
+  leaving:'Sona löscht den Zugang auf diesem Gerät. Bei Anthropic wird nichts widerrufen.',
+  gone:'Lokal abgemeldet.'}};
 const plan=a=>`${ACC[a].t} · ${ACC[a].login}-Subscription`;
 const MODELS=['GPT-6.1 Terra','GPT-6.1 Terra mini'];
 const STD=`Bereinige den diktierten Text und behalte den Wortlaut bei.
@@ -124,7 +136,7 @@ Gib ausschließlich den überarbeiteten Text aus.
 Keine Erklärungen, Einleitungen oder Kommentare.`;
 const LOOK={komp:{t:'Kompakt',s:'Zeigt Korrektur und Anbieter dauerhaft in einer Zeile über den Tasten.'},
  min:{t:'Minimal',s:'Nur eine Tastenzeile. Vorschau und Meldungen erscheinen bei Bedarf darüber.'}};
-const S={look:'komp',text:'',ime:false,stt:'openai',mock:false,corr:true,cor:'claude',model:MODELS[0],styles:[{id:1,name:'Standard',text:STD},{id:2,name:'Caveman',text:CAVE}],style:1,edit:0,setup:true,in:{openai:true,claude:true},old:{},wait:null,theme:'auto'};
+const S={look:'komp',text:'',ime:false,stt:'openai',mock:false,corr:true,cor:'claude',model:MODELS[0],styles:[{id:1,name:'Standard',text:STD},{id:2,name:'Caveman',text:CAVE}],style:1,edit:0,setup:true,step:3,in:{openai:true,claude:true},old:{},wait:null,theme:'auto'};
 const style=()=>S.styles.find(x=>x.id===S.style);
 const esc=t=>t.replace(/[&<>"]/g,c=>`&#${c.charCodeAt(0)};`);
 const sttAcc=()=>S.mock?null:STT[S.stt].acc, corAcc=()=>S.corr?COR[S.cor].acc:null;
@@ -139,14 +151,15 @@ const accounts=()=>{const m=missing(),l=Object.keys(ACC).filter(ready);
   return m.length?`${names(m)}: ${fault(m)}`:!l.length?'Nicht angemeldet':l.length<3?names(l)+' angemeldet':l.length+' Konten angemeldet';};
 const corName=()=>S.cor==='openai'?S.model||'OpenAI-Modell fehlt':COR.claude.t;
 function privacy(){
-  const audio=sttAcc()?`Deine Aufnahme geht an ${ACC[sttAcc()].t}.`:'';
-  const text=corAcc()?`Der erkannte Text geht zur Korrektur an ${ACC[corAcc()].t}.`:'';
-  return audio||text?[audio||'Deine Aufnahme bleibt auf diesem Gerät.',text].filter(Boolean).join(' '):'Alles bleibt auf diesem Gerät.';
+  const speech=ACC[sttAcc()]?.t,corrector=ACC[corAcc()]?.t;
+  return speech&&corrector?`Deine Aufnahme wird an ${speech} gesendet. Der erkannte Text geht zusätzlich zur Korrektur an ${corrector}.`
+   :speech?`Deine Aufnahme wird an ${speech} gesendet.`:corrector?`Der erkannte Text geht zur Korrektur an ${corrector}. Deine Aufnahme bleibt auf diesem Gerät.`:'Alles bleibt auf diesem Gerät.';
 }
 const link=(to,ic,t,s,warn)=>`<button class="row" data-go="${to}">${svg(ic)}<span><b>${t}</b><small class="${warn?'warn':''}">${s}</small></span>${svg('next')}</button>`;
 const radio=(act,v,on,t,s)=>`<button class="row" role="radio" aria-checked="${on}" data-act="${act}" data-v="${v}"><i class="rd"></i><span><b>${t}</b>${s?`<small>${s}</small>`:''}</span></button>`;
 const toggle=(act,on,t,s)=>`<button class="row" role="switch" aria-checked="${on}" data-act="${act}"><span><b>${t}</b><small>${s}</small></span><i class="sw"></i></button>`;
-const need=a=>a&&!ready(a)?`<div class="notice"><p>${S.old[a]?`Die Anmeldung bei ${ACC[a].t} ist abgelaufen.`:`Dafür fehlt die Anmeldung bei ${ACC[a].t}.`}</p><div class="btns"><button class="btn" data-go="konten">Zu den Konten</button></div></div>`:'';
+const why=a=>S.old[a]?`Die Anmeldung bei ${ACC[a].t} ist abgelaufen.`:`Die Anmeldung bei ${ACC[a].t} fehlt.`;
+const need=a=>a&&!ready(a)?`<div class="notice"><p>${why(a)}</p><div class="btns"><button class="btn" data-go="konten">Zu den Konten</button></div></div>`:'';
 
 /* Anbieter und Modelle sind nur mit aktiver Anmeldung wählbar. Sona wechselt nie von selbst zu einem anderen Anbieter. */
 const off=a=>S.old[a]?'Anmeldung abgelaufen':'Nicht angemeldet';
@@ -157,14 +170,14 @@ const block=()=>!ready('openai')&&!ready('claude')?'Dafür ist eine Anmeldung n�
 const hint=()=>ready('openai')&&ready('claude')?'':'Anmelden kannst du dich im Hauptmenü unter „Konten“. ';
 const PAGES={
 start:['Sona',()=>{
-  const m=missing(), ok=S.setup&&!m.length;
-  const why=!S.setup?'Die Tastatur ist noch nicht eingerichtet.':m.length?`${fault(m)}: ${names(m)}`:privacy();
-  return `<div class="state"><span class="dot ${ok?'':'no'}">${svg(ok?'check':'warn')}</span><span><b>${ok?'Bereit zum Diktieren':'Noch nicht bereit'}</b><small>${why}</small></span></div>
-  ${S.setup?'':`<div class="card pad"><b class="name">Tastatur einrichten</b><small>Mikrofon freigeben, Sona aktivieren und als Tastatur auswählen.</small><div class="btns"><button class="btn" data-act="setup">Einrichten</button></div></div>`}
+  const m=missing(), noModel=S.corr&&S.cor==='openai'&&ready('openai')&&!S.model;
+  const problem=!S.setup?'Die Tastatur ist noch nicht eingerichtet.':m.length?m.map(why).join(' '):noModel?'Für die Korrektur ist noch kein OpenAI-Modell gewählt.':'', ok=!problem;
+  return `<div class="state"><span class="dot ${ok?'':'no'}">${svg(ok?'check':'warn')}</span><span><b>${ok?'Bereit zum Diktieren':'Noch nicht bereit'}</b><small>${problem||privacy()}</small></span></div>
+  ${S.setup?'':`<div class="card">${[['Mikrofon freigeben','Mikrofon freigegeben'],['Tastatur aktivieren','Sona aktiviert'],['Sona auswählen','Sona ausgewählt']].map(([todo,done],i)=>`<button class="row" data-act="setup" ${i===S.step?'':'disabled'}><span><b>${i<S.step?done:todo}</b></span>${svg(i<S.step?'check':'next')}</button>`).join('')}</div>`}
   <div class="card">
   ${link('konten','user','Konten',accounts(),m.length)}
   ${link('erkennung','mic','Spracherkennung',S.mock?'Mock · Testmodus':(STT[S.stt].acc?plan(STT[S.stt].acc):STT[S.stt].t))}
-  ${link('korrektur','pen','Korrektur',S.corr?esc(style().name)+' · '+corName():'Aus')}
+  ${link('korrektur','pen','Korrektur',S.corr?esc(style().name)+' · '+corName():'Aus',noModel)}
   ${link('tastatur','kbd','Tastatur',LOOK[S.look].t)}
   ${link('diagnose','pulse','Diagnose','Zeiten, letzte Korrektur, Testmodus')}
   </div>
@@ -174,7 +187,7 @@ start:['Sona',()=>{
 erkennung:['Spracherkennung',()=>`${need(sttAcc())}
   <div class="card" role="radiogroup" aria-label="Spracherkennung">${Object.entries(STT).map(([k,v])=>pick('stt',k,v.acc,!S.mock&&S.stt===k,v.acc?plan(v.acc):v.t,!v.acc||ready(v.acc)?v.s:off(v.acc))).join('')}</div>
   ${S.mock?'<p class="note">Der Testmodus ist an. Eine Auswahl hier beendet ihn.</p>':''}
-  <p class="note">${hint()}Bei einem Fehler wechselt Sona nicht zu einem anderen Anbieter. Diktiert wird in der Sprache deines Geräts.</p>`],
+  <p class="note">${hint()}Bei einem Fehler wechselt Sona nicht zu einem anderen Anbieter. In der Cloud gilt die Sprache deines Geräts.</p>`],
 korrektur:['Korrektur',()=>`${need(corAcc())}
   <div class="card">${toggle('corr',S.corr,'Diktat korrigieren',!S.corr&&block()||'Überarbeitet den Text nach dem Stopp. Auch auf der Tastatur schaltbar.').replace('<button',!S.corr&&block()?'<button disabled':'<button')}</div>
   <h2 id="sty">Anweisung</h2><div class="card"><div role="radiogroup" aria-labelledby="sty">${S.styles.map(x=>`<div class="split">${radio('style',x.id,S.style===x.id,esc(x.name),esc(x.text.replace(/\s+/g,' ').slice(0,80)))}<button class="icon" data-act="edit" data-v="${x.id}" aria-label="${esc(x.name)} bearbeiten">${svg('pen')}</button></div>`).join('')}</div>
@@ -191,11 +204,11 @@ konten:['Konten',()=>`<p class="note" style="margin-bottom:16px">Einmal anmelden
 anweisung:[()=>S.edit?'Anweisung bearbeiten':'Neue Anweisung',()=>{const x=S.styles.find(x=>x.id===S.edit)||{name:'',text:''};return `
   <h2 style="margin-top:8px"><label for="sname">Name</label></h2><input id="sname" maxlength="24" autocomplete="off" placeholder="z. B. Stichpunkte" value="${esc(x.name)}">
   <h2><label for="stext">Was soll mit dem Text passieren?</label></h2><textarea id="stext" rows="12" placeholder="z. B. Gliedere den Inhalt in kurze Stichpunkte. Lasse nichts weg und ergänze nichts.">${esc(x.text)}</textarea>
-  <div class="btns"><button class="btn" data-act="save">Speichern</button>${x.id===1?'<button class="btn alt" data-act="std">Standardtext einsetzen</button>':x.id?'<button class="btn alt" data-act="del">Löschen</button>':''}</div>
+  <div class="btns"><button class="btn" data-act="save">Speichern</button>${x.id===1?'<button class="btn alt" data-act="std">Standardtext</button>':x.id?'<button class="btn alt" data-act="del">Löschen</button>':''}</div>
   <p class="note" style="margin-top:16px">Sona sendet die Anweisung bei jeder Korrektur an den gewählten Anbieter und stellt eine feste Sicherheitsanweisung voran.</p>`;}],
-diagnose:['Diagnose',()=>`<div class="card pad"><b class="name">Letztes Diktat</b><dl><dt>Erste Vorschau</dt><dd>640 ms</dd><dt>Stopp bis Text</dt><dd>1180 ms</dd><dt>davon Korrektur</dt><dd>790 ms</dd></dl></div>
-  <div class="card pad"><b class="name">Letzte Korrektur</b><dl><dt>Modell</dt><dd>${corName()}</dd><dt>Ergebnis</dt><dd>Erfolgreich</dd></dl></div>
-  <p class="note">Beispielwerte. Sona speichert nur Zeiten und Status bis zum Beenden, nie den Text.</p>
+diagnose:['Diagnose',()=>`<div class="card pad"><b class="name">Letztes Diktat</b><small style="margin-top:8px">Erste Vorschau nach 640 ms<br>Stopp bis Text 1180 ms, davon Korrektur 790 ms</small></div>
+  <div class="card pad"><b class="name">Letzte Korrektur</b><small style="margin-top:8px">${corName()}<br>Gesamtdauer 790 ms<br>Erfolgreich</small></div>
+  <p class="note">Beispielwerte. Seit dem Start der App. Enthält Zeiten und Status, nie den Text.</p>
   <h2>Für Entwickler</h2><div class="card">${toggle('mock',S.mock,'Testmodus (Mock)','Fügt immer „Hallo von Sona.“ ein, ohne Spracherkennung.')}</div>`],
 zustand:['Prototyp-Zustände',()=>`<div class="card">
   ${[['ok','Alles angemeldet'],['nogpt','OpenAI abgemeldet, wird aber gebraucht'],['old','Anmeldung bei OpenAI abgelaufen'],['gpt','Korrektur mit OpenAI'],['nomodel','Noch kein OpenAI-Modell gewählt'],['stile','Mehrere Anweisungen'],['lokal','Nur Vosk, keine Konten'],['neu','Frisch installiert']].map(([k,t])=>`<button class="row" data-act="scene" data-v="${k}"><span><b>${t}</b></span>${svg('next')}</button>`).join('')}</div>
@@ -204,8 +217,8 @@ zustand:['Prototyp-Zustände',()=>`<div class="card">
 function account(a){
   const on=ready(a), w=S.wait===a;
   const body=w?(a==='openai'
-    ?`<p class="note" style="margin-top:12px">Melde dich im Browser an. Sona erkennt den Abschluss selbst.</p><div class="btns"><button class="btn" data-act="done" data-v="openai">Anmeldung simulieren</button><button class="btn alt" data-act="stop">Abbrechen</button></div>`
-    :`<p class="note" style="margin:12px 0 8px"><label for="code">Melde dich im Browser an und füge den angezeigten Code hier ein.</label></p><input id="code" placeholder="Code" autocomplete="off"><div class="btns"><button class="btn" data-act="done" data-v="claude">Anmelden</button><button class="btn alt" data-act="stop">Abbrechen</button></div>`)
+    ?`<p class="note" style="margin-top:12px">${ACC[a].waiting}</p><div class="btns"><button class="btn" data-act="done" data-v="openai">Anmeldung simulieren</button><button class="btn alt" data-act="stop">${ACC[a].cancel}</button></div>`
+    :`<p class="note" style="margin-top:12px">${ACC[a].waiting}</p><div class="btns"><button class="btn" data-act="code">Code eingeben</button><button class="btn alt" data-act="stop">${ACC[a].cancel}</button></div>`)
    :`<div class="btns">${on?`<button class="btn alt" data-act="out" data-v="${a}">Abmelden</button>`:`<button class="btn" data-act="login" data-v="${a}">${S.old[a]?'Neu anmelden':'Im Browser anmelden'}</button>`}</div>`;
   return `<section class="card pad" aria-label="${plan(a)}"><b class="name">${plan(a)}</b><small class="${S.old[a]&&!w?'warn':''}">${w?'Wartet auf Anmeldung …':on?'Angemeldet':off(a)}</small>
   <ul class="roles">${ACC[a].can.map(n=>`<li>${svg('check')}${n}</li>`).join('')}</ul>${body}</section>`;
@@ -239,14 +252,14 @@ $('#main').addEventListener('input',e=>{if(e.target.id==='try'){S.text=e.target.
 $('#main').addEventListener('focusin',e=>{if(e.target.id==='try'&&!S.ime){S.ime=true;sync();requestAnimationFrame(()=>$('#try').scrollIntoView({block:'nearest'}));}});
 function route(){pos[page]=$('#main').scrollTop;const h=location.hash.slice(1);const from=page;page=PAGES[h]?h:'start';S.ime=false;if(page==='start')depth=0;if(from==='konten'&&page!=='konten')S.wait=null;if(page!=='start')pos[page]=0;render(true);}
 let tt;function toast(s){const t=$('#toast');t.textContent=s;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),2600);}
-function ask(title,text,yes,fn){
-  const d=$('#dlg');d.innerHTML=`<h2 id="dlgT">${title}</h2>${text}<div class="btns"><button class="btn alt" data-x>Abbrechen</button>${yes?`<button class="btn" data-y>${yes}</button>`:''}</div>`;
+function ask(title,text,yes,fn,no='Zurück'){
+  const d=$('#dlg');d.innerHTML=`<h2 id="dlgT">${title}</h2>${text}<div class="btns"><button class="btn alt" data-x>${no}</button>${yes?`<button class="btn" data-y>${yes}</button>`:''}</div>`;
   d.onclick=e=>{const b=e.target.closest('button');if(!b)return;d.close();if(b.hasAttribute('data-y'))fn();if(b.dataset.pick)fn(b.dataset.pick);};d.showModal();
 }
 const leave=()=>{depth>0?(depth--,history.back()):location.hash='';};
 const A={
  back(){const x=S.styles.find(x=>x.id===S.edit)||{name:'',text:''};
-  if(page==='anweisung'&&($('#sname').value!==x.name||$('#stext').value!==x.text))ask('Änderungen verwerfen?','<p>Die Anweisung wurde noch nicht gespeichert.</p>','Verwerfen',leave);else leave();},
+  if(page==='anweisung'&&($('#sname').value!==x.name||$('#stext').value!==x.text))ask('Änderungen verwerfen?','<p>Die Anweisung wurde noch nicht gespeichert.</p>','Verwerfen',leave,'Weiter bearbeiten');else leave();},
  style(v){S.style=+v;render();}, edit(v){S.edit=+v;depth++;location.hash='anweisung';},
  save(){const name=$('#sname').value.trim(),text=$('#stext').value.trim();
   if(!name){$('#sname').focus();return toast('Bitte einen Namen eingeben');}
@@ -254,27 +267,28 @@ const A={
   if(S.styles.some(x=>x.id!==S.edit&&x.name.toLowerCase()===name.toLowerCase())){$('#sname').focus();return toast('Diesen Namen gibt es schon');}
   const x=S.styles.find(x=>x.id===S.edit);
   if(x)Object.assign(x,{name,text});else{const id=Math.max(...S.styles.map(x=>x.id))+1;S.styles.push({id,name,text});S.style=id;}
-  leave();toast(x?'Gespeichert':`„${name}“ angelegt und ausgewählt`);},
- del(){const x=S.styles.find(x=>x.id===S.edit);ask(`„${esc(x.name)}“ löschen?`,S.style===x.id?`<p>Danach gilt wieder „${esc(S.styles[0].name)}“.</p>`:'<p>Die Anweisung wird endgültig entfernt.</p>','Löschen',()=>{S.styles=S.styles.filter(y=>y!==x);if(S.style===x.id)S.style=1;leave();toast('Anweisung gelöscht');});},
+  leave();},
+ del(){const x=S.styles.find(x=>x.id===S.edit);ask(`„${esc(x.name)}“ löschen?`,S.style===x.id?`<p>Danach gilt wieder „${esc(S.styles[0].name)}“.</p>`:'<p>Die Anweisung wird endgültig entfernt.</p>','Löschen',()=>{S.styles=S.styles.filter(y=>y!==x);if(S.style===x.id)S.style=1;leave();});},
  stt(v){if(!S.mock&&S.stt===v)return;const set=()=>{S.stt=v;S.mock=false;render();};
-  v==='vosk'?set():ask(`${STT[v].t} verwenden?`,`<p>Nach dem Start geht deine Aufnahme zur Erkennung an ${ACC[v].t}.</p>`,'Verwenden',set);},
+  v==='vosk'?set():ask(`${STT[v].t} zur Spracherkennung verwenden?`,`<p>${ACC[v].use}</p>`,'Verwenden',set);},
  look(v){S.look=v;render();},
- corr(){S.corr=!S.corr;render();}, cor(v){S.cor=v;render();if(v==='openai'&&!S.model&&S.in.openai)A.model();}, mock(){S.mock=!S.mock;render();}, std(){$('#stext').value=STD;toast('Standardtext eingesetzt, noch nicht gespeichert');},
- model(){ask('OpenAI-Modell',MODELS.map(m=>`<button class="row" data-pick="${m}" role="radio" aria-checked="${m===S.model}" style="padding:12px 0;min-height:56px"><i class="rd"></i><span>${m}</span></button>`).join(''),null,m=>{S.model=m;S.cor='openai';render();});},
- login(v){ask(`Bei ${ACC[v].t} ${S.old[v]?'neu ':''}anmelden?`,`<p>${v==='openai'?'Im Browser meldest du dich mit ChatGPT an. Sona nutzt danach dein ChatGPT-Abo.':'Im Browser meldest du dich mit Claude an und erhältst einen Code für Sona.'}</p>`,'Im Browser anmelden',()=>{S.wait=v;render();$(v==='claude'?'#code':'[data-act=done]').focus();if(v==='openai')toast('Sona wartet auf OpenAI');});},
- stop(){S.wait=null;render();toast('Anmeldung abgebrochen');},
- done(v){if(v==='claude'&&!$('#code').value.trim()){$('#code').focus();toast('Bitte den Code aus dem Browser einfügen');return;}S.in[v]=true;S.old[v]=false;S.wait=null;render();toast(`Bei ${ACC[v].t} angemeldet`);},
+ corr(){S.corr=!S.corr;render();}, cor(v){S.cor=v;render();if(v==='openai'&&!S.model&&S.in.openai)A.model();}, mock(){S.mock=!S.mock;render();}, std(){$('#stext').value=STD;},
+ model(){ask('OpenAI-Modell',MODELS.map((m,i)=>`<button class="row" data-pick="${m}" role="radio" aria-checked="${m===S.model}" style="padding:12px 0;min-height:56px"><i class="rd"></i><span>${m}${i?'':' · empfohlen'}</span></button>`).join(''),null,m=>{S.model=m;S.cor='openai';render();},'Abbrechen');},
+ login(v){ask(`Bei ${ACC[v].t} ${S.old[v]?'neu ':''}anmelden?`,`<p>${ACC[v].about}</p>`,'Browser öffnen',()=>{S.wait=v;render();$(v==='claude'?'[data-act=code]':'[data-act=done]').focus();if(v==='openai')toast('Sona wartet auf OpenAI');});},
+ code(){ask('Authentifizierungscode','<p>Den vollständigen Code aus dem Browser einfügen. Nur für diese Anmeldung gültig. Nach 10 Minuten oder einem Neustart von Sona bitte neu anmelden.</p><input id="code" type="password" aria-label="Authentifizierungscode" autocomplete="off">','Übernehmen',()=>A.done('claude'));$('#code').focus();},
+ stop(){S.wait=null;render();toast('Anmeldung abgebrochen.');},
+ done(v){if(v==='claude'&&!/^[!-~]+$/.test($('#code').value))return toast('Vollständigen Code ohne Leerzeichen einfügen');S.in[v]=true;S.old[v]=false;S.wait=null;render();},
  out(v){const fall=sttAcc()===v,c=corAcc()===v;
-  const text=(fall?'Die Spracherkennung wechselt zu Vosk. ':'')+(c?'Die Korrektur wird ausgeschaltet. ':'')||'Dieses Konto wird derzeit nicht verwendet.';
-  ask(`Von ${ACC[v].t} abmelden?`,`<p>${text}</p>`,'Abmelden',()=>{if(fall)S.stt='vosk';if(c)S.corr=false;S.in[v]=false;render();toast(`Von ${ACC[v].t} abgemeldet`);});},
- setup(){S.setup=true;render();toast('Tastatur eingerichtet');}, theme(v){S.theme=v;render();},
+  const text=[fall&&'Die Spracherkennung wechselt zu Vosk.',c&&'Die Korrektur wird ausgeschaltet.',ACC[v].leaving].filter(Boolean).map(t=>`<p>${t}</p>`).join('');
+  ask(`Von ${ACC[v].t} abmelden?`,text,'Abmelden',()=>{if(fall)S.stt='vosk';if(c)S.corr=false;S.in[v]=false;render();toast(ACC[v].gone);});},
+ setup(){S.setup=++S.step>2;render();}, theme(v){S.theme=v;render();},
  scene(v){Object.assign(S,{stt:'openai',mock:false,corr:true,cor:'claude',model:MODELS[0],setup:true,in:{openai:true,claude:true},old:{},wait:null,styles:[{id:1,name:'Standard',text:STD},{id:2,name:'Caveman',text:CAVE}],style:1});
   if(v==='stile'){S.styles.push({id:3,name:'Stichpunkte',text:'Gliedere den Inhalt in kurze Stichpunkte. Lasse nichts weg und ergänze nichts.'});}
   if(v==='nogpt')S.in.openai=false;
   if(v==='old'){S.old={openai:true};S.cor='openai';}
   if(v==='gpt')S.cor='openai';
   if(v==='nomodel')S.model='';
-  if(v==='lokal'||v==='neu')Object.assign(S,{stt:'vosk',corr:false,in:{openai:false,claude:false},setup:v!=='neu'});
+  if(v==='lokal'||v==='neu')Object.assign(S,{stt:'vosk',corr:false,in:{openai:false,claude:false},setup:v!=='neu',step:v==='neu'?0:3});
   pos.start=0;A.back();}
 };
 let depth=0;

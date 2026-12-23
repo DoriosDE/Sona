@@ -1,9 +1,9 @@
-use sona_core::{async_trait, Error, Phase, Provider, Result, Session, Stream};
-use sona_mock::Mock;
+use sona_core::{async_trait, Error, Phase, Result, Session, Stream, Transcriber};
+use sona_mock::MockStt;
 use std::sync::Arc;
 struct Count;
 #[async_trait]
-impl Provider for Count {
+impl Transcriber for Count {
     fn id(&self) -> &'static str {
         "count"
     }
@@ -20,7 +20,7 @@ impl Provider for Count {
 }
 #[tokio::test]
 async fn same_pipeline_two_runtime_providers() {
-    async fn dictate(p: Arc<dyn Provider>) -> String {
+    async fn dictate(p: Arc<dyn Transcriber>) -> String {
         let s = Session::start(p, "DE_de").unwrap();
         let ui = s.updates();
         s.push(&[42; 320]).await.unwrap();
@@ -30,11 +30,14 @@ async fn same_pipeline_two_runtime_providers() {
         result
     }
     assert_eq!(dictate(Arc::new(Count)).await, "de 337");
-    assert_eq!(dictate(Arc::new(Mock::default())).await, "Hallo von Sona.");
+    assert_eq!(
+        dictate(Arc::new(MockStt::default())).await,
+        "Hallo von Sona."
+    );
 }
 #[tokio::test]
 async fn rejects_invalid_and_empty_frames() {
-    let p = Arc::new(Mock::default());
+    let p = Arc::new(MockStt::default());
     assert!(matches!(
         Session::start(p.clone(), "???"),
         Err(Error::Language)
@@ -57,7 +60,7 @@ async fn bounded_backpressure() {
 #[tokio::test]
 async fn partial_then_cancel_or_drop() {
     for cancel in [true, false] {
-        let s = Session::start(Arc::new(Mock::default()), "de").unwrap();
+        let s = Session::start(Arc::new(MockStt::default()), "de").unwrap();
         let mut ui = s.updates();
         s.push(&[1]).await.unwrap();
         while ui.next().await.unwrap().pending.is_empty() {}

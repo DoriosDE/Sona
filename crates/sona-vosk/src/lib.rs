@@ -2,7 +2,7 @@
 mod config;
 pub use config::{LoadError, ModelSpec};
 use libloading::Library;
-use sona_core::{async_trait, Error, Provider, Result, Stream, SAMPLE_RATE};
+use sona_core::{async_trait, Error, Result, Stream, Transcriber, SAMPLE_RATE};
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::ptr::NonNull;
 
@@ -55,21 +55,21 @@ impl Api {
     }
 }
 
-pub struct Vosk {
+pub struct VoskStt {
     spec: ModelSpec,
     api: Api,
     model: NonNull<c_void>,
 }
 // SAFETY: Vosk models support concurrent, read-only use by recognizers.
 // Only the last owner frees the model and unloads the library.
-unsafe impl Send for Vosk {}
-unsafe impl Sync for Vosk {}
-impl Drop for Vosk {
+unsafe impl Send for VoskStt {}
+unsafe impl Sync for VoskStt {}
+impl Drop for VoskStt {
     fn drop(&mut self) {
         unsafe { (self.api.model_free)(self.model.as_ptr()) }
     }
 }
-impl Vosk {
+impl VoskStt {
     /// Reuse one instance per model. The desktop library path must be trusted.
     pub fn load(spec: ModelSpec) -> std::result::Result<Self, LoadError> {
         let path = CString::new(spec.directory().to_str().ok_or(LoadError::Encoding)?)
@@ -85,7 +85,7 @@ impl Vosk {
     }
 }
 struct Decoder<'a> {
-    owner: &'a Vosk,
+    owner: &'a VoskStt,
     handle: NonNull<c_void>,
 }
 // SAFETY: a decoder is used exclusively by one future, never concurrently.
@@ -117,7 +117,7 @@ impl Decoder<'_> {
 }
 
 #[async_trait]
-impl Provider for Vosk {
+impl Transcriber for VoskStt {
     fn id(&self) -> &'static str {
         "vosk"
     }
@@ -134,7 +134,6 @@ impl Provider for Vosk {
             handle,
         };
         io.ready();
-        let mut count = 0;
         while let Some(frame) = io.recv().await {
             // SAFETY: the slice holds exactly len signed PCM samples for this call.
             let result = unsafe {
@@ -144,17 +143,9 @@ impl Provider for Vosk {
                     frame.len() as c_int,
                 )
             };
-            count += frame.len();
             match result {
-                1 => {
-                    decoder.update(io, self.api.result, true)?;
-                    count = 0;
-                }
-                0 if count >= SAMPLE_RATE / 10 => {
-                    decoder.update(io, self.api.partial, false)?;
-                    count = 0;
-                }
-                0 => (),
+                1 => decoder.update(io, self.api.result, true)?,
+                0 => decoder.update(io, self.api.partial, false)?,
                 _ => return Err(Error::Service),
             }
         }

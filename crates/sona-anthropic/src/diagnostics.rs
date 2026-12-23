@@ -1,4 +1,5 @@
 //! Single-session counters. No payload, server-provided label or URL is retained.
+use sona_texts::Texts;
 use std::sync::Mutex;
 use tokio::time::Instant;
 
@@ -11,13 +12,14 @@ pub(super) enum Event {
     Other,
     Binary,
 }
+/// Message types keep their name, the others are text keys.
 const NAMES: [&str; 6] = [
     "TranscriptInterim",
     "TranscriptText",
     "TranscriptEndpoint",
-    "Fehler",
-    "Sonstige",
-    "Binär",
+    "voice.error",
+    "voice.other",
+    "voice.binary",
 ];
 #[derive(Clone, Copy, Default)]
 struct Count {
@@ -56,29 +58,31 @@ impl AnthropicDiagnostics {
             c.n += 1;
         }
     }
-    pub fn report(&self) -> String {
+    pub fn report(&self, texts: &Texts) -> String {
         let Ok(s) = self.0.lock() else {
             return String::new();
         };
         if s.ready.is_none() {
-            return "Verbindung nicht bereit".into();
+            return texts.get("voice.not-ready").into();
         }
-        let mut lines = vec!["Ab Streamstart · erstes / letztes Ereignis".to_owned()];
+        let mut lines = vec![texts.get("voice.head").to_owned()];
         for (i, events) in s.events.iter().enumerate() {
             if i == 0 {
-                lines.push("\nAufnahme".into())
+                lines.push(format!("\n{}", texts.get("voice.recording")))
             } else if let Some(ms) = s.stop {
-                lines.push(format!("\nAb Aufnahmeende ({ms} ms)"))
+                let stopped = texts.fill("voice.stopped", &[("time", &ms.to_string())]);
+                lines.push(format!("\n{stopped}"))
             } else {
                 break;
             }
             for (name, c) in NAMES.iter().zip(events) {
+                let name = texts.get(name);
                 if c.n > 0 {
                     lines.push(format!("{name} × {} · {} / {} ms", c.n, c.first, c.last));
                 }
             }
             if events.iter().all(|c| c.n == 0) {
-                lines.push("Keine Nachrichten".into());
+                lines.push(texts.get("voice.none").into());
             }
         }
         lines.join("\n")

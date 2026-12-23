@@ -1,13 +1,67 @@
 name: Sona
-on: [push, pull_request, workflow_dispatch]
+on:
+  # Reine Doku-Änderungen brauchen keinen Lauf. Tags laufen immer.
+  push:
+    paths-ignore: ["**/*.md", "docs/**"]
+  pull_request:
+    paths-ignore: ["**/*.md", "docs/**"]
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
+  workspace:
+    strategy:
+      fail-fast: false
+      matrix:
+        # macOS runners are often unavailable and would block the run. Start it by hand when needed.
+        os: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["ubuntu-latest","windows-latest","macos-latest"]' || '["ubuntu-latest","windows-latest"]') }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          cache-bin: false
+      - run: rustup component add rustfmt
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - run: cargo test --locked --workspace
+      - run: cargo run --locked -p sona-cli -- demo
+      - name: Correct the reference dictation offline
+        shell: bash
+        run: |
+          out=$(echo "wir treffen uns äh am dienstag nein am mittwoch um 14 uhr" | cargo run --locked -q -p sona-cli -- correct de --model scripted)
+          test "$out" = "Wir treffen uns am Mittwoch um 14 Uhr."
+      - name: Test Linux credential storage with an isolated keyring
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gnome-keyring dbus-daemon
+          # Cargo und rustup liegen im alten HOME.
+          export CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}" RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}"
+          export HOME="$(mktemp -d)"
+          export XDG_RUNTIME_DIR="$HOME/run" XDG_DATA_HOME="$HOME/data" XDG_CONFIG_HOME="$HOME/config"
+          mkdir -m700 "$XDG_RUNTIME_DIR" "$XDG_DATA_HOME" "$XDG_CONFIG_HOME"
+          dbus-run-session -- bash -eu <<'TEST'
+          printf '%s' 'ephemeral-test' | gnome-keyring-daemon --unlock --components=secrets
+          gnome-keyring-daemon --start --components=secrets
+          umask 077
+          cargo test --locked -p sona-credentials --test keychain -- --ignored
+          dir="$HOME/profile"
+          mkdir "$dir"
+          target/debug/sona-cli logout --oauth-dir "$dir"
+          target/debug/sona-cli status --oauth-dir "$dir" | grep -q 'No stored login'
+          target/debug/sona-cli openai status --profile-dir "$dir" | grep -q 'Not signed in'
+          target/debug/sona-cli openai logout --profile-dir "$dir" | grep -q 'Not signed in'
+          TEST
   anthropic:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          cache-bin: false
       - name: Check account-only build without workspace feature unification
         run: |
           cargo clippy --locked -p sona-anthropic --no-default-features --all-targets -- -D warnings
@@ -37,6 +91,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          cache-bin: false
       - name: Check sign-in-only build
         run: |
           cargo clippy --locked -p sona-openai --no-default-features --all-targets -- -D warnings
@@ -56,55 +113,15 @@ jobs:
             cargo clippy --locked -p sona-openai --no-default-features --features $features --all-targets -- -D warnings
             cargo test --locked -p sona-openai --no-default-features --features $features
           done
-  desktop:
-    strategy:
-      fail-fast: false
-      matrix:
-        # macOS runners are often unavailable and would block the run. Start it by hand when needed.
-        os: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["ubuntu-latest","windows-latest","macos-latest"]' || '["ubuntu-latest","windows-latest"]') }}
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v4
-      - run: rustup toolchain install
-      - run: rustup component add rustfmt
-      - run: cargo fmt --all -- --check
-      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
-      - run: cargo test --locked --workspace
-      - run: cargo run --locked -p sona-cli -- demo
-      - name: Correct the reference dictation offline
-        shell: bash
-        run: |
-          out=$(echo "wir treffen uns äh am dienstag nein am mittwoch um 14 uhr" | cargo run --locked -q -p sona-cli -- correct de --model scripted)
-          test "$out" = "Wir treffen uns am Mittwoch um 14 Uhr."
-      - name: Test Linux credential storage with an isolated keyring
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends gnome-keyring dbus-daemon
-          export HOME="$(mktemp -d)"
-          export XDG_RUNTIME_DIR="$HOME/run" XDG_DATA_HOME="$HOME/data" XDG_CONFIG_HOME="$HOME/config"
-          mkdir -m700 "$XDG_RUNTIME_DIR" "$XDG_DATA_HOME" "$XDG_CONFIG_HOME"
-          dbus-run-session -- bash -eu <<'TEST'
-          printf '%s' 'ephemeral-test' | gnome-keyring-daemon --unlock --components=secrets
-          gnome-keyring-daemon --start --components=secrets
-          umask 077
-          dir="$HOME/profile"
-          mkdir "$dir"
-          echo '{"client_id":"test","refresh_token":"fake-only"}' > "$dir/oauth.json"
-          target/debug/sona-cli migrate --oauth-dir "$dir"
-          test ! -e "$dir/oauth.json"
-          target/debug/sona-cli status --oauth-dir "$dir" | grep -q 'Refresh token stored'
-          target/debug/sona-cli logout --oauth-dir "$dir"
-          target/debug/sona-cli status --oauth-dir "$dir" | grep -q 'No stored login'
-          target/debug/sona-cli openai status --profile-dir "$dir" | grep -q 'Not signed in'
-          target/debug/sona-cli openai logout --profile-dir "$dir" | grep -q 'Not signed in'
-          TEST
   android:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - run: rustup toolchain install
       - run: rustup target add aarch64-linux-android x86_64-linux-android
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          cache-bin: false
       - name: Check Android arm64 with the runner's NDK
         run: |
           tools="$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/bin"
@@ -115,9 +132,37 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      # Nur geprüfte Downloads (artifacts.sha256), nicht den Testschlüssel der APK.
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cache/sona-android/kotlin
+            ~/.cache/sona-android/r8.jar
+            ~/.cache/sona-android/vosk.aar
+            ~/.cache/sona-android/model.zip
+          key: sona-android-${{ hashFiles('apps/android/artifacts.sha256') }}
       - name: Build and verify Android keyboard
         run: |
+          export SONA_CACHE="$HOME/.cache/sona-android"
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0" "ndk;27.3.13750724"
           export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.3.13750724"
           bash apps/android/build.sh
           bash apps/android/smoke.sh
+
+  # Eigener Workspace, baut nur unter Windows.
+  desktop:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: apps/desktop
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install
+      - run: rustup component add rustfmt
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: apps/desktop -> ../../target
+          cache-bin: false
+      - run: cargo fmt -- --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked

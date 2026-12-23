@@ -1,6 +1,5 @@
 //! No mock or plaintext backend is selected on unsupported platforms.
-use sona_anthropic::SecureStorage;
-use sona_core::{Error, Result};
+use sona_core::{Error, Result, SecretStore};
 use std::path::Path;
 
 #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
@@ -11,12 +10,8 @@ mod native {
 
     struct Native(Entry);
 
-    pub fn open(dir: &Path) -> Result<Box<dyn SecureStorage>> {
-        open_service(dir, "sona.anthropic.oauth.v1")
-    }
-
     /// One credential entry per service and profile directory.
-    pub fn open_service(dir: &Path, service: &str) -> Result<Box<dyn SecureStorage>> {
+    pub fn open(dir: &Path, service: &str) -> Result<Box<dyn SecretStore>> {
         let path = dir.canonicalize().map_err(|_| Error::Storage)?;
         let id = digest(&SHA256, path.as_os_str().as_encoded_bytes());
         let account: String = id.as_ref().iter().map(|b| format!("{b:02x}")).collect();
@@ -24,7 +19,7 @@ mod native {
         Ok(Box::new(Native(entry)))
     }
 
-    impl SecureStorage for Native {
+    impl SecretStore for Native {
         fn read(&self) -> Result<Option<Vec<u8>>> {
             match self.0.get_secret() {
                 Ok(bytes) => Ok(Some(bytes)),
@@ -44,12 +39,8 @@ mod native {
     }
 }
 #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
-pub use native::{open, open_service};
+pub use native::open;
 #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
-pub fn open(_: &Path) -> Result<Box<dyn SecureStorage>> {
-    Err(Error::Storage)
-}
-#[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
-pub fn open_service(_: &Path, _: &str) -> Result<Box<dyn SecureStorage>> {
+pub fn open(_: &Path, _: &str) -> Result<Box<dyn SecretStore>> {
     Err(Error::Storage)
 }

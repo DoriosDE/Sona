@@ -1,13 +1,12 @@
 //! Portable smoke test and PCM pipe. stdout carries the final text only.
 #![forbid(unsafe_code)]
+mod anthropic;
 mod correct;
-mod credentials;
-mod oauth;
 mod openai;
-mod vault;
+mod token_helper;
 use sona_anthropic::AnthropicStt;
-use sona_core::{Error, Phase, Provider, Result, Session, FRAME_SAMPLES};
-use sona_mock::Mock;
+use sona_core::{Error, Phase, Result, Session, Transcriber, FRAME_SAMPLES};
+use sona_mock::MockStt;
 use std::{
     io::{self, Read},
     sync::Arc,
@@ -18,7 +17,7 @@ use tokio::sync::mpsc;
 const HELP: &str = "sona-cli demo | mock [lang] | anthropic [lang] [--token-helper ABSOLUTE_PATH | --oauth-dir ABSOLUTE_DIR]
 sona-cli vosk [lang] [--model MODEL_DIR]
 Use an unpacked model (--model or SONA_VOSK_MODEL). Set SONA_VOSK_LIBRARY to an absolute library path or place the native library beside sona-cli.
-sona-cli (login | status | migrate | logout) --oauth-dir ABSOLUTE_DIR
+sona-cli (login | status | logout) --oauth-dir ABSOLUTE_DIR
 sona-cli auth-check (--token-helper ABSOLUTE_PATH | --oauth-dir ABSOLUTE_DIR)
 sona-cli correct [lang] --model (claude-haiku-4-5-20251001 | scripted) [--token-helper ABSOLUTE_PATH | --oauth-dir ABSOLUTE_DIR]
 Input: raw s16le mono 16 kHz via stdin. EOF finalizes. Ctrl+C cancels.
@@ -73,16 +72,16 @@ async fn run() -> Result<()> {
             _ => return Err(Error::Protocol),
         };
         let vosk = sona_vosk::ModelSpec::new(model, &language)
-            .and_then(sona_vosk::Vosk::load)
+            .and_then(sona_vosk::VoskStt::load)
             .map_err(|err| {
                 eprintln!("Vosk: {err}");
                 Error::LocalModel
             })?;
         return dictate(&mode, &language, Arc::new(vosk)).await;
     }
-    if matches!(mode.as_str(), "login" | "status" | "migrate" | "logout") {
+    if matches!(mode.as_str(), "login" | "status" | "logout") {
         return match (source.as_deref(), path, args.next()) {
-            (Some("--oauth-dir"), Some(dir), None) => oauth::manage(&mode, dir).await,
+            (Some("--oauth-dir"), Some(dir), None) => anthropic::manage(&mode, &dir).await,
             _ => Err(Error::Protocol),
         };
     }
@@ -93,9 +92,9 @@ async fn run() -> Result<()> {
     }
     let voice = || {
         match (source.as_deref(), path) {
-            (None, None) if mode == "anthropic" => credentials::client(None),
-            (Some("--token-helper"), Some(path)) => credentials::client(Some(path)),
-            (Some("--oauth-dir"), Some(dir)) => oauth::client(dir),
+            (None, None) if mode == "anthropic" => token_helper::client(None),
+            (Some("--token-helper"), Some(path)) => token_helper::client(Some(path)),
+            (Some("--oauth-dir"), Some(dir)) => anthropic::client(&dir),
             _ => Err(Error::Protocol),
         }
         .map(|client| AnthropicStt::with_client(Arc::new(client)))
@@ -105,8 +104,8 @@ async fn run() -> Result<()> {
         println!("Token ready. Voice access not tested.");
         return Ok(());
     }
-    let provider: Arc<dyn Provider> = match mode.as_str() {
-        "demo" | "mock" => Arc::new(Mock::default()),
+    let provider: Arc<dyn Transcriber> = match mode.as_str() {
+        "demo" | "mock" => Arc::new(MockStt::default()),
         "anthropic" => Arc::new(voice()?),
         "--help" | "-h" => {
             println!("{HELP}\n\n{}", openai::HELP);
@@ -120,7 +119,7 @@ async fn run() -> Result<()> {
     dictate(&mode, &language, provider).await
 }
 
-async fn dictate(mode: &str, language: &str, provider: Arc<dyn Provider>) -> Result<()> {
+async fn dictate(mode: &str, language: &str, provider: Arc<dyn Transcriber>) -> Result<()> {
     eprintln!("Sona · {}", provider.id());
     let session = Session::start(provider, language)?;
     let mut updates = session.updates();

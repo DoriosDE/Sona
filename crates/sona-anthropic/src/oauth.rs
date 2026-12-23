@@ -10,15 +10,6 @@ use zeroize::{Zeroize, Zeroizing};
 const TOKEN_URL: &str = "https://console.anthropic.com/v1/oauth/token";
 const MAX_BODY: usize = 64 * 1024;
 
-/// Per-profile secure storage implemented by the platform. Android hosts can
-/// wrap a Keystore-backed encrypted blob here. Never log the payload.
-/// read returns None only for a missing entry. delete must be idempotent.
-pub trait SecureStorage: Send + Sync + 'static {
-    fn read(&self) -> Result<Option<Vec<u8>>>;
-    fn write(&self, payload: &[u8]) -> Result<()>;
-    fn delete(&self) -> Result<()>;
-}
-
 /// Synchronous, atomic save of a replacement refresh token. Keep this operation
 /// short. On failure the source retries the save before any further exchange.
 pub trait RefreshStore: Send + Sync + 'static {
@@ -53,7 +44,7 @@ impl Grant {
 }
 
 /// One instance per account. The provider owns scheduling and access-token caching.
-pub struct OAuthSource {
+pub struct AnthropicSource {
     client: Client,
     client_id: String,
     grant: Mutex<Grant>,
@@ -65,7 +56,7 @@ fn valid(value: &str) -> bool {
     !value.is_empty() && value.len() <= 16384 && value.bytes().all(|c| c.is_ascii_graphic())
 }
 
-impl OAuthSource {
+impl AnthropicSource {
     pub fn new(client_id: String, refresh: String, store: impl RefreshStore) -> Result<Self> {
         let refresh = Zeroizing::new(refresh);
         if !valid(&client_id) || !valid(&refresh) {
@@ -131,7 +122,7 @@ fn network_error(error: reqwest::Error) -> Error {
 }
 
 #[async_trait]
-impl TokenSource for OAuthSource {
+impl TokenSource for AnthropicSource {
     async fn fresh(&self) -> Result<AccessToken> {
         let mut grant = self.grant.lock().await;
         if let Some(first) = grant.initial.take().filter(|t| {
@@ -252,7 +243,11 @@ impl AnthropicOAuth {
     }
 
     /// Initialize a renewable provider before committing a replacement grant.
-    pub async fn finish_source(self, input: &str, store: impl RefreshStore) -> Result<OAuthSource> {
+    pub async fn finish_source(
+        self,
+        input: &str,
+        store: impl RefreshStore,
+    ) -> Result<AnthropicSource> {
         self.source_at(input, store, TOKEN_URL).await
     }
 
@@ -261,9 +256,9 @@ impl AnthropicOAuth {
         input: &str,
         store: impl RefreshStore,
         endpoint: &str,
-    ) -> Result<OAuthSource> {
+    ) -> Result<AnthropicSource> {
         let (token, refresh) = self.redeem(input, endpoint).await?;
-        let mut source = OAuthSource::new(Self::CLIENT_ID.into(), refresh.to_string(), store)?;
+        let mut source = AnthropicSource::new(Self::CLIENT_ID.into(), refresh.to_string(), store)?;
         source.store.issued(&refresh, token.expires_at(), true)?;
         source.grant.get_mut().initial = Some(token);
         Ok(source)
@@ -319,9 +314,9 @@ mod tests {
     async fn mock(
         store: impl RefreshStore,
         responses: Vec<(u16, Value)>,
-    ) -> (OAuthSource, tokio::task::JoinHandle<Vec<Value>>) {
+    ) -> (AnthropicSource, tokio::task::JoinHandle<Vec<Value>>) {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let mut src = OAuthSource::new("client".into(), "first".into(), store).unwrap();
+        let mut src = AnthropicSource::new("client".into(), "first".into(), store).unwrap();
         src.endpoint = format!("http://{}/token", listener.local_addr().unwrap());
         let task = tokio::spawn(async move {
             let mut requests = vec![];
@@ -548,7 +543,7 @@ mod tests {
     async fn login_rotation_and_local_logout_keep_access_tokens_out_of_storage() {
         #[derive(Clone, Default)]
         struct TestStore(Arc<StdMutex<Option<Vec<u8>>>>);
-        impl SecureStorage for TestStore {
+        impl TestStore {
             fn read(&self) -> Result<Option<Vec<u8>>> {
                 Ok(self.0.lock().unwrap().clone())
             }
@@ -594,7 +589,7 @@ mod tests {
         let persisted = store.read().unwrap().unwrap();
         assert_eq!(persisted, b"first");
         let endpoint = src.endpoint;
-        src = OAuthSource::new(
+        src = AnthropicSource::new(
             AnthropicOAuth::CLIENT_ID.into(),
             String::from_utf8(persisted).unwrap(),
             store.clone(),

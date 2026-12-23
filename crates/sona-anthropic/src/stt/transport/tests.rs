@@ -1,13 +1,13 @@
 use super::*;
 use crate::TokenSource;
-use sona_core::{async_trait, Provider, Session};
+use sona_core::{async_trait, Session, Transcriber};
 use std::sync::{Arc, Mutex};
 use tokio::io::DuplexStream;
 use tokio_tungstenite::{accept_async, client_async};
 
 struct Loopback(Mutex<Option<DuplexStream>>, Arc<AnthropicDiagnostics>);
 #[async_trait]
-impl Provider for Loopback {
+impl Transcriber for Loopback {
     fn id(&self) -> &'static str {
         "fixture"
     }
@@ -301,7 +301,7 @@ async fn diagnostics_separate_drafts_and_final_without_content() {
     .unwrap();
     ws.send(Message::text(END)).await.unwrap();
     assert_eq!(done.await.unwrap().unwrap(), "corrected");
-    let report = trace.report();
+    let report = trace.report(&sona_texts::Texts::new(["de"]));
     let (before, after) = report.split_once("Ab Aufnahmeende").unwrap();
     assert!(before.contains("TranscriptInterim × 1") && before.contains("Sonstige × 1"));
     assert!(after.contains("TranscriptText × 1") && after.contains("TranscriptEndpoint × 1"));
@@ -363,7 +363,7 @@ async fn service_access_tracks_upgrade_results_without_invalidating_login() {
         let result: Result<()> = p.handshake("de", |_| async { Err(error.clone()) }).await;
         assert_eq!(result, Err(error));
         assert_eq!(access(), expected);
-        assert_eq!(*p.auth_status().borrow(), crate::AuthStatus::Ready);
+        assert_eq!(*p.auth_status().borrow(), sona_core::AuthStatus::Ready);
     }
     p.handshake("de", |_| async { Ok(()) }).await.unwrap();
     assert_eq!(access(), ServiceAccess::Available);

@@ -13,8 +13,10 @@ correction = []
 [dependencies]
 tokio.workspace = true
 sona-core.workspace = true
+sona-texts.workspace = true
 async-trait.workspace = true
 futures-util = { workspace = true, optional = true }
+serde = { version = "1", features = ["derive"] }
 serde_json.workspace = true
 tokio-tungstenite = { workspace = true, optional = true }
 rustls = { optional = true, version = "0.23", default-features = false, features = ["ring","std","tls12"] }
@@ -25,4 +27,5 @@ zeroize = "1"
 base64 = "0.22"
 
 [dev-dependencies]
+sona-mock.workspace = true
 tokio = { workspace = true, features = ["test-util","io-util","net"] }

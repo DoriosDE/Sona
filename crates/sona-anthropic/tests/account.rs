@@ -1,4 +1,5 @@
-use sona_anthropic::{AccessToken, AnthropicClient, AuthStatus};
+use sona_anthropic::{AccessToken, AnthropicClient};
+use sona_core::AuthStatus;
 use std::sync::{
     atomic::{AtomicUsize, Ordering},
     Arc,

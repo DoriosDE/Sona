@@ -1,15 +1,20 @@
 //! Sign in with ChatGPT (docs/OPENAI_LOGIN.md): the public Codex client in the browser
 //! with PKCE (S256) and a callback on localhost:1455/1457. No client secret, no API key,
 //! no API billing.
-use crate::{id_token, loopback::Loopback, AccessToken, TokenSource};
+use crate::{
+    id_token,
+    loopback::{Loopback, Page},
+    AccessToken, TokenSource,
+};
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use reqwest::{redirect::Policy, Client};
 use ring::{
     digest,
     rand::{SecureRandom, SystemRandom},
 };
-use serde_json::{json, Value};
+use serde_json::Value;
 use sona_core::{async_trait, Error, Result};
+use sona_texts::Texts;
 use std::{
     sync::{Arc, Mutex as StdMutex},
     time::{Duration, SystemTime},
@@ -53,37 +58,6 @@ pub trait RefreshStore: Send + Sync + 'static {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct OpenAiAccount {
     pub account_id: Option<String>,
-}
-
-const KIND: &str = "chatgpt";
-
-impl OpenAiAccount {
-    pub fn to_json(&self) -> String {
-        let mut value = json!({ "type": KIND });
-        if let Some(id) = &self.account_id {
-            value["account_id"] = json!(id);
-        }
-        value.to_string()
-    }
-
-    /// A login saved by an older Sona (dynamic registration) is not accepted:
-    /// it returns Unauthorized, so the user signs in again.
-    pub fn from_json(text: &str) -> Result<Self> {
-        let v: Value = serde_json::from_str(text).map_err(|_| Error::Storage)?;
-        if v["type"] != KIND {
-            return Err(Error::Unauthorized);
-        }
-        let account_id = match v.get("account_id") {
-            None => None,
-            Some(id) => Some(
-                id.as_str()
-                    .filter(|id| valid_account(id))
-                    .ok_or(Error::Storage)?
-                    .to_owned(),
-            ),
-        };
-        Ok(Self { account_id })
-    }
 }
 
 /// The account id travels in an HTTP header.
@@ -199,9 +173,9 @@ fn account_id(reply: &Value) -> Option<String> {
 /// Why the last sign-in failed: step, HTTP status and OAuth error code.
 /// Never tokens or codes.
 #[derive(Clone, Default)]
-pub struct SignInReport(Arc<StdMutex<Option<String>>>);
+pub struct OpenAiSignInReport(Arc<StdMutex<Option<String>>>);
 
-impl SignInReport {
+impl OpenAiSignInReport {
     pub fn last_failure(&self) -> Option<String> {
         self.0.lock().ok()?.clone()
     }
@@ -214,9 +188,9 @@ impl SignInReport {
 }
 
 /// An error with the failed step for the report.
-pub type Step<T> = std::result::Result<T, (Error, String)>;
+pub type SignInResult<T> = std::result::Result<T, (Error, String)>;
 
-fn step<T>(result: Result<T>, what: &str) -> Step<T> {
+fn step<T>(result: Result<T>, what: &str) -> SignInResult<T> {
     result.map_err(|e| (e.clone(), format!("{what} · {e}")))
 }
 
@@ -258,7 +232,7 @@ async fn exchange(
     redirect: &str,
     verifier: &str,
     store: impl RefreshStore,
-) -> Step<(OpenAiAccount, OpenAiSource)> {
+) -> SignInResult<(OpenAiAccount, OpenAiSource)> {
     let started = SystemTime::now();
     let form = [
         ("grant_type", "authorization_code"),
@@ -309,19 +283,25 @@ pub struct OpenAiOAuth {
     issuer: String,
     http: Client,
     loopback: Loopback,
+    page: Arc<Page>,
     verifier: Zeroizing<String>,
     challenge: String,
     state: String,
-    report: SignInReport,
+    report: OpenAiSignInReport,
 }
 
 impl OpenAiOAuth {
     /// Binds the callback server on port 1455, else 1457. The error carries the reason.
-    pub async fn start() -> Step<Self> {
-        Self::start_at(ISSUER, Loopback::codex().await).await
+    /// The browser shows the result in the language of `texts`.
+    pub async fn start(texts: &Texts) -> SignInResult<Self> {
+        Self::start_at(ISSUER, Loopback::codex().await, texts).await
     }
 
-    async fn start_at(issuer: &str, loopback: Step<Loopback>) -> Step<Self> {
+    async fn start_at(
+        issuer: &str,
+        loopback: SignInResult<Loopback>,
+        texts: &Texts,
+    ) -> SignInResult<Self> {
         let loopback = loopback?;
         let rng = SystemRandom::new();
         let (verifier, challenge) = step(pkce(&rng), "pkce")?;
@@ -330,15 +310,16 @@ impl OpenAiOAuth {
             issuer: issuer.to_owned(),
             http: step(http_client(), "http")?,
             loopback,
+            page: Page::new(texts),
             verifier,
             challenge,
             state,
-            report: SignInReport::default(),
+            report: OpenAiSignInReport::default(),
         })
     }
 
     /// Records why `finish` failed. Take it before calling `finish`.
-    pub fn diagnostics(&self) -> SignInReport {
+    pub fn diagnostics(&self) -> OpenAiSignInReport {
         self.report.clone()
     }
 
@@ -370,8 +351,11 @@ impl OpenAiOAuth {
         })
     }
 
-    async fn complete(self, store: impl RefreshStore) -> Step<(OpenAiAccount, OpenAiSource)> {
-        let code = Zeroizing::new(self.loopback.wait(&self.state).await?);
+    async fn complete(
+        self,
+        store: impl RefreshStore,
+    ) -> SignInResult<(OpenAiAccount, OpenAiSource)> {
+        let code = Zeroizing::new(self.loopback.wait(&self.state, &self.page).await?);
         let redirect = self.loopback.redirect_uri();
         exchange(
             &self.issuer,

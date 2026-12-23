@@ -9,6 +9,7 @@ use reqwest::{
 };
 use serde_json::{json, Value};
 use sona_core::{async_trait, Corrector, Error, Result, ServiceAccess, CORRECTION_TIMEOUT};
+use sona_texts::Texts;
 use std::{
     sync::{Arc, Mutex},
     time::Duration,
@@ -28,7 +29,8 @@ struct ResponseInfo {
     error: Option<String>,
     request_id: Option<String>,
     input_bytes: usize,
-    usage: String,
+    /// Text key and count.
+    usage: Vec<(&'static str, u64)>,
     server_id: Option<String>,
 }
 type Note = Mutex<ResponseInfo>;
@@ -49,12 +51,12 @@ pub struct AnthropicCorrector {
 
 /// Retain only diagnostic data after the correction worker finishes.
 #[derive(Clone)]
-pub struct CorrectionReport(Arc<Note>);
-impl CorrectionReport {
+pub struct AnthropicCorrectionReport(Arc<Note>);
+impl AnthropicCorrectionReport {
     pub fn last_failure(&self) -> Option<String> {
         self.0.lock().ok()?.error.clone()
     }
-    pub fn report(&self) -> String {
+    pub fn report(&self, texts: &Texts) -> String {
         let Ok(info) = self.0.lock() else {
             return String::new();
         };
@@ -64,28 +66,30 @@ impl CorrectionReport {
             .unwrap_or_else(|| "–".into());
         let client = info.request_id.as_deref().unwrap_or("–");
         let server = info.server_id.as_deref().unwrap_or("–");
-        format!("{MODEL} · HTTP {status}\nAPI {CORRECTION_API_VERSION} · JSON · max_tokens {MAX_OUTPUT}\nDiktat {} Bytes\n{}\nAnfrage {client}\nServer {server}",info.input_bytes,if info.usage.is_empty() {"Tokenverbrauch unbekannt"} else {&info.usage})
+        let size = info.input_bytes.to_string();
+        [
+            format!("{MODEL} · HTTP {status}"),
+            format!("API {CORRECTION_API_VERSION} · JSON · max_tokens {MAX_OUTPUT}"),
+            texts.fill("report.dictation", &[("size", &size)]),
+            texts.tokens(&info.usage),
+            texts.fill("report.request", &[("id", client)]),
+            format!("Server {server}"),
+        ]
+        .join("\n")
     }
 }
 
-fn usage(v: &Value) -> String {
-    let mut parts = Vec::new();
-    for (field, label) in [
-        ("input_tokens", "Eingabe"),
-        ("output_tokens", "Ausgabe"),
-        ("cache_read_input_tokens", "Cache gelesen"),
-        ("cache_creation_input_tokens", "Cache geschrieben"),
-        ("thinking_tokens", "Thinking"),
-    ] {
-        if let Some(n) = v[field].as_u64() {
-            parts.push(format!("{label} {n}"))
-        }
-    }
-    if parts.is_empty() {
-        String::new()
-    } else {
-        format!("Tokens · {}", parts.join(" · "))
-    }
+fn usage(v: &Value) -> Vec<(&'static str, u64)> {
+    [
+        ("report.input", "input_tokens"),
+        ("report.output", "output_tokens"),
+        ("report.cache-read", "cache_read_input_tokens"),
+        ("report.cache-written", "cache_creation_input_tokens"),
+        ("report.thinking", "thinking_tokens"),
+    ]
+    .into_iter()
+    .filter_map(|(key, field)| Some((key, v[field].as_u64()?)))
+    .collect()
 }
 
 pub(crate) fn http_client() -> Result<Client> {
@@ -99,9 +103,6 @@ pub(crate) fn http_client() -> Result<Client> {
 
 impl AnthropicCorrector {
     pub const MODEL_ID: &'static str = MODEL;
-    pub fn default_prompt() -> &'static str {
-        sona_core::DEFAULT_CORRECTION_PROMPT
-    }
 
     pub fn new(client: Arc<AnthropicClient>, prompt: String) -> Result<Self> {
         Ok(Self {
@@ -112,8 +113,8 @@ impl AnthropicCorrector {
             failure: Arc::default(),
         })
     }
-    pub fn diagnostics(&self) -> CorrectionReport {
-        CorrectionReport(self.failure.clone())
+    pub fn diagnostics(&self) -> AnthropicCorrectionReport {
+        AnthropicCorrectionReport(self.failure.clone())
     }
     pub fn last_failure(&self) -> Option<String> {
         self.diagnostics().last_failure()

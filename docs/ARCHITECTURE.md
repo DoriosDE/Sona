@@ -2,11 +2,11 @@
 
 ## Ordner
 
-Ausführbare Anwendungen liegen unter `apps/`, gemeinsame Rust-Bibliotheken unter `crates/`. Dazu gehört auch `crates/sona-android`, die JNI-Bibliothek der Android-App.
+Ausführbare Anwendungen liegen unter `apps/`, gemeinsame Rust-Bibliotheken unter `crates/`. Dazu gehört auch `crates/sona-android`, die JNI-Bibliothek der Android-App. `crates/sona-credentials` speichert Anmeldungen für CLI und Desktop-App im Schlüsselspeicher des Betriebssystems und sperrt jedes Profil für einen Prozess. Das Crate kennt keine Anbieter: Es setzt `SecretStore` aus `sona-core` um. Format und Name des Eintrags gehören zu `AnthropicLogin` und `OpenAiLogin` in den Anbieter-Crates. Android nutzt dieselben Typen. Dort setzt `JavaStore` in `sona-android` `SecretStore` um. Kotlin verschlüsselt den Eintrag mit dem Android Keystore (`KeystoreEntry`) und verhindert, dass eine alte Anfrage nach einer Abmeldung noch schreibt (`CredentialGuard`).
 
 ## Gemeinsamer Rust-Kern
 
-`crates/sona-core` definiert Sitzungen und die Provider-Schnittstelle. `sona-mock`, `sona-vosk` und `sona-anthropic` liefern Testdaten, lokale Spracherkennung und experimentelle Cloud-Transkription. `sona-openai` ergänzt Textkorrektur und eine experimentelle Live-Transkription. `sona-cli` dient als Testwerkzeug. Der gemeinsame Audiopfad verarbeitet einkanaliges PCM mit 16 Bit und 16 kHz.
+`crates/sona-core` definiert Sitzungen und die Provider-Schnittstelle. `sona-mock`, `sona-vosk` und `sona-anthropic` liefern Testdaten, lokale Spracherkennung und experimentelle Cloud-Transkription. `sona-openai` ergänzt Textkorrektur und eine experimentelle Live-Transkription. `sona-texts` enthält die Oberflächentexte, eine JSON-Datei je Sprache mit denselben Schlüsseln. Desktop- und Android-App zeigen dieselben Texte in der ersten bekannten Systemsprache, sonst Englisch. Android holt sie über `Bridge.texts` und `t()`. Nur den Namen der Tastatur zeigt Android selbst aus `res/values*/strings.xml` an. `sona-cli` dient als Testwerkzeug. Der gemeinsame Audiopfad verarbeitet einkanaliges PCM mit 16 Bit und 16 kHz.
 
 ## Zielstruktur der Anbieter-Crates
 
@@ -17,7 +17,6 @@ Ausführbare Anwendungen liegen unter `apps/`, gemeinsame Rust-Bibliotheken unte
 | `Cargo.toml`, `src/lib.rs` | Features, optionale Abhängigkeiten und öffentliche Schnittstellen | Gemeinsam |
 | `src/auth.rs`, `src/oauth.rs` | Anmeldung, Tokenverwaltung und Erneuerung | Gemeinsam, soweit benötigt |
 | `src/client.rs` | Netzwerkzugriff des Anbieters | Gemeinsam, soweit benötigt |
-| `src/capabilities.rs` | Unterstützte Dienste, Modelle und Zugangsstatus je Funktion | Gemeinsam |
 | `src/diagnostics.rs` | Verbindungsstatus und Laufzeiten ohne Zugangsdaten oder Diktatinhalte | Gemeinsam; derzeit nur `stt` |
 | `src/stt/mod.rs` | STT-Schnittstelle und Sitzungsablauf | `stt` |
 | `src/stt/audio.rs` | Audioformat und erforderliche Abtastratenkonvertierung | `stt` |
@@ -43,6 +42,10 @@ Die Aufnahme läuft von `apps/android/src/Keyboard.kt` über `Bridge.kt` und `cr
 - **JNI** überträgt Audioblöcke und Bedienereignisse an Rust sowie Status und Text zurück an Android. Die Sitzungslogik bleibt an einer Stelle in Rust.
 
 
+## Desktop
+
+[`apps/desktop`](../apps/desktop/README.md) nimmt das Standardmikrofon auf und wandelt es in 16 kHz Mono um, weil Windows nur das Format des Geräts liefert. Die Aufnahme beginnt vor dem Verbindungsaufbau, der Kern puffert sie. Den Anbieter lädt die App einmal beim Start.
+
 ## Geplante Erweiterungen
 
-Seit v0.2.0 läuft die optionale [Diktatkorrektur](DICTATION_CORRECTION.md) nach Abschluss der Transkription. Ab v0.4.0 soll eine Desktop-Oberfläche mit Rust und Tauri 2 den Kern wiederverwenden. Mikrofonzugriff, Bedienung und Texteingabe bleiben plattformspezifisch. Der Desktop-Pfad `apps/desktop/` ist ein Vorschlag. Die Oberfläche ist im [UI-Konzept](UI_CONCEPT.md) beschrieben.
+Seit v0.2.0 läuft die optionale [Diktatkorrektur](DICTATION_CORRECTION.md) nach Abschluss der Transkription. Ab v0.4.0 soll eine Desktop-Oberfläche mit Rust und Tauri 2 den Kern wiederverwenden. Mikrofonzugriff, Bedienung und Texteingabe bleiben plattformspezifisch. Das Desktop-Gerüst liegt unter `apps/desktop/` und hat einen eigenen Cargo-Workspace. Die Oberfläche ist im [UI-Konzept](UI_CONCEPT.md) beschrieben.

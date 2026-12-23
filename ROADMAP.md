@@ -74,45 +74,64 @@ Der [offizielle Abo-Zugang für Apps](https://developers.openai.com/siwc/token-s
 
 - [ ] Anthropic und bei verfügbarem Zugang OpenAI mit denselben deutschen Testdiktaten einzeln prüfen. Zeit bis zur ersten Vorschau, Zeit ab Stopp bis zum Endtext und Erkennungsqualität vergleichen.
 - [ ] Abbruch, Feldwechsel, Netzwerkfehler und Kontolimits prüfen. Kein automatischer Anbieterwechsel.
-- [ ] Je nach Funktionsumfang STT allein, Korrektur allein und beide zusammen in der CI testen. Abhängigkeiten und APK-Größe vergleichen. Diese Prüfungen bei Einführung der Korrekturmodule fortführen.
+- [x] Spracherkennung und Korrektur in der CI einzeln und zusammen testen und dabei die Abhängigkeiten prüfen.
+- [ ] APK-Größe je nach Funktionsumfang vergleichen.
+
+### v0.3.3 – Tastatur und Konten unter Android
+
+- [x] Kompakte Tastatur mit mehrzeiliger Vorschau, Bearbeitungstasten und Pegelanzeige, hell und dunkel
+- [x] Anmeldungen im Abschnitt „Konten“ gebündelt, Hinweis bei fehlender oder abgelaufener Anmeldung
+
+### v0.3.4 – Fehlerbehebung unter Android
+
+- [x] Tastaturwechsel läuft nicht mehr ins Leere
 
 ### v0.4.0 – Desktop-Grundgerüst
 
 Oberfläche und Bedienung: [UI-Konzept](docs/UI_CONCEPT.md).
 
-- [ ] Plattformübergreifende Desktop-Anwendung
-- [ ] Integration der KI-gestützten Diktatkorrektur aus v0.2.0
-- [ ] Wiederverwendung des bestehenden Rust-Kerns
-- [ ] System-Tray
-- [ ] Globaler Tastatur-Hotkey nach [ADR-008](docs/DECISIONS.md#adr-008--hotkey-wayland-und-zwischenablage-auf-dem-desktop)
-- [ ] Mikrofonaufnahme
-- [ ] Start, Stopp und Abbruch
-- [ ] Vosk-, OpenAI- und Anthropic-Provider
+**Stand 23.12.2026:** Die [Desktop-App](apps/desktop/README.md) läuft bisher nur unter Windows. Haken in v0.4.0 bis v0.4.3 bedeuten: unter Windows umgesetzt und getestet. Was noch von Hand zu prüfen ist, steht bei v0.4.3. macOS und Linux stehen als eigene offene Punkte in der Liste.
+
+- [ ] Plattformübergreifende Desktop-Anwendung (macOS und Linux fehlen)
+- [x] Integration der KI-gestützten Diktatkorrektur aus v0.2.0, samt Korrekturphase im Overlay
+- [x] Wiederverwendung des bestehenden Rust-Kerns
+- [x] System-Tray
+- [x] Globaler Tastatur-Hotkey nach [ADR-008](docs/DECISIONS.md#adr-008--hotkey-wayland-und-zwischenablage-auf-dem-desktop)
+- [x] Mikrofonaufnahme
+- [x] Start, Stopp und Abbruch. Eine freihändige Aufnahme endet nach 60 Sekunden ohne Sprache von selbst.
+- [x] OpenAI- und Anthropic-Provider
+- [x] Vosk-Provider
 
 ### v0.4.1 – Diktier-Overlay
 
-- [ ] Schwebendes, kompaktes Vorschaufenster
-- [ ] Wortweise Live-Transkription
-- [ ] Mikrofon-Pegelanzeige
-- [ ] Aufnahme- und Verbindungsstatus
-- [ ] Kein Fokusverlust der aktiven Anwendung
+- [x] Schwebendes, kompaktes Vorschaufenster
+- [x] Wortweise Live-Transkription
+- [x] Mikrofon-Pegelanzeige
+- [x] Aufnahme- und Verbindungsstatus
+- [x] Kein Fokusverlust der aktiven Anwendung
 
 ### v0.4.2 – Systemweite Texteingabe
 
-- [ ] Einfügen in das aktive Eingabefeld
-- [ ] Unterstützung von Windows, macOS und Linux
-- [ ] Schutz vor versehentlichem Einfügen nach Fensterwechsel
-- [ ] Konfigurierbare Einfügemethode, Zwischenablage als Rückfall nach ADR-008
+- [x] Einfügen in das aktive Eingabefeld
+- [ ] Unterstützung von macOS und Linux (Windows ist umgesetzt)
+- [x] Schutz vor versehentlichem Einfügen nach Fensterwechsel
+- [x] Zwischenablage als Rückfall nach ADR-008
+- [x] Konfigurierbare Einfügemethode
 - [ ] Wayland über die Portale `GlobalShortcuts` und `RemoteDesktop` mit Rückfällen nach ADR-008
 
 ### v0.4.3 – Einstellungen und Providerverwaltung
 
-- [ ] Grafische Providerauswahl
-- [ ] OAuth-Anmeldung und sichere Tokenverwaltung
+- [x] Grafische Auswahl von Spracherkennung, Korrektur, OpenAI-Modell und Anweisungen
+- [x] OAuth-Anmeldung in der Oberfläche, ohne CLI. Die Zugänge liegen in der Windows-Anmeldeinformationsverwaltung.
+- [x] Oberfläche auf Deutsch und Englisch, mit gemeinsamen Texten für Desktop und Android (`sona-texts`)
+- [x] Seite „Allgemein“ mit Erscheinungsbild, Overlay-Position, Tönen und reduzierter Bewegung
+- [x] Automatischer Test von Diktat und Fenster (`test-diktat.ps1`)
 - [ ] Mikrofon- und Sprachauswahl
 - [ ] Vosk-Modellverwaltung: Sprachmodelle für weitere Sprachen zur Laufzeit herunterladen, für Android und Desktop. Umsetzung in Rust in `sona-vosk`. Bisher ist nur das deutsche Modell in der APK enthalten.
-- [ ] Konfigurierbare Hotkeys
-- [ ] Autostart
+- [x] Konfigurierbare Hotkeys in der Oberfläche
+- [x] Autostart
+- [ ] [Ersteinrichtung](docs/UI_CONCEPT.md#ersteinrichtung) beim ersten Start. Setzt Mikrofonauswahl und Vosk-Modellverwaltung voraus.
+- [ ] Von Hand prüfen: Abmelden bei einem gewählten Anbieter, Autostart nach einer Windows-Anmeldung, Töne und reduzierte Bewegung mit echtem Mikrofon
 
 ### v0.5.0 – Distribution
 
@@ -123,6 +142,8 @@ Oberfläche und Bedienung: [UI-Konzept](docs/UI_CONCEPT.md).
 
 ## Übergreifende technische Aufgaben
 
-- [ ] Audioaufnahme und Streaming-Schnittstellen definieren
-- [ ] Provider-Abstraktion und Diagnosemodus entwickeln
-- [ ] Desktop-PoC testen
+- [x] Audioaufnahme und Streaming-Schnittstellen definieren
+- [x] Provider-Abstraktion entwickeln
+- [ ] Diagnosemodus in der Desktop-App (unter Android vorhanden)
+- [x] Desktop-PoC unter Windows testen
+- [ ] Desktop-PoC unter macOS und Linux testen

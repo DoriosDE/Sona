@@ -1,5 +1,6 @@
 //! Failure codes from OpenAI responses, for diagnostics.
 use serde_json::Value;
+use sona_texts::Texts;
 
 /// Only a code, never server prose, which can echo the prompt or dictation.
 pub(crate) fn error_code(body: &Value) -> Option<&str> {
@@ -19,19 +20,24 @@ pub(crate) fn error_code(body: &Value) -> Option<&str> {
     })
 }
 
-pub(crate) fn hint(code: &str) -> &'static str {
-    match code {
-        "subscription_sharing_usage_limit_exceeded" => " · Kontingent des Abos aufgebraucht",
-        "subscription_sharing_usage_unavailable" => " · Abo-Nutzung derzeit nicht verfügbar",
-        "subscription_sharing_user_not_eligible" => " · Konto oder Workspace nicht berechtigt",
-        _ => "",
+/// Adds what a known code in a recorded failure means.
+pub fn explain(detail: &str, texts: &Texts) -> String {
+    let hint = detail.split(" · ").find_map(|part| match part {
+        "subscription_sharing_usage_limit_exceeded" => Some("hint.limit"),
+        "subscription_sharing_usage_unavailable" => Some("hint.unavailable"),
+        "subscription_sharing_user_not_eligible" => Some("hint.not-eligible"),
+        _ => None,
+    });
+    match hint {
+        Some(key) => format!("{detail} · {}", texts.get(key)),
+        None => detail.to_owned(),
     }
 }
 
 pub(crate) fn error_detail(status: u16, body: &[u8]) -> String {
     let parsed: Value = serde_json::from_slice(body).unwrap_or_default();
     match error_code(&parsed) {
-        Some(code) => format!("HTTP {status} · {code}{}", hint(code)),
+        Some(code) => format!("HTTP {status} · {code}"),
         None => format!("HTTP {status} · unknown"),
     }
 }

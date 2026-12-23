@@ -34,19 +34,17 @@ import java.io.File
 import java.util.zip.ZipInputStream
 
 /** Both looks offer the same functions. */
-internal enum class Look(val title:String,val detail:String) {
-    COMPACT("Kompakt","Zeigt Korrektur und Anbieter dauerhaft in einer Zeile über den Tasten."),
-    MINIMAL("Minimal","Nur eine Tastenzeile. Vorschau und Meldungen erscheinen bei Bedarf darüber.")
+internal enum class KeyboardLook(private val key:String) {
+    COMPACT("keyboard.compact"), MINIMAL("keyboard.minimal");
+    val title get()=t(key)
+    val detail get()=t("$key-detail")
 }
-internal var Context.look:Look
-    get()=prefs.getString("keyboardLook",null).let{name->Look.entries.firstOrNull{it.name==name}} ?: Look.COMPACT
+internal var Context.look:KeyboardLook
+    get()=prefs.getString("keyboardLook",null).let{name->KeyboardLook.entries.firstOrNull{it.name==name}} ?: KeyboardLook.COMPACT
     set(value)=prefs.edit().putString("keyboardLook",value.name).apply()
 
-/** Fades like other messages, because the status then names the account. */
-private const val CHECK_ACCESS="Zugang in Sona prüfen"
-
 class Keyboard : InputMethodService() {
-    private class Turn(val editor: InputConnection, val mode: Mode) {
+    private class Turn(val editor: InputConnection, val mode: SpeechMode) {
         @Volatile var stopped=false
         @Volatile var cancelled=false
         /** The user took the original while the correction was running. */
@@ -59,14 +57,14 @@ class Keyboard : InputMethodService() {
     }
     /** The corrected insertion. Valid only while the cursor stays right behind it. */
     private class Restore(val editor: InputConnection, val start:Int, val end:Int, val original:String)
-    private val worker=Account.worker
+    private val worker=Engine.worker
     private val changed=SharedPreferences.OnSharedPreferenceChangeListener { _,key ->
         if(key=="provider"){discard();idle()}
         if(key=="keyboardLook" && ::preview.isInitialized)setInputView(onCreateInputView())
         if(key?.startsWith("correction")==true && active==null)idle()
         if((key?.startsWith("rejected")==true || key?.startsWith("openaiModel")==true) && ::preview.isInitialized)render()
     }
-    override fun onCreate(){super.onCreate();Corrections.seed(this);prefs.registerOnSharedPreferenceChangeListener(changed)}
+    override fun onCreate(){super.onCreate();Texts.load(this);Corrections.seed(this);prefs.registerOnSharedPreferenceChangeListener(changed)}
     private val main=Handler(Looper.getMainLooper())
     private var active: Turn?=null
     private var restore: Restore?=null
@@ -102,14 +100,16 @@ class Keyboard : InputMethodService() {
     private lateinit var mic: ImageView
     private lateinit var caption: TextView
     private lateinit var recording: LinearLayout
-    private lateinit var level: Level
+    private lateinit var level: LevelMeter
     private lateinit var link: TextView
     private var linking: ValueAnimator?=null
     private lateinit var clock: TextView
 
     override fun onEvaluateFullscreenMode()=false
+    /** Android also calls this after a change of the system language. */
     override fun onCreateInputView(): View {
         discard()
+        Texts.load(this)
         colors=Palette(this)
         val panel=LinearLayout(this).apply {
             orientation=LinearLayout.VERTICAL
@@ -160,7 +160,7 @@ class Keyboard : InputMethodService() {
             maxLines=3
             ellipsize=TextUtils.TruncateAt.END
         }
-        original=chip("Original") {
+        original=chip(t("overlay.keep-original")) {
             val t=active
             if(t==null)restoreOriginal() else t.text?.let { text ->
                 t.original=true
@@ -187,15 +187,15 @@ class Keyboard : InputMethodService() {
     private val stillHere=Runnable{if(isInputViewShown)imm.showInputMethodPicker()}
     /** The microphone keeps its left edge in every phase. Keys that rest during a dictation make room for it. */
     private fun keyLine():View {
-        val back=key("keyboard","Zur vorherigen Tastatur") {
+        val back=key("keyboard",t("keyboard.previous")) {
             discard()
             leave()
         }
-        cancel=key("close","Abbruch"){discard();idle("Abgebrochen")}
+        cancel=key("close",t("overlay.cancel")){discard();idle(t("keyboard.cancelled"))}
         pen=key("pen",""){if(picker.visibility==View.VISIBLE)idle() else openPicker()}
         editingKeys()
         recordKey()
-        val minimal=look==Look.MINIMAL
+        val minimal=look==KeyboardLook.MINIMAL
         return LinearLayout(this).apply {
             fun add(view:View)=addView(view,Params(dp(48),dp(52)))
             add(back)
@@ -239,8 +239,8 @@ class Keyboard : InputMethodService() {
             gravity=Gravity.CENTER
             ellipsize=TextUtils.TruncateAt.END
         }
-        level=Level(this,colors.accent)
-        link=label("verbinde …",13,colors.muted).apply {
+        level=LevelMeter(this,colors.accent)
+        link=label(t("overlay.connecting"),13,colors.muted).apply {
             isSingleLine=true
             visibility=View.GONE
         }
@@ -307,7 +307,7 @@ class Keyboard : InputMethodService() {
             typed(delete)
             sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
         }
-        delete=key("delete","Löschen"){erase()}
+        delete=key("delete",t("keyboard.delete")){erase()}
         delete.setOnLongClickListener {
             val repeat=object:Runnable {
                 override fun run(){
@@ -319,7 +319,7 @@ class Keyboard : InputMethodService() {
             repeat.run()
             true
         }
-        space=key("space","Leerzeichen"){typed(space);sendKeyChar(' ')}
+        space=key("space",t("keyboard.space")){typed(space);sendKeyChar(' ')}
         enter=key("enter","Enter") {
             typed(enter)
             val action=enterAction()
@@ -378,8 +378,8 @@ class Keyboard : InputMethodService() {
     private fun View.seen(on:Boolean){visibility=if(on)View.VISIBLE else View.GONE}
 
     private fun locked()=when {
-        blocked() -> "Kein Diktat in diesem Feld"
-        !allowed -> "Mikrofon in Sona freigeben"
+        blocked() -> t("keyboard.blocked")
+        !allowed -> t("keyboard.allow-microphone")
         else -> null
     }
     /** Together with [renderLine] the only place that decides what each phase shows. */
@@ -388,7 +388,7 @@ class Keyboard : InputMethodService() {
         renderKeys()
     }
     private fun renderLine() {
-        val compact=look==Look.COMPACT
+        val compact=look==KeyboardLook.COMPACT
         val busy=phase!=Phase.IDLE
         val picking=picker.visibility==View.VISIBLE
         val note=locked() ?: message
@@ -401,11 +401,11 @@ class Keyboard : InputMethodService() {
         line.seen((0 until line.childCount).any{line.getChildAt(it).visibility==View.VISIBLE})
 
         preview.text=said.ifEmpty {
-            when {
-                phase!=Phase.LOADING -> "Jetzt sprechen …"
-                active?.mode==Mode.VOSK -> "Sprachmodell laden …"
-                else -> "Mikrofon starten …"
-            }
+            t(when {
+                phase!=Phase.LOADING -> "overlay.recording"
+                active?.mode==SpeechMode.VOSK -> "keyboard.loading-model"
+                else -> "keyboard.loading-microphone"
+            })
         }
         preview.setTextColor(if(said.isEmpty())colors.muted else colors.text)
         status.text=if(busy)source else note ?: warning ?: mode.badge
@@ -415,17 +415,17 @@ class Keyboard : InputMethodService() {
             else -> colors.text
         })
         status.gravity=Gravity.CENTER_VERTICAL or if(compact)Gravity.END else Gravity.START
-        original.contentDescription=if(busy)"Original sofort einfügen" else "Original wiederherstellen"
+        original.contentDescription=t(if(busy)"keyboard.original-now" else "keyboard.restore")
     }
     private fun renderKeys() {
         val busy=phase!=Phase.IDLE
         val on=Corrections.enabled(this)
         val style=Corrections.style(this).name
-        toggle.text=if(on)style else "Korrektur aus"
+        toggle.text=if(on)style else t("correction.is-off")
         toggle.setCompoundDrawablesRelative(null,null,small("down"),null)
         toggle.compoundDrawablePadding=dp(6)
         paint(toggle,on)
-        toggle.contentDescription="Korrektur wählen, aktuell "+if(on)style else "aus"
+        toggle.contentDescription=t("keyboard.correction","name" to if(on)style else t("start.correction-off"))
         pen.contentDescription=toggle.contentDescription
         pen.imageTintList=ColorStateList.valueOf(if(on)colors.accent else colors.text)
 
@@ -444,16 +444,16 @@ class Keyboard : InputMethodService() {
         mic.seen(!busy)
         recording.seen(phase==Phase.RECORDING)
         caption.text=when(phase){
-            Phase.LOADING -> "Lädt …"
-            Phase.FINISHING -> "Abschluss …"
+            Phase.LOADING -> t("keyboard.loading")
+            Phase.FINISHING -> t("overlay.finishing")
             Phase.CORRECTING -> correcting()
             else -> ""
         }
         caption.typeface=if(phase==Phase.CORRECTING)Typeface.DEFAULT else Typeface.DEFAULT_BOLD
         caption.seen(caption.text.isNotEmpty())
         record.contentDescription=when(phase){
-            Phase.IDLE -> "Diktat starten"
-            Phase.RECORDING -> "Aufnahme stoppen"
+            Phase.IDLE -> t("keyboard.start")
+            Phase.RECORDING -> t("keyboard.stop")
             else -> caption.text.toString().replace('\n',' ')
         }
         record.background=ripple(box(if(busy)keyGround else colors.strong,26),26,if(busy)colors.text else colors.onStrong)
@@ -462,7 +462,7 @@ class Keyboard : InputMethodService() {
     }
     /** The full model name needs its own line. */
     private fun correcting():CharSequence {
-        val lead="Korrigiere mit"
+        val lead=t("overlay.correcting")
         return SpannableString("$lead\n${Corrections.modelName(this) ?: "OpenAI"} …").apply {
             setSpan(AbsoluteSizeSpan(12,true),0,lead.length,0)
             setSpan(StyleSpan(Typeface.BOLD),lead.length,length,0)
@@ -495,11 +495,11 @@ class Keyboard : InputMethodService() {
      */
     private fun warmUp() {
         if(blocked() || !allowed)return
-        if(mode==Mode.CLOUD)prepare {
-            Account.restore(this)
-            Bridge.cloudWarmUp()
+        if(mode==SpeechMode.ANTHROPIC)prepare {
+            AnthropicAccount.restore(this)
+            Bridge.anthropicWarmUp()
         }
-        if(mode==Mode.OPENAI || Corrections.uses(this,Reviser.OPENAI))prepare {OpenAi.restore(this)}
+        if(mode==SpeechMode.OPENAI || Corrections.uses(this,CloudProvider.OPENAI))prepare {OpenAiAccount.restore(this)}
     }
     private fun prepare(work:()->Unit)=worker.execute {
         try {work()} catch(_:LinkageError) {} catch(_:Exception) {}
@@ -524,7 +524,7 @@ class Keyboard : InputMethodService() {
 
     private fun begin() {
         if(blocked() || !allowed){idle();return}
-        if(account(mode)?.let{fault(it)}!=null){idle(CHECK_ACCESS);return}
+        if(account(mode)?.let{fault(it)}!=null){idle(t("error.login"));return}
         val t=Turn(currentInputConnection ?: return,mode)
         restore=null
         active=t
@@ -535,34 +535,35 @@ class Keyboard : InputMethodService() {
             try {
                 capture(t)
             } catch(_:LinkageError) {
-                fail(t,"Native Bibliothek fehlt")
+                fail(t,NO_LIBRARY)
             } catch(e:Exception) {
                 account(t.mode)?.let{noteAccess(it,e.message ?: "")}
-                fail(t,when(e.message){
-                    "no speech recognized","no audio supplied" -> "Keine Sprache erkannt"
-                    "audio queue full; retry this frame or cancel" -> "Gerät überlastet"
-                    "storage","secure credential storage unavailable, locked or invalid" -> "Schlüsselspeicher prüfen"
-                    "login",DENIED -> CHECK_ACCESS
-                    "server refused the request (HTTP 403)" -> "Zugriff verweigert"
-                    "server refused the request (HTTP 429)" -> "Limit erreicht · später versuchen"
-                    "transport failed","operation timed out" -> "Verbindung fehlgeschlagen"
-                    "mic" -> "Mikrofon nicht verfügbar"
-                    else -> "Aufnahme fehlgeschlagen"
-                },if(t.mode==Mode.OPENAI)voiceFailure() else "")
+                // Fades like other messages, because the status then names the account.
+                val named=e.message=="login" || e.message==DENIED
+                fail(t,t(when(e.message){
+                    "no speech recognized","no audio supplied" -> "error.no-speech"
+                    "audio queue full; retry this frame or cancel" -> "keyboard.overloaded"
+                    "storage","secure credential storage unavailable, locked or invalid" -> "error.storage"
+                    "login",DENIED,"server refused the request (HTTP 403)" -> "error.login"
+                    "server refused the request (HTTP 429)" -> "error.quota"
+                    "transport failed","operation timed out" -> "error.network"
+                    "mic" -> "error.microphone"
+                    else -> "overlay.error"
+                }),if(t.mode==SpeechMode.OPENAI)voiceFailure() else "",keep=!named)
             }
         }
     }
     /** Worker thread. OpenAI's error code for the failed dictation, if any. */
     private fun voiceFailure()=try{Bridge.openaiVoiceFailure()}catch(_:Exception){""}catch(_:LinkageError){""}
-    private fun fail(t:Turn,msg:String,reason:String="")=main.post {
+    private fun fail(t:Turn,msg:String,reason:String="",keep:Boolean=true)=main.post {
         if(active===t){
             discard()
-            idle(if(reason.isEmpty())msg else "$msg\nGrund: $reason",keep=msg!=CHECK_ACCESS)
+            idle(if(reason.isEmpty())msg else msg+"\n"+t("keyboard.reason","reason" to reason),keep)
         }
     }
 
-    /** Main thread. Inserts exactly once per dictation: corrected text, or else the original. */
-    private fun deliver(t:Turn,original:String,corrected:String?,problem:String?,correction:Long?=null,reason:String?=null) {
+    /** Main thread. Inserts exactly once per dictation: corrected text, or else the original with the [reason]. */
+    private fun deliver(t:Turn,original:String,corrected:String?,reason:String?,correction:Long?=null) {
         if(active!==t)return
         active=null
         if(t.mode!=mode || currentInputConnection!==t.editor || blocked() || !isInputViewShown){idle();return}
@@ -574,35 +575,35 @@ class Keyboard : InputMethodService() {
             restore=Restore(t.editor,start,start+corrected.length,original)
         if(active!=null || currentInputConnection!==t.editor)return
         val result=when {
-            !ok -> "Einfügen fehlgeschlagen"
-            problem==Corrections.unavailable -> "Modell nicht verfügbar · Original eingefügt"
-            problem!=null -> "Korrektur nicht verfügbar · Original eingefügt"
-            t.original -> "Original eingefügt"
-            corrected!=null -> "Korrigiert eingefügt"
-            else -> "Eingefügt"
+            !ok -> t("keyboard.insert-failed")
+            reason!=null -> reason+" · "+t("overlay.original")
+            t.original -> t("overlay.original")
+            corrected!=null -> t("keyboard.corrected")
+            else -> t("overlay.inserted")
         }
-        idle(if(ok && reason!=null)"$result\nGrund: $reason" else result,keep=!ok || problem!=null)
-        if(ok)Account.lastTimes="Erste Vorschau nach ${t.previewTime?.let{"$it ms"}?:"–"}\n"+
-            "Stopp bis Text $total ms"+(correction?.let{", davon Korrektur $it ms"} ?: "")
+        idle(result,keep=!ok || reason!=null)
+        if(ok)Engine.lastTimes=t("diagnostics.preview","time" to (t.previewTime?.let{"$it ms"} ?: "–"))+"\n"+
+            if(correction==null)t("diagnostics.total","time" to "$total ms")
+            else t("diagnostics.total-corrected","time" to "$total ms","correction" to "$correction ms")
     }
 
     private fun restoreOriginal() {
         val r=restore ?: return
         restore=null
         val valid=currentInputConnection===r.editor && selStart==r.end && selEnd==r.end
-        if(!valid){idle("Original nicht mehr wiederherstellbar",keep=true);return}
+        if(!valid){idle(t("keyboard.restore-late"),keep=true);return}
         r.editor.beginBatchEdit()
         val ok=try {
             r.editor.setComposingRegion(r.start,r.end) && r.editor.commitText(r.original,1)
         } finally {r.editor.endBatchEdit()}
-        idle(if(ok)"Original wiederhergestellt" else "Wiederherstellen fehlgeschlagen",keep=!ok)
+        idle(t(if(ok)"keyboard.restored" else "keyboard.restore-failed"),keep=!ok)
     }
 
     /** Takes the place of the status, so the keyboard needs no extra window. */
     private fun openPicker() {
         if(active!=null)return
         val on=Corrections.enabled(this)
-        if(!on)correctionBlock()?.let{idle("$it\nIn der Sona-App.");return}
+        if(!on)correctionBlock()?.let{idle(it+"\n"+t("keyboard.in-app"));return}
         idle()
         val current=Corrections.style(this).id
         val list=LinearLayout(this)
@@ -615,15 +616,15 @@ class Keyboard : InputMethodService() {
             }
             paint(this,chosen)
         },Params(-2,dp(48)).apply{if(list.childCount>0)leftMargin=dp(8)})
-        entry("Aus",!on){
+        entry(t("correction.off"),!on){
             Corrections.disable(this)
-            chosen("Korrektur aus")
+            chosen(t("correction.is-off"))
         }
         Corrections.styles(this).forEach { style ->
             entry(style.name,on && style.id==current){
                 Corrections.useStyle(this,style.id)
                 Corrections.enable(this)
-                chosen("Korrektur an · "+style.name)
+                chosen(t("correction.is-on","style" to style.name))
             }
         }
         picker.removeAllViews()
@@ -633,34 +634,34 @@ class Keyboard : InputMethodService() {
         render()
     }
     /** The compact look already shows the choice on its button. */
-    private fun chosen(text:String)=idle(if(look==Look.MINIMAL)text else null)
+    private fun chosen(text:String)=idle(if(look==KeyboardLook.MINIMAL)text else null)
 
     private fun capture(t:Turn) {
         if(t.cancelled)return
         var language="de"
-        val diagnostics=t.mode==Mode.CLOUD && prefs.getBoolean("diagnostics",false)
-        if(diagnostics)Account.lastReport=""
+        val diagnostics=t.mode==SpeechMode.ANTHROPIC && prefs.getBoolean("diagnostics",false)
+        if(diagnostics)AnthropicAccount.lastReport=""
         when(t.mode){
-            Mode.CLOUD -> {
-                Account.restore(this)
+            SpeechMode.ANTHROPIC -> {
+                AnthropicAccount.restore(this)
                 if(t.cancelled || mode!=t.mode)return
-                language=Bridge.cloudStart(diagnostics,systemLanguageTag())
+                language=Bridge.anthropicStart(diagnostics,systemLanguageTag())
             }
-            Mode.OPENAI -> {
-                OpenAi.restore(this)
+            SpeechMode.OPENAI -> {
+                OpenAiAccount.restore(this)
                 if(t.cancelled || mode!=t.mode)return
                 language=Bridge.openaiStart(systemLanguageTag())
             }
-            Mode.MOCK -> Bridge.start("")
-            Mode.VOSK -> {
+            SpeechMode.MOCK -> Bridge.start("")
+            SpeechMode.VOSK -> {
                 val path=modelPath()
                 if(t.cancelled)return
                 Bridge.start(path)
             }
         }
-        if(Corrections.uses(this,Reviser.OPENAI))Bridge.openaiWarmUp()
+        if(Corrections.uses(this,CloudProvider.OPENAI))Bridge.openaiWarmUp()
         val provider=when(t.mode){
-            Mode.CLOUD, Mode.OPENAI -> "${t.mode.title} ($language)"
+            SpeechMode.ANTHROPIC, SpeechMode.OPENAI -> "${t.mode.title} ($language)"
             else -> t.mode.title
         }
         var finished=false
@@ -703,7 +704,7 @@ class Keyboard : InputMethodService() {
                     received=now
                     if(t.cancelled || mode!=t.mode)return
                     val text=Bridge.push(samples,n)
-                    loudest=maxOf(loudest,Level.of(samples,n))
+                    loudest=maxOf(loudest,LevelMeter.of(samples,n))
                     if(now-metered>=60){
                         val value=loudest
                         loudest=0f
@@ -741,11 +742,11 @@ class Keyboard : InputMethodService() {
             try {if(!finished)Bridge.end(false)}
             finally {
                 if(diagnostics){
-                    val report=Bridge.takeReport()
+                    val report=Bridge.anthropicReport()
                     main.post {
                         if(!t.cancelled && prefs.getBoolean("diagnostics",false)){
-                            val display=t.firstDisplay?.let{"$it ms"}?:"keine"
-                            Account.lastReport="language=$language\n"+report+"\n\nErste Vorschau ab Mikrofonstart · "+display
+                            val display=t.firstDisplay?.let{"$it ms"}?:t("diagnostics.never")
+                            AnthropicAccount.lastReport="language=$language\n"+report+"\n\n"+t("diagnostics.display","time" to display)
                         }
                     }
                 }
@@ -767,30 +768,29 @@ class Keyboard : InputMethodService() {
         var corrected:String?=null
         var problem:String?=null
         var begun=false
-        val reviser=Corrections.reviser(this)
+        val provider=Corrections.provider(this)
         try {
-            Corrections.start(this,reviser,result,language)
+            Corrections.start(this,provider,result,language)
             begun=true
             while(!t.cancelled && !t.original){
                 val r=Bridge.correctPoll()
-                if(r.isNotEmpty()){corrected=r;noteAccess(reviser,null);break}
+                if(r.isNotEmpty()){corrected=r;noteAccess(provider,null);break}
                 Thread.sleep(20)
             }
         } catch(e:Exception){
             problem=e.message ?: "error"
-            noteAccess(reviser,problem)
+            noteAccess(provider,problem)
         } finally {
             Bridge.correctCancel()
         }
-        val reason=problem?.let{Corrections.reason(it,begun)}
-
+        val detail=problem?.let{Corrections.detail(it,begun)}
         if(problem==Corrections.unavailable)Corrections.disable(this)
         if(t.cancelled || t.original)return
         val took=elapsedRealtime()-started
         val params=if(begun)try{Bridge.correctParameters()}catch(_:Exception){""} else ""
-        val summary=params.ifEmpty{"Keine Anfrage gestartet"}
-        Corrections.lastReport="$summary\nGesamtdauer $took ms\n"+(reason ?: "Erfolgreich")
-        main.post {deliver(t,result,corrected,problem,if(corrected!=null)took else null,reason)}
+        val summary=params.ifEmpty{t("diagnostics.no-request")}
+        Corrections.lastReport=summary+"\n"+t("diagnostics.duration","time" to "$took ms")+"\n"+(detail ?: t("diagnostics.success"))
+        main.post {deliver(t,result,corrected,problem?.let{Corrections.reason(it)},if(corrected!=null)took else null)}
     }
 
     private fun modelPath(): String = synchronized(Bridge) {

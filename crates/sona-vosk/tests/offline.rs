@@ -1,13 +1,13 @@
 //! Optional native contract test with an explicitly provided model.
 use sona_core::{Error, Session, FRAME_SAMPLES};
-use sona_vosk::{ModelSpec, Vosk};
+use sona_vosk::{ModelSpec, VoskStt};
 use std::sync::Arc;
 
 #[tokio::test]
 #[ignore = "requires SONA_VOSK_MODEL, SONA_VOSK_LIBRARY and a German SONA_TEST_PCM file"]
 async fn reuse_model_across_sessions() {
     let spec = ModelSpec::new(std::env::var_os("SONA_VOSK_MODEL").unwrap(), "de-DE").unwrap();
-    let provider = Arc::new(Vosk::load(spec).unwrap());
+    let provider = Arc::new(VoskStt::load(spec).unwrap());
     assert_eq!(provider.model().language(), "de");
     let wrong = Session::start(provider.clone(), "en").unwrap();
     assert_eq!(wrong.finish().await, Err(Error::Language));

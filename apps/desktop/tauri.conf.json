@@ -1,0 +1,38 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Sona",
+  "identifier": "de.sona.desktop",
+  "build": { "frontendDist": "ui" },
+  "app": {
+    "withGlobalTauri": true,
+    "security": { "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src ipc: http://ipc.localhost" },
+    "windows": [
+      {
+        "label": "overlay",
+        "title": "Sona Overlay",
+        "width": 440,
+        "height": 64,
+        "visible": false,
+        "focus": false,
+        "focusable": false,
+        "decorations": false,
+        "transparent": true,
+        "shadow": false,
+        "resizable": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true
+      },
+      {
+        "label": "main",
+        "title": "Sona",
+        "url": "main.html",
+        "width": 880,
+        "height": 600,
+        "minWidth": 640,
+        "minHeight": 420,
+        "center": true,
+        "visible": false
+      }
+    ]
+  }
+}

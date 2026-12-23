@@ -1,9 +1,10 @@
 //! Callback server for the browser sign-in: port 1455, else 1457,
 //! redirect to `http://localhost:<port>/auth/callback`. Listens on 127.0.0.1, which
 //! works on desktop and inside an Android app process alike.
-use crate::oauth::{plain, Step};
+use crate::oauth::{plain, SignInResult};
 use sona_core::Error;
-use std::{collections::HashMap, io::ErrorKind, time::Duration};
+use sona_texts::Texts;
+use std::{collections::HashMap, io::ErrorKind, sync::Arc, time::Duration};
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::{TcpListener, TcpStream},
@@ -21,8 +22,20 @@ const MAX_HEAD: usize = 8 * 1024;
 const READ_TIMEOUT: Duration = Duration::from_secs(5);
 const MAX_CONNECTIONS: usize = 32;
 
-const DONE: &str = "Sona ist angemeldet. Du kannst dieses Fenster schließen.";
-const FAILED: &str = "Die Anmeldung ist fehlgeschlagen. Du kannst dieses Fenster schließen.";
+/// What the browser shows after the redirect.
+pub(crate) struct Page {
+    done: String,
+    failed: String,
+}
+
+impl Page {
+    pub(crate) fn new(texts: &Texts) -> Arc<Self> {
+        Arc::new(Self {
+            done: texts.get("browser.done").to_owned(),
+            failed: texts.get("browser.failed").to_owned(),
+        })
+    }
+}
 
 pub(crate) struct Loopback {
     listener: TcpListener,
@@ -32,13 +45,13 @@ pub(crate) struct Loopback {
 type Outcome = std::result::Result<String, (Error, String)>;
 
 impl Loopback {
-    pub(crate) async fn codex() -> Step<Self> {
+    pub(crate) async fn codex() -> SignInResult<Self> {
         Self::open(CALLBACK_PORT, FALLBACK_PORT).await
     }
 
     /// On a busy primary port ask a running sign-in there to stop
     /// (`GET /cancel`), then retry it, then fall back. Other bind errors fail at once.
-    pub(crate) async fn open(primary: u16, fallback: u16) -> Step<Self> {
+    pub(crate) async fn open(primary: u16, fallback: u16) -> SignInResult<Self> {
         let busy = |_| {
             (
                 Error::Transport,
@@ -74,7 +87,7 @@ impl Loopback {
     /// a missing code or a different state ends the sign-in.
     /// Other paths get 404. Connections are served concurrently: browsers often open
     /// idle speculative connections first, and one of those must not hold up the redirect.
-    pub(crate) async fn wait(&self, state: &str) -> Step<String> {
+    pub(crate) async fn wait(&self, state: &str, page: &Arc<Page>) -> SignInResult<String> {
         let (found, mut result) = mpsc::channel::<Outcome>(1);
         let mut tasks = tokio::task::JoinSet::new();
         loop {
@@ -85,7 +98,7 @@ impl Loopback {
                     if tasks.len() >= MAX_CONNECTIONS {
                         continue;
                     }
-                    tasks.spawn(serve(socket, state.to_owned(), found.clone()));
+                    tasks.spawn(serve(socket, state.to_owned(), page.clone(), found.clone()));
                 }
                 Some(outcome) = result.recv() => return outcome,
                 Some(_) = tasks.join_next(), if !tasks.is_empty() => {}
@@ -144,7 +157,12 @@ async fn cancel(port: u16) {
     }
 }
 
-async fn serve(mut socket: TcpStream, state: String, found: mpsc::Sender<Outcome>) {
+async fn serve(
+    mut socket: TcpStream,
+    state: String,
+    page: Arc<Page>,
+    found: mpsc::Sender<Outcome>,
+) {
     let Ok(Some(head)) = timeout(READ_TIMEOUT, read_head(&mut socket)).await else {
         return;
     };
@@ -174,12 +192,12 @@ async fn serve(mut socket: TcpStream, state: String, found: mpsc::Sender<Outcome
             Some(code) => Ok(code.clone()),
         }
     };
-    let page = if outcome.is_ok() {
-        (200, DONE)
+    let (status, text) = if outcome.is_ok() {
+        (200, &page.done)
     } else {
-        (400, FAILED)
+        (400, &page.failed)
     };
-    respond(&mut socket, page.0, page.1).await;
+    respond(&mut socket, status, text).await;
     let _ = found.try_send(outcome);
 }
 
@@ -272,7 +290,12 @@ mod tests {
             assert!(get(port, "/cancel").await.starts_with("HTTP/1.1 404"));
             get(port, "/auth/callback?code=a%2Bb&state=s1&state=other").await
         });
-        assert_eq!(lb.wait("s1").await.unwrap(), "a+b");
+        assert_eq!(
+            lb.wait("s1", &Page::new(&Texts::new(["de"])))
+                .await
+                .unwrap(),
+            "a+b"
+        );
         let page = browser.await.unwrap();
         assert!(page.starts_with("HTTP/1.1 200") && page.contains("angemeldet"));
     }
@@ -291,7 +314,10 @@ mod tests {
             let lb = ephemeral().await;
             let port = lb.port;
             let browser = tokio::spawn(async move { get(port, target).await });
-            let (_, detail) = lb.wait("s").await.unwrap_err();
+            let (_, detail) = lb
+                .wait("s", &Page::new(&Texts::new(["de"])))
+                .await
+                .unwrap_err();
             assert!(detail.contains(expected), "{detail}");
             assert!(browser.await.unwrap().starts_with("HTTP/1.1 400"));
         }
@@ -307,10 +333,13 @@ mod tests {
             drop(_idle);
             page
         });
-        let code = tokio::time::timeout(Duration::from_secs(2), lb.wait("s2"))
-            .await
-            .expect("an idle connection must not block the callback")
-            .unwrap();
+        let code = tokio::time::timeout(
+            Duration::from_secs(2),
+            lb.wait("s2", &Page::new(&Texts::new(["de"]))),
+        )
+        .await
+        .expect("an idle connection must not block the callback")
+        .unwrap();
         assert_eq!(code, "c");
         assert!(browser.await.unwrap().starts_with("HTTP/1.1 200"));
     }

@@ -36,23 +36,23 @@ Pro Anbieter gibt es ein Rust-Crate. Innerhalb von `sona-anthropic` und dem gepl
 
 ### Namenskonvention für Anbieter-Typen
 
-Konkrete Rust-Typen folgen dem Schema **Anbieter + Funktion**. Für OpenAI verwenden wir im Rust-Code das Präfix `OpenAi`. Produkt- und Modellnamen wie Claude, Codex und Haiku gehören in die Konfiguration und die Anzeige. Die gemeinsamen Traits `Provider` und `Corrector` bleiben anbieterneutral.
+Konkrete Rust-Typen folgen dem Schema **Anbieter + Funktion**. Für OpenAI verwenden wir im Rust-Code das Präfix `OpenAi`. Produkt- und Modellnamen wie Claude, Codex und Haiku gehören in die Konfiguration und die Anzeige. Die gemeinsamen Traits `Transcriber` und `Corrector` bleiben anbieterneutral. Auch `Capabilities`, `ServiceAccess` und `AuthStatus` liegen anbieterneutral in `sona-core`.
 
 | Funktion | Anthropic | OpenAI |
 |---|---|---|
 | Gemeinsamer Client | `AnthropicClient` | `OpenAiClient` |
 | Authentifizierung | `AnthropicAuth` | `OpenAiAuth` |
 | OAuth | `AnthropicOAuth` | `OpenAiOAuth` |
+| Token-Quelle | `AnthropicSource` | `OpenAiSource` |
 | Spracherkennung | `AnthropicStt` | `OpenAiStt` |
 | Diktatkorrektur | `AnthropicCorrector` | `OpenAiCorrector` |
-| Anbieterfähigkeiten | `AnthropicCapabilities` | `OpenAiCapabilities` |
 | Diagnose | `AnthropicDiagnostics` | `OpenAiDiagnostics` |
 
 Die Tabelle legt die Namen fest, soweit der Anbieter die jeweilige Funktion als eigenen Typ bereitstellt. Ein reiner STT-Anbieter kann beispielsweise allein `VoskStt` anbieten. Die Umbenennung von Rust-Typen lässt gespeicherte Provider-IDs, Einstellungen und Anmeldedaten unverändert.
 
 ### Einheitliche Modulstruktur und Reihenfolge
 
-Für beide Cloud-Crates gilt die [gemeinsame Modulübersicht](ARCHITECTURE.md#zielstruktur-der-anbieter-crates). Unter `src/` bündelt `lib.rs` die öffentlichen Schnittstellen. `auth.rs`, `oauth.rs`, `client.rs`, `capabilities.rs` und `diagnostics.rs` unterstützen die Dienste des Anbieters. `stt/` enthält `mod.rs`, `audio.rs`, `transport.rs` und `events.rs`. `correction/` enthält `mod.rs`. Ein separates `models.rs` ist bei dynamischer Modellwahl möglich. Für v0.2.0 ist Haiku 4.5 festgelegt. Integrationstests liegen in `tests/`. Für fehlende Dienste sind keine leeren Module erforderlich.
+Für beide Cloud-Crates gilt die [gemeinsame Modulübersicht](ARCHITECTURE.md#zielstruktur-der-anbieter-crates). Unter `src/` bündelt `lib.rs` die öffentlichen Schnittstellen. `auth.rs`, `oauth.rs`, `client.rs` und `diagnostics.rs` unterstützen die Dienste des Anbieters. `stt/` enthält `mod.rs`, `audio.rs`, `transport.rs` und `events.rs`. `correction/` enthält `mod.rs`. Ein separates `models.rs` ist bei dynamischer Modellwahl möglich. Für v0.2.0 ist Haiku 4.5 festgelegt. Integrationstests liegen in `tests/`. Für fehlende Dienste sind keine leeren Module erforderlich.
 
 In v0.1.12 dient `sona-anthropic` als Referenz. Dabei prüfen wir, welche Schnittstellen für Fähigkeiten, Fehler, Diagnosen, Audioformate und Tokenverwaltung anbieterübergreifend in `sona-core` gehören. Die konkreten OAuth-Abläufe bleiben beim Anbieter. Das bisherige Diktierverhalten muss erhalten bleiben.
 
@@ -96,11 +96,11 @@ Der Standard ist eine reine Modifier-Kombination, die gehalten wird. Sie liegt a
 | Linux X11 | `Strg + Super` | Eigener Hook über X11 |
 | Linux Wayland | Vorschlag `Strg + Super + Leertaste`, Festlegung durch den Desktop | Portal `GlobalShortcuts`, siehe Entscheidung 2 |
 
-- **Halten und Tippen** wie im UI-Konzept: Ab 250 ms gilt der Druck als Halten, kürzer als Tippen (Freihand). Die Aufnahme beginnt sofort beim Drücken, damit die erste Silbe nicht verloren geht.
+- **Halten und Tippen** wie im UI-Konzept: Ab 500 ms gilt der Druck als Halten, kürzer als Tippen (Freihand). Die Aufnahme beginnt sofort beim Drücken, damit die erste Silbe nicht verloren geht.
 - **Andere Taste während des Haltens.** Drückt der Nutzer zusätzlich eine weitere Taste, etwa `Strg + Win + D` für einen virtuellen Desktop, verwirft Sona das begonnene Diktat ohne Anzeige und ohne Einfügen. Die Kombination bleibt für das System nutzbar.
-- **Startmenü unter Windows.** Das Loslassen der Win-Taste darf das Startmenü nicht öffnen. Der Hook unterdrückt das (im PoC prüfen).
+- **Startmenü unter Windows.** Das Loslassen der Win-Taste darf das Startmenü nicht öffnen. Der Hook unterdrückt das (unter Windows bestätigt am 23.12.2026).
 - **Der Hook wertet nur aus, ob die Kombination gehalten wird und ob eine weitere Taste dazukommt.** Er speichert und überträgt keine Tastencodes.
-- **Eigene Kürzel** (ab v0.4.3) können eine reine Modifier-Kombination sein oder eine Kombination mit genau einer Haupttaste. Letztere nutzen das Tauri-Plugin `global-shortcut`, das Drücken und Loslassen meldet. Eine Haupttaste ohne Modifier ist nicht erlaubt. Unter macOS ist zusätzlich `Fn` (🌐) wählbar. Dafür muss in den Systemeinstellungen „🌐-Taste drücken: Keine Aktion“ gesetzt sein, was die Seite „Kürzel“ erklärt.
+- **Eigene Kürzel** (ab v0.4.3) können eine reine Modifier-Kombination sein oder eine Kombination mit genau einer Haupttaste. Unter Windows wertet derselbe Hook beide aus. Beim Aufnehmen eines neuen Kürzels liest er die Tasten mit, aber nur solange das Fenster von Sona im Vordergrund ist, höchstens 15 Sekunden. Eine Haupttaste ohne Modifier ist nur erlaubt, wenn sie keinen Text schreibt, etwa `F9`. Unter macOS ist zusätzlich `Fn` (🌐) wählbar. Dafür muss in den Systemeinstellungen „🌐-Taste drücken: Keine Aktion“ gesetzt sein, was die Seite „Kürzel“ erklärt.
 
 **Begründung.** Hold-to-talk mit einer Haupttaste ist auf Dauer unbequem, und die naheliegenden Kombinationen sind belegt. `Strg + Leertaste` startet in Entwicklungsumgebungen wie VS Code die Autovervollständigung, schaltet unter Windows asiatische Eingabemethoden um und wechselt unter macOS die Eingabequelle. Das gilt unter macOS auch für `Ctrl + Option + Leertaste`. Reine Modifier-Kombinationen lösen dagegen von sich aus nichts aus. Das Tauri-Plugin kann sie nicht abbilden, weil es eine Haupttaste verlangt. Unter Linux unterstützt es nur X11. Ein eigener Hook ist deshalb nötig. Die Berechtigung „Bedienungshilfen“ unter macOS braucht Sona ohnehin zum Einfügen. `Fn` ist nicht Standard, weil viele externe Tastaturen die Taste nicht an das System melden und die Taste unter macOS meist schon belegt ist.
 

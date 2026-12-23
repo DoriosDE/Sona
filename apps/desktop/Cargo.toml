@@ -1,0 +1,45 @@
+# Own workspace: Tauri needs system libraries that the core, CLI and Android builds must not require.
+[workspace]
+resolver = "3"
+
+[package]
+name = "sona-desktop"
+version = "0.4.2"
+edition = "2021"
+rust-version = "1.100"
+publish = false
+
+[build-dependencies]
+tauri-build = "2.8"
+
+[dependencies]
+sona-core = { path = "../../crates/sona-core" }
+sona-anthropic = { path = "../../crates/sona-anthropic", default-features = false, features = ["stt", "correction"] }
+sona-credentials = { path = "../../crates/sona-credentials" }
+sona-texts = { path = "../../crates/sona-texts" }
+sona-openai = { path = "../../crates/sona-openai", default-features = false, features = ["stt", "correction"] }
+sona-mock = { path = "../../crates/sona-mock" }
+sona-vosk = { path = "../../crates/sona-vosk" }
+auto-launch = "0.6.1"
+cpal = "0.18.2"
+hound = "3.5"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tauri = { version = "2.13", features = ["tray-icon"] }
+tauri-plugin-opener = "2.7"
+tokio = { version = "1", features = ["macros", "sync", "time"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Globalization",
+    "Win32_Graphics_Gdi",
+    "Win32_Security",
+    "Win32_System_DataExchange",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Memory",
+    "Win32_System_Ole",
+    "Win32_System_Threading",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_WindowsAndMessaging",
+] }

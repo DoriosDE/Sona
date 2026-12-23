@@ -1796,13 +1796,14 @@ dependencies = [
 
 [[package]]
 name = "sona-android"
-version = "0.3.4"
+version = "0.4.2"
 dependencies = [
  "jni",
  "sona-anthropic",
  "sona-core",
  "sona-mock",
  "sona-openai",
+ "sona-texts",
  "sona-vosk",
  "tokio",
  "zeroize",
@@ -1810,7 +1811,7 @@ dependencies = [
 
 [[package]]
 name = "sona-anthropic"
-version = "0.3.4"
+version = "0.4.2"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -1818,8 +1819,11 @@ dependencies = [
  "reqwest",
  "ring",
  "rustls",
+ "serde",
  "serde_json",
  "sona-core",
+ "sona-mock",
+ "sona-texts",
  "tokio",
  "tokio-tungstenite",
  "webpki-roots 1.0.12",
@@ -1828,17 +1832,16 @@ dependencies = [
 
 [[package]]
 name = "sona-cli"
-version = "0.3.4"
+version = "0.4.2"
 dependencies = [
- "keyring",
- "ring",
  "rpassword",
- "serde",
  "serde_json",
  "sona-anthropic",
  "sona-core",
+ "sona-credentials",
  "sona-mock",
  "sona-openai",
+ "sona-texts",
  "sona-vosk",
  "time",
  "tokio",
@@ -1847,7 +1850,7 @@ dependencies = [
 
 [[package]]
 name = "sona-core"
-version = "0.3.4"
+version = "0.4.2"
 dependencies = [
  "async-trait",
  "thiserror 2.0.21",
@@ -1855,8 +1858,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "sona-credentials"
+version = "0.4.2"
+dependencies = [
+ "keyring",
+ "ring",
+ "sona-core",
+ "sona-mock",
+ "zeroize",
+]
+
+[[package]]
 name = "sona-mock"
-version = "0.3.4"
+version = "0.4.2"
 dependencies = [
  "async-trait",
  "sona-core",
@@ -1865,7 +1879,7 @@ dependencies = [
 
 [[package]]
 name = "sona-openai"
-version = "0.3.4"
+version = "0.4.2"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -1874,8 +1888,11 @@ dependencies = [
  "ring",
  "rustls",
  "ruzstd",
+ "serde",
  "serde_json",
  "sona-core",
+ "sona-mock",
+ "sona-texts",
  "tokio",
  "tokio-tungstenite",
  "webpki-roots 1.0.12",
@@ -1883,8 +1900,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "sona-texts"
+version = "0.4.2"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
 name = "sona-vosk"
-version = "0.3.4"
+version = "0.4.2"
 dependencies = [
  "async-trait",
  "libloading",

@@ -42,15 +42,14 @@ Sona läuft nach dem Start im Tray. Das Schließen des Hauptfensters beendet die
 
 ### Aussehen
 
-Eine Pille, etwa 280 × 48 px, bei Vorschau bis zu drei Zeilen hoch. Sie sitzt unten mittig auf dem Bildschirm mit dem aktiven Fenster, 24 px über dem unteren Rand und über der Taskleiste. Hintergrund halbtransparent dunkel mit Unschärfe, wo das Betriebssystem es erlaubt, sonst deckend. Sie ist nicht verschiebbar und nicht klickbar, abgesehen von den beiden Schaltflächen in der Korrekturphase.
+Ein Kreis mit 48 px Durchmesser, der zur Pille von etwa 400 × 48 px wächst, sobald Text da ist, und nach dem Einfügen wieder zum Kreis schrumpft. Rechts sitzt das Zustandszeichen: ein farbiger Punkt, bei hörbarem Ton stattdessen der Pegel, am Ende ein Symbol. Der Text ist einzeilig und beginnt links. Ist die Zeile voll, laufen ältere Wörter links hinaus. Neue Wörter blenden weich ein, beide Ränder blenden weich aus. Das Overlay sitzt unten mittig auf dem Bildschirm mit dem aktiven Fenster, 24 px über dem unteren Rand und über der Taskleiste. Hintergrund halbtransparent dunkel mit Unschärfe, wo das Betriebssystem es erlaubt, sonst deckend. Es ist nicht verschiebbar und nicht klickbar, abgesehen von den beiden Schaltflächen in der Korrekturphase.
 
 ```text
-Aufnahme                          Aufnahme mit Vorschau
-┌──────────────────────────┐      ┌────────────────────────────────────┐
-│ ●  ▁▃▅▇▅▃▁▂▄▆▄▂▁   0:07 │      │ wir treffen uns am Mittwoch um     │
-└──────────────────────────┘      │ vierzehn Uhr im …                  │
-                                  │ ●  ▁▃▅▇▅▃▁▂▄▆▄▂▁            0:07 │
-Korrektur                         └────────────────────────────────────┘
+Stille   Sprache   Aufnahme mit Vorschau                      Eingefügt
+╭───╮    ╭─────╮   ╭────────────────────────────────────╮     ╭───╮
+│ ● │    │ ▃▇▅ │   │ … am Mittwoch um vierzehn Uhr  ▃▇▅ │     │ ✓ │
+╰───╯    ╰─────╯   ╰────────────────────────────────────╯     ╰───╯
+Korrektur
 ┌──────────────────────────────────┐
 │ ✦ Korrigiere mit   [Original] ✕ │
 │   Claude Haiku 4.5 …            │
@@ -63,7 +62,7 @@ Korrektur                         └──────────────�
 stateDiagram-v2
     [*] --> Verborgen
     Verborgen --> Verbinden: Hotkey
-    Verbinden --> Aufnahme: Provider bereit
+    Verbinden --> Aufnahme: Mikrofon nimmt auf
     Verbinden --> Fehler: Verbindung gescheitert
     Aufnahme --> Verarbeitung: Loslassen / zweiter Druck
     Aufnahme --> Verborgen: Esc (Abbruch)
@@ -79,11 +78,11 @@ stateDiagram-v2
 | Zustand | Anzeige | Text in der Pille | Bemerkung |
 |---|---|---|---|
 | Verborgen | Nichts | – | Tray zeigt Ruhezustand |
-| Verbinden | Ruhiger Puls statt Pegel | „Verbinde …“ | Erscheint erst nach 300 ms, damit Vosk nicht flackert |
-| Aufnahme | Pegelbalken, rote Aufnahmemarke, Laufzeit | – | Vorschau erscheint wortweise, sobald der Provider sie liefert |
-| Verarbeitung | Pegel friert ein, Fortschrittspunkte | „Fertigstellen …“ | Kurz, bis `Session::finish()` zurückkehrt |
+| Verbinden | Grauer, ruhig pulsierender Punkt | – | Erscheint sofort beim Drücken. Wird rot, sobald das Mikrofon aufnimmt, auch wenn die Verbindung noch aufgebaut wird. Der Ton wird bis dahin gepuffert |
+| Aufnahme | Roter Punkt bei Stille, roter Pegel bei hörbarem Ton | – | Vorschau erscheint wortweise, sobald der Provider sie liefert |
+| Verarbeitung | Grauer, ruhig pulsierender Punkt, Text bleibt stehen | – | Kurz, bis `Session::finish()` zurückkehrt |
 | Korrektur | Funkel-Symbol, Schaltflächen „Original“ und „Abbruch“ | Zweizeilig „Korrigiere mit“ und darunter der volle Modellname, z. B. „Claude Haiku 4.5 …“ | Nur mit aktivierter Korrektur, Zeitlimit zehn Sekunden. Bei Fehler, abgelehnter Anmeldung oder erschöpftem OpenAI-Kontingent wird das Original eingefügt und der Grund kurz genannt |
-| Eingefügt | Häkchen | „Eingefügt“ | Ersetzt sich nach 1,2 s durch Ausblenden |
+| Eingefügt | Grünes Häkchen im Kreis | – | Ersetzt sich nach 1,2 s durch Ausblenden |
 | In Zwischenablage | Zwischenablage-Symbol | „In Zwischenablage · Strg + V“ | Rückfall nach [ADR-008](DECISIONS.md#entscheidung-3--zwischenablage), etwa nach Fensterwechsel. Bleibt 3 s sichtbar, Grund in der Diagnose |
 | Fehler | Warnsymbol, Kurztext | z. B. „Kein Mikrofon“ | Details im Hauptfenster unter Diagnose |
 
@@ -94,11 +93,11 @@ Das Verhalten in der Korrekturphase folgt [Ablauf und Fehlerfälle](DICTATION_CO
 | Aktion | Standard | Wirkung |
 |---|---|---|
 | Halten | Hotkey halten | Aufnahme, Loslassen beendet sie |
-| Freihand | Hotkey kurz tippen | Aufnahme bleibt an, erneutes Tippen beendet sie |
+| Freihand | Hotkey kurz tippen | Aufnahme bleibt an, erneutes Tippen beendet sie. Nach 60 Sekunden ohne Sprache endet sie von selbst, der bisherige Text wird eingefügt |
 | Abbruch | `Esc` | Verwirft das Diktat in jeder Phase |
 | Original | `Tab` oder Klick | Nur in der Korrekturphase |
 
-Ob ein Druck „halten“ oder „tippen“ ist, entscheidet eine Schwelle von etwa 250 ms. Der Standard-Hotkey ist eine gehaltene Modifier-Kombination: `Strg + Win` unter Windows, `Ctrl + Option` unter macOS und `Strg + Super` unter Linux X11. Unter Wayland legt der Desktop das Kürzel fest. Kommt während des Haltens eine weitere Taste dazu, verwirft Sona das Diktat still, damit Systemkürzel wie `Strg + Win + D` weiter funktionieren. Begründung und Umsetzung stehen in [ADR-008](DECISIONS.md#entscheidung-1--standard-hotkey). Ab v0.4.3 ist das Kürzel konfigurierbar.
+Ob ein Druck „halten“ oder „tippen“ ist, entscheidet eine Schwelle von 500 ms. Der Standard-Hotkey ist eine gehaltene Modifier-Kombination: `Strg + Win` unter Windows, `Ctrl + Option` unter macOS und `Strg + Super` unter Linux X11. Unter Wayland legt der Desktop das Kürzel fest. Kommt während des Haltens eine weitere Taste dazu, verwirft Sona das Diktat still, damit Systemkürzel wie `Strg + Win + D` weiter funktionieren. Begründung und Umsetzung stehen in [ADR-008](DECISIONS.md#entscheidung-1--standard-hotkey). Ab v0.4.3 ist das Kürzel konfigurierbar.
 
 ### Fokus und Plattformen
 
@@ -137,7 +136,7 @@ Ein schmales Fenster (etwa 880 × 600 px) mit Seitenleiste links und Inhalt rech
 | Start | Status, Probierfeld, Datenschutzhinweis zum gewählten Anbieter | v0.4.0 |
 | Konten | OpenAI und Anthropic mit Status, möglichen Funktionen und genau einer Taste je Konto | v0.4.3 |
 | Spracherkennung | Vosk, OpenAI, Anthropic, Mock | v0.4.3 |
-| Korrektur | Schalter, Modell (Claude Haiku 4.5 oder ein OpenAI-Modell), editierbare Anweisung mit „Standard wiederherstellen“ | v0.4.3 |
+| Korrektur | Schalter, Modell (Claude Haiku 4.5 oder ein OpenAI-Modell), mehrere benannte Anweisungen wie in Android: „Standard“ (bearbeitbar, nicht löschbar), „Caveman“ und eigene, genau eine ist aktiv | v0.4.3 |
 | Mikrofon | Geräteauswahl, Pegeltest, Sprache | v0.4.3 |
 | Kürzel | Hotkey aufnehmen und prüfen, Konflikte anzeigen | v0.4.3 |
 | Allgemein | Autostart, Einfügemethode (Standard nach [ADR-008](DECISIONS.md#entscheidung-3--zwischenablage)), Erscheinungsbild, Overlay-Position | v0.4.2 / v0.4.3 |
@@ -174,7 +173,7 @@ Jedes Konto ist eine Karte mit Status, Funktionsliste und genau einer Taste. Die
 |---|---|---|---|---|
 | Vosk | Lokal, Standard | – | Keine | Modellstatus und Download |
 | OpenAI | Live-Erkennung, experimentell | Modell aus der Liste des Kontos | OAuth im Browser mit lokalem Rückruf auf `127.0.0.1` | Der Zugang ist für Apps nicht freigegeben und kann entfallen. „Kontingent erschöpft“ erscheint in Overlay und Diagnose |
-| Anthropic | Live-Erkennung, experimentell | Claude Haiku 4.5 | OAuth im Browser | Der Zugang zur Spracherkennung ist gesondert freigegeben und kann trotz Anmeldung fehlen |
+| Anthropic | Live-Erkennung, experimentell | Claude Haiku 4.5 | OAuth im Browser, der dort angezeigte Code wird in Sona eingefügt | Der Zugang zur Spracherkennung ist gesondert freigegeben und kann trotz Anmeldung fehlen |
 | Mock | Fester Testtext | – | Keine | Nur zum Ausprobieren |
 
 - Beide Funktionen sind unabhängig wählbar, z. B. Vosk mit OpenAI-Korrektur.
@@ -206,7 +205,7 @@ Sona legt keine Aufnahme- oder Verlaufdatei an. Daran ändert die Desktop-Oberfl
 |---|---|
 | Vosk, Korrektur aus | „Alles bleibt auf diesem Gerät.“ |
 | Vosk, Korrektur an | „Der erkannte Text geht zur Korrektur an Anthropic.“ oder „… an OpenAI.“ je nach Korrekturanbieter |
-| OpenAI oder Anthropic, Korrektur aus | „Audio geht live an OpenAI.“ oder „… an Anthropic.“ |
+| OpenAI oder Anthropic, Korrektur aus | „Deine Aufnahme wird an OpenAI gesendet.“ oder „… an Anthropic gesendet.“ |
 | OpenAI oder Anthropic, Korrektur an | Zusätzlich der Satz zur Korrektur, mit dem gewählten Korrekturanbieter |
 
 Ein persistenter Verlauf wäre eine eigene Entscheidung (neuer ADR) und müsste standardmäßig aus sein.
@@ -230,7 +229,7 @@ Die Werte sind Startpunkte für den Prototyp und werden am Bildschirm geprüft.
 
 - Das Hauptfenster ist vollständig per Tastatur bedienbar und hat sichtbaren Fokus.
 - Zustandswechsel des Overlays gehen zusätzlich an die Bedienungshilfen des Systems (Live-Region), damit Screenreader „Aufnahme läuft“ und „Eingefügt“ melden.
-- Farbe ist nie der einzige Hinweis: Aufnahme hat Marke und Laufzeit, Fehler haben Symbol und Text.
+- Farbe ist nie der einzige Hinweis: Die Aufnahme zeigt beim Sprechen den Pegel, Warten pulsiert, Ergebnisse und Fehler haben ein Symbol.
 
 ### Sprache der Oberfläche
 
@@ -273,7 +272,7 @@ Festgehalten in [ADR-008](DECISIONS.md#adr-008--hotkey-wayland-und-zwischenablag
 ## Offene Fragen
 
 1. **Vorschau im Overlay oder im Feld.** Das Overlay zeigt die Vorschau. Ein Einfügen in Echtzeit ins Zielfeld ist fehleranfällig (Korrekturen, Fensterwechsel) und bleibt außerhalb des Umfangs. Eingefügt wird erst der bestätigte Text.
-2. **Overlay-Position.** Unten mittig als Standard, später wählbar (unten, oben, am Cursor)?
+2. **Overlay-Position.** Unten mittig ist Standard, oben mittig wählbar. Später auch am Cursor?
 3. **Eigene Marke.** Ein eigenes Erscheinungsbild von Sona (Logo, Akzentfarbe) ist noch nicht entworfen.
 4. **Kontingent bei OpenAI.** Bei Plus teilen sich alle Apps ein Fünf-Stunden-Kontingent. Soll Sona den Verbrauch anzeigen, sofern die Schnittstelle ihn liefert, oder nur den Fehler bei Erschöpfung?
 5. **Mehrsprachiges Diktat.** Wechsel der Diktiersprache per Overlay-Chip oder nur in den Einstellungen?
@@ -282,4 +281,4 @@ Festgehalten in [ADR-008](DECISIONS.md#adr-008--hotkey-wayland-und-zwischenablag
 
 1. Den [klickbaren Prototyp](ui-prototype/index.html) (Overlay und Hauptfenster, simuliert) im Browser durchspielen und Look and Feel mit dem Konzept abgleichen. Die Ersteinrichtung ist darin noch nicht enthalten.
 2. Tauri-Gerüst mit nicht fokussierendem Overlay auf Windows, macOS, X11 und Wayland (GNOME und KDE) testen. Das ist das größte technische Risiko der Oberfläche.
-3. Im selben Gerüst die mit „im PoC prüfen“ markierten Punkte aus ADR-008 bestätigen: Startmenü-Unterdrückung unter Windows und Overlay über XWayland unter GNOME.
+3. Im selben Gerüst die mit „im PoC prüfen“ markierten Punkte aus ADR-008 bestätigen: Overlay über XWayland unter GNOME. Die Startmenü-Unterdrückung unter Windows ist bestätigt.

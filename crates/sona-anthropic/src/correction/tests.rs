@@ -95,7 +95,7 @@ async fn sends_only_the_text_and_returns_the_correction() {
     assert_eq!(body["messages"], json!([{"role":"user","content":RAW}]));
     let system = body["system"].as_str().unwrap();
     assert!(system.starts_with("The user message contains only dictated text"));
-    assert!(system.ends_with(AnthropicCorrector::default_prompt()));
+    assert!(system.ends_with(sona_core::DEFAULT_CORRECTION_PROMPT));
     assert!(!system.contains("<dictation"));
     assert_eq!(
         client.capabilities().correction,
@@ -199,12 +199,12 @@ async fn prompt_and_usage() {
     c.correct(RAW, "de").await.unwrap();
     let diag = c.diagnostics();
     assert!(diag
-        .report()
+        .report(&Texts::new(["de"]))
         .contains("Eingabe 23 · Ausgabe 8 · Cache gelesen 0 · Cache geschrieben 9"));
-    assert!(!diag.report().contains(RAW));
+    assert!(!diag.report(&Texts::new(["de"])).contains(RAW));
     assert_eq!(c.correct(RAW, "de").await, Err(Error::Rejected(429)));
     assert!(!diag.last_failure().unwrap().contains(RAW));
-    assert!(!diag.report().contains("Eingabe 23"));
+    assert!(!diag.report(&Texts::new(["de"])).contains("Eingabe 23"));
     let seen = t.await.unwrap();
     assert_eq!(
         seen[0].body.as_ref().unwrap()["system"],

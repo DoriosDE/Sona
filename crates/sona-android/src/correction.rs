@@ -16,21 +16,24 @@ const MAX_TEXT: usize = 20_000;
 
 /// Diagnostics of the provider that handled the last correction.
 pub(crate) enum Report {
-    Anthropic(sona_anthropic::CorrectionReport),
-    OpenAi(sona_openai::CorrectionReport),
+    Anthropic(sona_anthropic::AnthropicCorrectionReport),
+    OpenAi(sona_openai::OpenAiCorrectionReport),
 }
 
 impl Report {
     fn report(&self) -> String {
+        let texts = super::texts();
         match self {
-            Self::Anthropic(r) => r.report(),
-            Self::OpenAi(r) => r.report(),
+            Self::Anthropic(r) => r.report(&texts),
+            Self::OpenAi(r) => r.report(&texts),
         }
     }
     fn last_failure(&self) -> Option<String> {
         match self {
             Self::Anthropic(r) => r.last_failure(),
-            Self::OpenAi(r) => r.last_failure(),
+            Self::OpenAi(r) => r
+                .last_failure()
+                .map(|f| sona_openai::explain(&f, &super::texts())),
         }
     }
 }
@@ -78,8 +81,13 @@ impl Engine {
 }
 
 #[no_mangle]
-pub extern "system" fn Java_de_sona_ime_Bridge_defaultPrompt(env: JNIEnv, _: JObject) -> jstring {
-    env.new_string(AnthropicCorrector::default_prompt())
+pub extern "system" fn Java_de_sona_ime_Bridge_prompt(
+    mut env: JNIEnv,
+    _: JObject,
+    text: JString,
+) -> jstring {
+    let text: String = env.get_string(&text).map(Into::into).unwrap_or_default();
+    env.new_string(sona_core::correction_prompt(&text, super::language()))
         .map(|s| s.into_raw())
         .unwrap_or(std::ptr::null_mut())
 }
@@ -122,7 +130,7 @@ pub extern "system" fn Java_de_sona_ime_Bridge_correctStart(
         // Only the selected provider receives the text. No fallback to the other one.
         let (corrector, report): (Arc<dyn Corrector>, Report) = match provider.as_str() {
             "anthropic" => {
-                let account = engine.account.clone().ok_or(Error::Unauthorized)?;
+                let account = engine.anthropic.clone().ok_or(Error::Unauthorized)?;
                 let c = Arc::new(AnthropicCorrector::new(account, prompt)?);
                 let report = Report::Anthropic(c.diagnostics());
                 (c, report)
@@ -193,7 +201,7 @@ pub extern "system" fn Java_de_sona_ime_Probe_correct(
 ) -> jstring {
     call(env, |engine, env| {
         let text: String = env.get_string(&text).map_err(|_| Error::Protocol)?.into();
-        let mut corrector = sona_core::ScriptedCorrector::new()
+        let mut corrector = sona_mock::ScriptedCorrector::new()
             .reply(
                 "wir treffen uns äh am dienstag nein am mittwoch um 14 uhr",
                 "Wir treffen uns am Mittwoch um 14 Uhr.",
@@ -209,7 +217,7 @@ pub extern "system" fn Java_de_sona_ime_Probe_correct(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sona_core::ScriptedCorrector;
+    use sona_mock::ScriptedCorrector;
     use std::time::Duration;
 
     const RAW: &str = "wir treffen uns äh am dienstag nein am mittwoch um 14 uhr";
@@ -287,7 +295,7 @@ mod tests {
         let mut e = Engine::new().unwrap();
         let slow = Arc::new(ScriptedCorrector::new().delay(Duration::from_secs(5)));
         e.correct_with(slow, RAW.into(), "de").unwrap();
-        e.sign_out();
+        e.anthropic_sign_out();
         assert_eq!(e.poll_correction(), Err(Error::Closed));
     }
 }

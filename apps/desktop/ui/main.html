@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Sona</title>
+<link rel="stylesheet" href="main.css">
+<nav class="side" data-t-label="nav.pages">
+  <div class="brand"><i></i>Sona</div>
+  <button data-page="start" aria-current="page" data-t="nav.start"></button>
+  <button data-page="accounts" data-t="nav.accounts"></button>
+  <button data-page="speech" data-t="account.speech"></button>
+  <button data-page="correction" data-t="account.correction"></button>
+  <button data-page="shortcut" data-t="hotkey.title"></button>
+  <button data-page="general" data-t="general.title"></button>
+  <div class="version" id="version"></div>
+</nav>
+<main>
+  <div class="notice" id="settings" role="alert" hidden><span class="warn"></span></div>
+  <section id="start">
+    <h1 data-t="nav.start"></h1>
+    <p class="lead" data-t="start.lead"></p>
+    <div class="status" id="status" role="status"><i></i><div><b id="state"></b><small id="using"></small></div></div>
+    <div class="notice" data-needs="start" hidden><span class="warn"></span><button class="button" data-t="start.to-accounts"></button></div>
+    <div class="card">
+      <h2><label for="try" data-t="start.try"></label></h2>
+      <p><span data-t="start.try-hint"></span> <kbd id="hotkey"></kbd></p>
+      <textarea id="try" rows="4" spellcheck="false"></textarea>
+      <p class="privacy"></p>
+    </div>
+    <div class="card">
+      <h2 data-t="start.last"></h2>
+      <p data-t="start.last-hint"></p>
+      <p class="last" id="last"></p>
+      <button class="button" id="discard" data-t="start.discard"></button>
+    </div>
+  </section>
+  <section id="accounts" hidden>
+    <h1 data-t="nav.accounts"></h1>
+    <p class="lead" data-t="accounts.lead"></p>
+    <div id="cards"></div>
+    <p class="note" data-t="accounts.storage"></p>
+  </section>
+  <section id="speech" hidden>
+    <h1 data-t="account.speech"></h1>
+    <p class="lead" data-t="recognition.lead"></p>
+    <div class="notice" data-needs="speech" hidden><span class="warn"></span><button class="button" data-t="start.to-accounts"></button></div>
+    <div class="card options" id="speeches" role="radiogroup" data-t-label="account.speech"></div>
+    <p class="note" id="mock" data-t="recognition.mock" hidden></p>
+    <p class="note"><span data-where data-t="account.where-window"></span> <span data-t="recognition.note-window"></span></p>
+    <p class="note privacy"></p>
+  </section>
+  <section id="correction" hidden>
+    <h1 data-t="account.correction"></h1>
+    <p class="lead" data-t="correction.lead"></p>
+    <div class="notice" data-needs="correction" hidden><span class="warn"></span><button class="button" data-t="start.to-accounts"></button></div>
+    <div class="card"><label class="row"><span><b data-t="correction.switch"></b><small id="correctDetail"></small></span><input type="checkbox" role="switch" id="correct"></label></div>
+    <h2 data-t="style.title"></h2>
+    <div class="card options" id="styles" role="radiogroup" data-t-label="style.title"></div>
+    <p class="after"><button class="button" id="newStyle" data-t="style.new"></button></p>
+    <h2 data-t="correction.model"></h2>
+    <div class="card options" id="correctors" role="radiogroup" data-t-label="correction.model"></div>
+    <p class="note" id="modelNote" role="status"></p>
+    <p class="note" data-where data-t="account.where-window"></p>
+    <p class="note privacy"></p>
+    <p class="note" data-t="correction.note"></p>
+  </section>
+  <section id="shortcut" hidden>
+    <h1 data-t="hotkey.title"></h1>
+    <p class="lead" data-t="hotkey.lead"></p>
+    <div class="card">
+      <div class="row"><b data-t="hotkey.keys"></b><kbd id="keys"></kbd><button class="button" id="record"></button></div>
+      <p class="note" id="recordNote" role="status"></p>
+    </div>
+    <h2 data-t="hotkey.mode"></h2>
+    <div class="card options" id="modes" role="radiogroup" data-t-label="hotkey.mode"></div>
+    <p class="note" data-t="hotkey.note"></p>
+    <p class="note" data-t="hotkey.blocks"></p>
+  </section>
+  <section id="general" hidden>
+    <h1 data-t="general.title"></h1>
+    <p class="lead" data-t="general.lead"></p>
+    <div class="card rows">
+      <label class="row"><span><b data-t="general.autostart"></b><small data-t="general.autostart-detail"></small></span><input type="checkbox" role="switch" id="autostart"></label>
+      <label class="row"><span><b data-t="general.insertion"></b><small data-t="general.insertion-detail"></small></span><select id="insertion"><option value="paste" data-t="general.insertion-paste"></option><option value="type" data-t="general.insertion-type"></option><option value="copy" data-t="general.insertion-copy"></option></select></label>
+      <label class="row"><span><b data-t="general.theme"></b></span><select id="theme"><option value="system" data-t="general.theme-system"></option><option value="light" data-t="general.theme-light"></option><option value="dark" data-t="general.theme-dark"></option></select></label>
+      <label class="row"><span><b data-t="general.position"></b></span><select id="position"><option value="bottom" data-t="general.position-bottom"></option><option value="top" data-t="general.position-top"></option></select></label>
+      <label class="row"><span><b data-t="general.sounds"></b><small data-t="general.sounds-detail"></small></span><input type="checkbox" role="switch" id="sounds"></label>
+      <label class="row"><span><b data-t="general.still"></b><small data-t="general.still-detail"></small></span><input type="checkbox" role="switch" id="still"></label>
+    </div>
+    <p class="note warn" id="autostartNote" role="status"></p>
+  </section>
+  <section id="style" hidden>
+    <h1 id="styleTitle"></h1>
+    <p class="lead" data-t="style.note"></p>
+    <form class="card" id="styleForm" novalidate>
+      <label for="styleName" data-t="style.name"></label>
+      <input id="styleName" maxlength="24" autocomplete="off" data-t-hint="style.name-hint" aria-describedby="styleError">
+      <label for="styleText" data-t="style.text"></label>
+      <textarea id="styleText" rows="12" data-t-hint="style.text-hint" aria-describedby="styleError"></textarea>
+      <p class="warn" id="styleError" role="alert"></p>
+      <div class="buttons">
+        <button class="button primary" data-t="style.save"></button>
+        <button class="button" type="button" id="styleBack" data-t="dialog.cancel"></button>
+        <button class="button" type="button" id="styleReset" data-t="style.reset"></button>
+        <button class="button" type="button" id="styleDelete" data-t="dialog.delete"></button>
+      </div>
+    </form>
+  </section>
+</main>
+<template id="card">
+  <section class="card">
+    <div class="row">
+      <div><b data-name></b><small data-state></small></div>
+      <button class="button" data-act></button>
+    </div>
+    <form data-form hidden>
+      <label><span data-t="account.code"></span><small data-t="account.code-hint"></small><input data-code type="password" data-t-hint="account.code" autocomplete="off" spellcheck="false" required></label>
+      <button class="button primary" data-t="account.code-accept"></button>
+    </form>
+    <ul data-can></ul>
+    <p data-note role="status"></p>
+  </section>
+</template>
+<template id="option">
+  <div class="option">
+    <label><input type="radio"><span><b data-name></b><small data-detail></small></span></label>
+    <button class="button" type="button" data-more></button>
+  </div>
+</template>
+<dialog id="models" aria-labelledby="modelsTitle">
+  <h2 id="modelsTitle" data-t="model.title"></h2>
+  <div class="list" id="modelList"></div>
+  <form class="end" method="dialog"><button class="button" data-t="dialog.back"></button></form>
+</dialog>
+<dialog id="dialog" aria-labelledby="question">
+  <form method="dialog">
+    <h2 id="question"></h2>
+    <p id="details"></p>
+    <div class="end"><button class="button" id="no" value="no"></button><button class="button primary" id="yes" value="yes"></button></div>
+  </form>
+</dialog>
+<script src="texts.js"></script>
+<script src="main.js"></script>
+</html>
