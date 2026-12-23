@@ -4,9 +4,9 @@
 
 Beschlossen für v0.4.0. Die Desktop-Anwendung soll denselben Rust-Kern wie die Android-Tastatur verwenden.
 
-## ADR-002 – Sprache für Android
+## ADR-002 – Sprache für Diktate
 
-Seit v0.1.11 verwenden Tastatur und Verbindungstest die primäre Android-Systemsprache. Unbekannte Sprachcodes führen zu `en`. Eine automatische Erkennung durch den Server wird damit nicht vorausgesetzt.
+Seit v0.1.11 verwenden Tastatur und Verbindungstest die primäre Android-Systemsprache. Unbekannte Sprachcodes führen zu `en`. Eine automatische Erkennung durch den Server wird damit nicht vorausgesetzt. Die Desktop-App übergibt OpenAI und Anthropic ebenso die Anzeigesprache von Windows, bei Vosk gilt die Sprache des Modells.
 
 ## ADR-003 – Native Live-Vorschau
 

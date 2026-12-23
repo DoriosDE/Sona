@@ -556,7 +556,7 @@ function renderPage(){
     ${Object.keys(ACC).map(a=>opt('prov',a,S.provider===a,plan(a),fault(a)?accState(a):'Live-Erkennung in der Cloud, experimentell.',!!fault(a))).join('')}
     ${opt('prov','mock',S.provider==='mock','Mock','Fester Testtext ohne Spracherkennung.')}
     </div>
-    <p class="note">${hint()}Bei einem Fehler wechselt Sona nicht zu einem anderen Anbieter.</p>
+    <p class="note">${hint()}Bei einem Fehler wechselt Sona nicht zu einem anderen Anbieter. In der Cloud gilt die Sprache deines Geräts.</p>
     <div class="privacy" id="privacy"></div>`;
   } else if (S.page==='corr'){
     const lock=S.corr?'':block();

@@ -6,7 +6,7 @@ Sona nimmt das Standardmikrofon von Windows auf und speichert keine Aufnahme.
 
 ## Anbieter wählen
 
-Öffne das Fenster mit einem Doppelklick auf das Tray-Symbol oder über „Einstellungen“ im Tray-Menü. Unter „Spracherkennung“ wählst du den Anbieter. Eine Änderung gilt ab dem nächsten Diktat, ohne Neustart. Sona wechselt nie von selbst zu einem anderen Anbieter. Die Diktiersprache ist Deutsch. Die Oberfläche folgt der Anzeigesprache von Windows: Deutsch oder Englisch, bei jeder anderen Sprache Englisch.
+Öffne das Fenster mit einem Doppelklick auf das Tray-Symbol oder über „Einstellungen“ im Tray-Menü. Unter „Spracherkennung“ wählst du den Anbieter. OpenAI und Anthropic erhalten die Anzeigesprache von Windows, Vosk versteht nur Deutsch. Eine Änderung gilt ab dem nächsten Diktat, ohne Neustart. Sona wechselt nie von selbst zu einem anderen Anbieter. Die Diktiersprache ist Deutsch. Die Oberfläche folgt der Anzeigesprache von Windows: Deutsch oder Englisch, bei jeder anderen Sprache Englisch.
 
 | Auswahl | Erkennung | Voraussetzung |
 |---|---|---|

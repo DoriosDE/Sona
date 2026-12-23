@@ -201,7 +201,6 @@
   "recognition.mock": "Test mode is on. Choosing something here ends it.",
   "recognition.note": "If something fails, Sona does not switch to another provider. In the cloud, the language of your device applies.",
   "recognition.lead": "Independent of the correction.",
-  "recognition.note-window": "If something fails, Sona does not switch to another provider. Dictation is in German.",
   "recognition.ask": "Use {name} for speech recognition?",
   "recognition.use": "Use",
   "recognition.anthropic": "Once you start, Sona sends your recording to Anthropic for transcription. The service is experimental and requires explicit permission. Sona never switches to another provider on its own.",
