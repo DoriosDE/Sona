@@ -1,5 +1,5 @@
 #requires -Version 7
-# Legt die Vosk-DLLs neben die gebaute sona-desktop.exe. Einmal nach dem ersten Build und nach jedem cargo clean ausführen.
+# Legt die Vosk-DLLs neben die gebaute sona-desktop.exe. Nach dem ersten Debug- und dem ersten Release-Build sowie nach jedem cargo clean ausführen.
 $ErrorActionPreference = 'Stop'
 $name = 'vosk-win64-0.3.45'
 # Vosk veröffentlicht keine Prüfsumme. Dieser Wert stammt vom Paket mit Stand 23.12.2026.

@@ -89,6 +89,8 @@ select { flex: none; max-width: 55%; font: inherit; color: var(--text); backgrou
 /* Not downloaded yet: plain text instead of a button. */
 .model [data-pick]:disabled { opacity: 1; border-color: transparent; background: none; }
 [data-vosk-note]:not(:empty) { margin-top: 10px; }
+/* The list is longer than a small window. The reason of a failure stays in sight. */
+dialog [data-vosk-note]:not(:empty) { position: sticky; bottom: -20px; margin-bottom: -10px; padding: 10px 0 20px; color: var(--warn); background: var(--card); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 dialog { width: min(420px, calc(100% - 32px)); color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px; }
 dialog::backdrop { background: rgb(0 0 0 / .45); }

@@ -133,6 +133,7 @@ function Test-Models {
     $french = 'vosk-model-small-fr-0.22'
     $model = "view.models.find((m) => m.name === '$french')"
     if (Invoke-Page "return $model.installed") { throw 'Das französische Modell ist schon geladen. Der Test würde es löschen.' }
+    $script:ownModel = "$env:LOCALAPPDATA/de.sona.desktop/models/$french"
     Invoke-Page "await go('speech'); speeches.vosk.more.click(); voskModels['$french'].more.click()"
     Wait-Page 'Download läuft' "$model.percent > 0" 60
     Invoke-Page "voskModels['$french'].more.click()"
@@ -390,6 +391,8 @@ try {
     }
     if ($clipboard.GetFormats().Count) { [Windows.Forms.Clipboard]::SetDataObject($clipboard, $true) } else { [Windows.Forms.Clipboard]::Clear() }
     $form.Dispose()
+    # Nur das Modell, das dieser Lauf geladen hat. Sonst bricht der nächste Lauf ab.
+    if ($script:ownModel -and (Test-Path $script:ownModel)) { Remove-Item $script:ownModel -Recurse -Force }
     # WebView2 gibt seinen Ordner erst kurz nach dem Ende von Sona frei.
     [void](Wait-Until 10 {
             Remove-Item "$base.webview" -Recurse -Force -ErrorAction Ignore

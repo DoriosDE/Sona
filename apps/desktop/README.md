@@ -22,7 +22,7 @@ pwsh apps/desktop/vosk-dlls.ps1
 cargo run --manifest-path apps/desktop/Cargo.toml
 ```
 
-`vosk-dlls.ps1` lädt das offizielle Vosk-Paket 0.3.45 (15 MB), prüft die SHA-256 und legt die vier DLLs neben die gebaute `sona-desktop.exe`. Das ist nur einmal nötig, nach `cargo clean` erneut. Sona selbst lädt keine DLLs nach.
+`vosk-dlls.ps1` lädt das offizielle Vosk-Paket 0.3.45 (15 MB), prüft die SHA-256 und legt die vier DLLs neben die gebaute `sona-desktop.exe`. Das ist nur einmal nötig, nach `cargo clean` oder dem ersten Build mit `--release` erneut. Sona selbst lädt keine DLLs nach.
 
 ## Sprachmodell für Vosk laden
 

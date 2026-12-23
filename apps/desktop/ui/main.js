@@ -174,7 +174,9 @@ function addVoskModel({ name, language }) {
     await voskAction('use_vosk_model', name);
     speeches.vosk.radio.focus();
   });
-  row.more.addEventListener('click', async () => {
+  row.more.addEventListener('click', async ({ detail }) => {
+    // By the second click of a double click, the button already cancels the download.
+    if (detail > 1) return;
     const { action } = row.more.dataset;
     if (action === 'cancel') return invoke('cancel_download');
     if (action === 'delete' && !await ask(t('vosk.delete-ask', { name: row.name.textContent }), t('vosk.delete-text'), t('dialog.delete'))) return;
