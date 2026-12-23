@@ -9,7 +9,7 @@ mod platform;
 mod provider;
 
 use audio::{level, Microphone, Silence};
-use hotkey::Action;
+use hotkey::{Action, Combination};
 use platform::{Inserted, Window, ACTIVE};
 use serde::Serialize;
 use sona_core::{Error, Phase, Session, Snapshot, Transcriber, FRAME_SAMPLES};
@@ -240,6 +240,15 @@ async fn run(
     }
 }
 
+/// The choice comes from the environment until the settings exist.
+fn combination() -> Result<Combination, String> {
+    match std::env::var("SONA_HOTKEY") {
+        Ok(text) => text.parse(),
+        Err(std::env::VarError::NotPresent) => Ok(Combination::default()),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
 fn main() {
     if !platform::first_instance() {
         eprintln!("Sona is already running.");
@@ -254,9 +263,17 @@ fn main() {
             let overlay = Window(window.hwnd()?.0 as isize);
             overlay.never_activate();
 
+            // The default keys still react to a wrong choice, so that the overlay can name it.
+            let (combination, valid) = match combination() {
+                Ok(combination) => (combination, true),
+                Err(e) => {
+                    eprintln!("SONA_HOTKEY: {e}");
+                    (Combination::default(), false)
+                }
+            };
             let quit = MenuItem::with_id(app, "quit", "Sona beenden", true, None::<&str>)?;
             let mut tray = TrayIconBuilder::new()
-                .tooltip("Sona · Strg + Win halten")
+                .tooltip(format!("Sona · {combination} halten"))
                 .menu(&Menu::with_items(app, &[&quit])?)
                 .on_menu_event(|app, event| {
                     if event.id() == "quit" {
@@ -278,11 +295,14 @@ fn main() {
             std::fs::create_dir_all(&profiles)?;
             tauri::async_runtime::spawn(async move {
                 // The hotkey works once the model is loaded.
-                let provider =
+                let provider = if valid {
                     tauri::async_runtime::spawn_blocking(move || provider::load(&profiles))
                         .await
-                        .unwrap_or(Err("failed"));
-                if let Err(e) = platform::listen(sender) {
+                        .unwrap_or(Err("failed"))
+                } else {
+                    Err("hotkey")
+                };
+                if let Err(e) = platform::listen(combination, sender) {
                     eprintln!("{e}");
                     overlay.app.exit(1);
                     return;

@@ -1,6 +1,6 @@
 # Sona für den Desktop
 
-Entwicklungsstand von v0.4.0, bisher nur für Windows. `Strg + Win` halten und sprechen, beim Loslassen fügt Sona den Text ein. Kurz tippen startet die freihändige Aufnahme, erneutes Drücken beendet sie. Nach 60 Sekunden ohne Sprache endet sie von selbst und fügt den bisherigen Text ein. `Esc` bricht ab.
+Entwicklungsstand von v0.4.0, bisher nur für Windows. Das Kürzel (Standard `Strg + Win`) halten und sprechen, beim Loslassen fügt Sona den Text ein. Kurz tippen startet die freihändige Aufnahme, erneutes Drücken beendet sie. Nach 60 Sekunden ohne Sprache endet sie von selbst und fügt den bisherigen Text ein. `Esc` bricht ab.
 
 Sona nimmt das Standardmikrofon von Windows auf und speichert keine Aufnahme.
 
@@ -22,6 +22,23 @@ $env:SONA_VOSK_LIBRARY = 'C:\Sona\Vosk\libvosk.dll'
 $env:SONA_VOSK_MODEL = 'C:\Sona\Modelle\vosk-model-small-de-0.15'
 cargo run --manifest-path apps/desktop/Cargo.toml
 ```
+
+## Kürzel wählen
+
+`SONA_HOTKEY` legt die Tasten fest, die du zum Diktieren hältst. Erlaubt sind eine oder mehrere Zusatztasten, verbunden mit `+`. Andere Tasten wie Leertaste oder F-Tasten gehen noch nicht. Auch hier gilt: nach einer Änderung Sona neu starten.
+
+| Taste | Beide Seiten | Nur links | Nur rechts |
+|---|---|---|---|
+| Strg | `ctrl` | `left-ctrl` | `right-ctrl` |
+| Win | `win` | `left-win` | `right-win` |
+| Umschalt | `shift` | `left-shift` | `right-shift` |
+| Alt | – | `alt` | – (AltGr) |
+
+```powershell
+$env:SONA_HOTKEY = 'right-ctrl'   # oder 'win+alt', nicht gesetzt: 'ctrl+win'
+```
+
+Bei einem ungültigen Wert reagiert Sona auf `Strg + Win`, zeigt aber nur „Kürzel ungültig“ und nimmt nichts auf.
 
 ## Anmelden
 
