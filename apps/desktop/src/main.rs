@@ -307,7 +307,9 @@ async fn run(overlay: Overlay, providers: Providers, mut actions: UnboundedRecei
         let (state, text, visible) = match done {
             Ok((Inserted::Pasted, None)) => (State::Inserted, "", 1200),
             Ok((Inserted::Pasted, Some(code))) => (State::Original, code, 3000),
-            Ok((Inserted::Clipboard, _)) => (State::Clipboard, "", 3000),
+            Ok((Inserted::Clipboard, uncorrected)) => {
+                (State::Clipboard, uncorrected.unwrap_or(""), 3000)
+            }
             Err(code) => (State::Error, code, 4000),
         };
         overlay.set(state, text);

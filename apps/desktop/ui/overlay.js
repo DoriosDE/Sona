@@ -55,13 +55,14 @@ window.__TAURI__.event.listen('overlay', ({ payload }) => {
   let message = LABEL[state];
   if (state === 'error') message = ERROR[text] ?? message;
   if (state === 'original') message += ` · ${ERROR[text] ?? 'Korrektur fehlgeschlagen'}`;
+  if (state === 'clipboard' && text) message = 'Original in Zwischenablage · Strg + V';
   if (state === 'correcting') {
     message += ` ${text}`;
     document.getElementById('model').textContent = `${text} …`;
   }
   document.getElementById('msg').textContent = message;
   // In the other states the text is a name or a reason, not dictated words.
-  setPreview(['error', 'original', 'correcting'].includes(state) ? '' : text);
+  setPreview(['error', 'original', 'correcting', 'clipboard'].includes(state) ? '' : text);
   if (payload.state !== 'recording') {
     quiet = PAUSE_BARS;
     badge.classList.remove('voice');
