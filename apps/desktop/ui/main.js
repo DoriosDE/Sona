@@ -1,52 +1,15 @@
 const { invoke } = window.__TAURI__.core;
 const $ = (id) => document.getElementById(id);
-// The wording follows the Android app (AccountActions.kt, Setup.kt).
 const ACCOUNTS = {
-  openai: {
-    name: 'OpenAI', plan: 'ChatGPT', cancel: 'Anmeldung abbrechen',
-    about: 'Sona nutzt dein ChatGPT-Abo für die Textkorrektur und, wenn du sie auswählst, für die Spracherkennung, ohne API-Key. Die Anmeldung öffnet sich im Browser. Danach leitet der Browser an Sona auf diesem Gerät zurück (localhost). Sona meldet sich dabei wie die Codex CLI an. Dieser Weg ist für Desktop-Apps nicht offiziell dokumentiert. Bei Plus teilt sich Sona das Fünf-Stunden-Kontingent mit anderen Apps, die das Abo nutzen.',
-    waiting: 'Im Browser mit ChatGPT anmelden. Sona wartet bis zu fünf Minuten.',
-    leaving: 'Sona widerruft den Zugang bei OpenAI und löscht ihn samt Modellwahl auf diesem Gerät.',
-    failed: {
-      refused: 'Nicht angemeldet oder Zugang abgelehnt. Bitte bei OpenAI anmelden.',
-      forbidden: 'OpenAI erlaubt Sona die Nutzung des Abos nicht. Es wurde nichts gespeichert.',
-      timeout: 'Keine Antwort innerhalb der Wartezeit.',
-      quota: 'Kontingent des Abos aufgebraucht. Später erneut versuchen.',
-      port: 'Die Anmeldung kann den Browser nicht erreichen. Läuft gerade eine andere Anmeldung bei OpenAI?',
-      other: 'Anmeldung oder Schlüsselspeicher prüfen.',
-    },
-  },
-  anthropic: {
-    name: 'Anthropic', plan: 'Claude', cancel: 'Abbrechen',
-    about: 'Dieser experimentelle Login nutzt die öffentliche Client-ID von Claude Code. Auch wenn im Browser Claude Code steht, erhält Sona die Tokens und ersetzt bei Erfolg den bisherigen Zugang. Anthropic schließt diesen Login für Drittanbieter-Apps aus. Nur mit ausdrücklicher Genehmigung verwenden.',
-    waiting: 'Bei Claude anmelden, den vollständigen Code kopieren und hier eingeben.',
-    leaving: 'Sona löscht den Zugang auf diesem Gerät. Bei Anthropic wird nichts widerrufen.',
-    failed: {
-      refused: 'Code ungültig oder abgelehnt. Bitte erneut bei Anthropic anmelden.',
-      forbidden: 'Code ungültig oder abgelehnt. Bitte erneut bei Anthropic anmelden.',
-      timeout: 'Zeit für die Anmeldung überschritten. Bitte erneut im Browser anmelden.',
-      quota: 'Limit erreicht. Später erneut versuchen.',
-      other: 'Zugang oder Schlüsselspeicher prüfen.',
-    },
-  },
-};
-const FEATURES = ['Spracherkennung', 'Korrektur'];
-const SIGNED_OUT = {
-  revoked: 'Von OpenAI abgemeldet. Zugang widerrufen und gelöscht.',
-  unconfirmed: 'Lokal abgemeldet. OpenAI hat den Widerruf nicht bestätigt. Sona lässt sich auch in den ChatGPT-Einstellungen trennen.',
-  local: 'Lokal abgemeldet.',
-};
-const SPEECH = { vosk: 'Vosk · offline', openai: 'OpenAI · Cloud', anthropic: 'Anthropic · Cloud', mock: 'Mock · Testtext' };
-const STATE = { in: 'Angemeldet', out: 'Nicht angemeldet', expired: 'Anmeldung abgelaufen' };
-const FAILED = {
-  cancelled: 'Anmeldung abgebrochen.', browser: 'Browser konnte nicht geöffnet werden.', network: 'Verbindung fehlgeschlagen.',
-  dictating: 'Das geht nicht während eines Diktats.', waiting: 'Es läuft schon eine Anmeldung.',
+  openai: { name: 'OpenAI', plan: 'ChatGPT' },
+  anthropic: { name: 'Anthropic', plan: 'Claude' },
 };
 let view;
 let asked = 0;
 const cards = {};
 
-const reason = (name, code) => FAILED[code] ?? ACCOUNTS[name].failed[code] ?? ACCOUNTS[name].failed.other;
+const reason = (name, code) => known(`sign-in.${code}`) ?? known(`${name}.${code}`) ?? t(`${name}.other`);
+const problemText = (code) => known(`error.${code}`) ?? t('state.not-ready');
 const missing = (account) => ['out', 'expired'].includes(view[account]);
 
 function ask(question, details, yes) {
@@ -72,25 +35,25 @@ function show(page) {
 function privacy() {
   const speech = ACCOUNTS[view.speech];
   const corrector = ACCOUNTS[view.corrector];
-  if (speech) return `Audio geht live an ${speech.name}.${corrector ? ` Der erkannte Text geht zusätzlich zur Korrektur an ${corrector.name}.` : ''}`;
-  if (corrector) return `Der erkannte Text geht zur Korrektur an ${corrector.name}. Audio bleibt auf diesem Gerät.`;
-  return 'Alles bleibt auf diesem Gerät.';
+  if (speech && corrector) return t('privacy.audio-and-text', { speech: speech.name, corrector: corrector.name });
+  if (speech) return t('privacy.audio', speech);
+  return corrector ? t('privacy.text', corrector) : t('privacy.local');
 }
 
 function renderStart() {
   const loading = view.problem === 'loading';
   const needed = [...new Set([view.speech, view.corrector])].filter((name) => ACCOUNTS[name] && missing(name));
   const problem = view.problem || view.correction_problem || needed.length;
-  const ready = needed.includes(view.speech) ? 'Nicht bereit' : 'Bereit';
+  const ready = t(needed.includes(view.speech) ? 'state.not-ready' : 'state.ready');
   $('status').className = `status ${view.active ? 'busy' : problem ? 'problem' : ''}`;
-  $('state').textContent = view.active ? 'Diktat läuft' : view.problem ? ERROR[view.problem] ?? 'Nicht bereit' : ready;
-  const correction = view.model ?? (view.correction_problem ? ERROR[view.correction_problem] : 'aus');
-  $('using').textContent = view.speech ? `${SPEECH[view.speech]} · Korrektur: ${correction}` : '';
+  $('state').textContent = view.active ? t('state.dictating') : view.problem ? problemText(view.problem) : ready;
+  const correction = view.model ?? (view.correction_problem ? problemText(view.correction_problem) : t('start.correction-off'));
+  $('using').textContent = view.speech ? t('start.using', { speech: t(`speech.${view.speech}`), correction }) : '';
   $('notice').hidden = loading || !needed.length;
-  $('reason').textContent = needed.map((name) => `${ACCOUNTS[name].name}: ${view[name] === 'out' ? 'Anmeldung fehlt' : STATE.expired}.`).join(' ');
+  $('reason').textContent = needed.map((name) => t(view[name] === 'out' ? 'account.missing' : 'account.was-expired', ACCOUNTS[name])).join(' ');
   $('hotkey').textContent = view.hotkey;
   $('privacy').textContent = view.speech ? privacy() : '';
-  $('last').textContent = view.last || 'Noch kein Diktat.';
+  $('last').textContent = view.last || t('start.last-none');
   $('discard').hidden = !view.last;
 }
 
@@ -99,10 +62,10 @@ function renderAccount(name) {
   const state = view[name];
   const waiting = view.waiting === name;
   const code = waiting && name === 'anthropic';
-  find('state').textContent = waiting ? 'Wartet auf Anmeldung …' : STATE[state] ?? ERROR[state] ?? 'Nicht bereit';
+  find('state').textContent = waiting ? t('account.waiting') : known(`account.${state}`) ?? problemText(state);
   find('state').classList.toggle('warn', !waiting && !['in', 'out'].includes(state));
   const act = find('act');
-  act.textContent = waiting ? ACCOUNTS[name].cancel : { in: 'Abmelden', out: 'Im Browser anmelden' }[state] ?? 'Neu anmelden';
+  act.textContent = waiting ? t(`${name}.cancel`) : t({ in: 'account.sign-out', out: 'account.sign-in' }[state] ?? 'account.sign-in-again');
   act.classList.toggle('primary', !waiting && state !== 'in');
   act.disabled = !waiting && (busy || !!view.waiting || view.active);
   const form = find('form');
@@ -115,7 +78,7 @@ function renderAccount(name) {
 }
 
 function render() {
-  $('version').textContent = `Version ${view.version}`;
+  $('version').textContent = t('nav.version', view);
   renderStart();
   Object.keys(ACCOUNTS).forEach(renderAccount);
 }
@@ -130,24 +93,22 @@ async function refresh() {
 }
 
 async function signIn(name) {
-  const { name: title, about, waiting } = ACCOUNTS[name];
   const again = view[name] !== 'out';
-  if (!await ask(`Bei ${title} ${again ? 'neu ' : ''}anmelden?`, about, 'Browser öffnen')) return;
-  cards[name].find('note').textContent = waiting;
+  if (!await ask(t(again ? 'sign-in.ask-again' : 'sign-in.ask', ACCOUNTS[name]), t(`${name}.about`), t('sign-in.open'))) return;
+  cards[name].find('note').textContent = t(`${name}.waiting`);
   await invoke('sign_in', { service: name });
   cards[name].find('note').textContent = '';
 }
 
 async function signOut(name) {
-  const { name: title, leaving } = ACCOUNTS[name];
   const effects = [];
-  if (view.speech === name) effects.push('Die Spracherkennung wechselt zu Vosk.');
-  if (view.corrector === name) effects.push('Die Korrektur wird ausgeschaltet.');
-  if (!await ask(`Von ${title} abmelden?`, [...effects, leaving].join('\n\n'), 'Abmelden')) return;
+  if (view.speech === name) effects.push(t('sign-out.speech'));
+  if (view.corrector === name) effects.push(t('sign-out.correction'));
+  if (!await ask(t('sign-out.ask', ACCOUNTS[name]), [...effects, t(`${name}.leaving`)].join('\n\n'), t('account.sign-out'))) return;
   cards[name].busy = true;
-  cards[name].find('note').textContent = 'Bitte warten …';
+  cards[name].find('note').textContent = t('account.wait');
   render();
-  cards[name].find('note').textContent = SIGNED_OUT[await invoke('sign_out', { service: name })];
+  cards[name].find('note').textContent = t(`sign-out.${await invoke('sign_out', { service: name })}`);
 }
 
 async function act(name) {
@@ -163,25 +124,25 @@ async function act(name) {
   await refresh();
 }
 
-for (const [name, { name: title, plan }] of Object.entries(ACCOUNTS)) {
+for (const name of Object.keys(ACCOUNTS)) {
   const card = $('card').content.firstElementChild.cloneNode(true);
   const find = (part) => card.querySelector(`[data-${part}]`);
   cards[name] = { card, find, busy: false };
-  find('name').textContent = `${title} · ${plan}-Subscription`;
+  find('name').textContent = t('account.title', ACCOUNTS[name]);
   card.setAttribute('aria-label', find('name').textContent);
-  find('can').append(...FEATURES.map((text) => Object.assign(document.createElement('li'), { textContent: text })));
+  find('can').append(...['speech', 'correction'].map((can) => Object.assign(document.createElement('li'), { textContent: t(`account.${can}`) })));
   find('act').addEventListener('click', () => act(name));
   find('form').addEventListener('submit', (event) => {
     event.preventDefault();
     const code = find('code').value;
     if (!/^[!-~]+$/.test(code) || code.startsWith('sk-ant-api')) {
-      find('note').textContent = 'Vollständigen Code ohne Leerzeichen einfügen';
+      find('note').textContent = t('account.code-invalid');
       return;
     }
     cards[name].busy = true;
     invoke('enter_code', { code });
     find('code').value = '';
-    find('note').textContent = 'Bitte warten …';
+    find('note').textContent = t('account.wait');
     render();
   });
   $('cards').append(card);

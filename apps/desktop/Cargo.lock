@@ -3800,6 +3800,7 @@ dependencies = [
  "sona-credentials",
  "sona-mock",
  "sona-openai",
+ "sona-texts",
  "sona-vosk",
  "tauri",
  "tauri-build",
@@ -3835,6 +3836,13 @@ dependencies = [
  "tokio-tungstenite",
  "webpki-roots 1.0.12",
  "zeroize",
+]
+
+[[package]]
+name = "sona-texts"
+version = "0.3.4"
+dependencies = [
+ "serde_json",
 ]
 
 [[package]]

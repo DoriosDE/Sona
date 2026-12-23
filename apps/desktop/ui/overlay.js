@@ -1,8 +1,3 @@
-const LABEL = {
-  connecting: 'Verbinde …', recording: 'Aufnahme läuft', finishing: 'Fertigstellen …', correcting: 'Korrigiere mit',
-  inserted: 'Eingefügt', clipboard: 'In Zwischenablage · Strg + V', error: 'Diktat fehlgeschlagen',
-  original: 'Original eingefügt',
-};
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
 function setPreview(text) {
@@ -44,10 +39,10 @@ window.__TAURI__.event.listen('level', ({ payload }) => {
 window.__TAURI__.event.listen('overlay', ({ payload }) => {
   document.getElementById('pill').dataset.state = payload.state;
   const { state, text } = payload;
-  let message = LABEL[state];
-  if (state === 'error') message = ERROR[text] ?? message;
-  if (state === 'original') message += ` · ${ERROR[text] ?? 'Korrektur fehlgeschlagen'}`;
-  if (state === 'clipboard' && text) message = 'Original in Zwischenablage · Strg + V';
+  let message = t(`overlay.${state}`);
+  if (state === 'error') message = known(`error.${text}`) ?? message;
+  if (state === 'original') message += ` · ${known(`error.${text}`) ?? t('overlay.correction-failed')}`;
+  if (state === 'clipboard' && text) message = t('overlay.clipboard-original');
   if (state === 'correcting') {
     message += ` ${text}`;
     document.getElementById('model').textContent = `${text} …`;

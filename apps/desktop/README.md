@@ -6,7 +6,7 @@ Sona nimmt das Standardmikrofon von Windows auf und speichert keine Aufnahme.
 
 ## Anbieter wählen
 
-Bis es Einstellungen gibt, liest Sona die Auswahl beim Start aus Umgebungsvariablen. Nach einer Änderung Sona neu starten. Sona wechselt nie von selbst zu einem anderen Anbieter. Die Diktiersprache ist Deutsch.
+Bis es Einstellungen gibt, liest Sona die Auswahl beim Start aus Umgebungsvariablen. Nach einer Änderung Sona neu starten. Sona wechselt nie von selbst zu einem anderen Anbieter. Die Diktiersprache ist Deutsch. Die Oberfläche folgt der Anzeigesprache von Windows: Deutsch oder Englisch, bei jeder anderen Sprache Englisch.
 
 | `SONA_PROVIDER` | Erkennung | Voraussetzung |
 |---|---|---|

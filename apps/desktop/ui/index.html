@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="de">
+<html lang="en">
 <meta charset="utf-8">
 <title>Sona Overlay</title>
 <link rel="stylesheet" href="overlay.css">
@@ -8,9 +8,9 @@
   <span class="msg" id="msg" role="status"></span>
   <div class="correction">
     <svg class="sparkle" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5 9.6 6.4 14.5 8 9.6 9.6 8 14.5 6.4 9.6 1.5 8 6.4 6.4z"/></svg>
-    <span class="with" aria-hidden="true">Korrigiere mit<b id="model"></b></span>
-    <button id="original" title="Tab">Original</button>
-    <button id="cancel" title="Esc" aria-label="Abbruch"><svg viewBox="0 0 16 16"><path d="m4 4 8 8M12 4l-8 8"/></svg></button>
+    <span class="with" aria-hidden="true"><span data-t="overlay.correcting"></span><b id="model"></b></span>
+    <button id="original" title="Tab" data-t="overlay.keep-original"></button>
+    <button id="cancel" title="Esc" data-t-label="overlay.cancel"><svg viewBox="0 0 16 16"><path d="m4 4 8 8M12 4l-8 8"/></svg></button>
   </div>
   <div class="badge" id="badge" aria-hidden="true">
     <span class="dot"></span>
@@ -20,6 +20,6 @@
     <svg class="icon" data-for="problem" viewBox="0 0 16 16"><path d="M8 2.5 14.5 13.5h-13zM8 6.5v3.5M8 11.9v.1"/></svg>
   </div>
 </div>
-<script src="errors.js"></script>
+<script src="texts.js"></script>
 <script src="overlay.js"></script>
 </html>

@@ -10,6 +10,7 @@ use tokio::sync::mpsc::UnboundedSender;
 use windows_sys::Win32::Foundation::{
     GetLastError, GlobalFree, ERROR_ALREADY_EXISTS, HWND, LPARAM, LRESULT, RECT, WPARAM,
 };
+use windows_sys::Win32::Globalization::{GetUserPreferredUILanguages, MUI_LANGUAGE_NAME};
 use windows_sys::Win32::Graphics::Gdi::{
     GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTOPRIMARY,
 };
@@ -63,6 +64,25 @@ pub fn first_instance() -> bool {
     unsafe {
         !CreateMutexW(null(), 0, name.as_ptr()).is_null() && GetLastError() != ERROR_ALREADY_EXISTS
     }
+}
+
+/// Tags of the display languages, the preferred one first. Empty if Windows does not tell.
+pub fn languages() -> Vec<String> {
+    let (mut count, mut size) = (0, 0);
+    let mut names = Vec::new();
+    unsafe {
+        // The first call only asks for the size.
+        if GetUserPreferredUILanguages(MUI_LANGUAGE_NAME, &mut count, null_mut(), &mut size) == 0 {
+            return Vec::new();
+        }
+        names.resize(size as usize, 0u16);
+        let names = names.as_mut_ptr();
+        if GetUserPreferredUILanguages(MUI_LANGUAGE_NAME, &mut count, names, &mut size) == 0 {
+            return Vec::new();
+        }
+    }
+    let names = names.split(|c| *c == 0).filter(|name| !name.is_empty());
+    names.map(String::from_utf16_lossy).collect()
 }
 
 fn is_down(vk: u16) -> bool {
