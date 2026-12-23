@@ -262,7 +262,7 @@ const HK = isMac ? 'Ctrl + Option' : 'Strg + Win';   // ADR-008
 const HK_SUB = 'Strg + Leertaste';                    // Ersatz im Browser, der Win-Taste und reine Modifier nicht zuverlässig sieht
 const PASTE_KEY = isMac ? '⌘ V' : 'Strg + V';
 
-const VOSK = [['Deutsch',44],['Amerikanisches Englisch',39],['Französisch',40],['Spanisch',38],['Italienisch',47],['Niederländisch',39],['Polnisch',51],['Russisch',44],['Tschechisch',44]];
+const VOSK = [['Deutsch',44],['Englisch (Vereinigte Staaten)',39],['Französisch',40],['Spanisch',38],['Italienisch',47],['Niederländisch',39],['Polnisch',51],['Russisch',44],['Tschechisch',44]];
 const S = { vosk:'Deutsch', vhas:['Deutsch'], vload:null, view:'overlay', page:'start', provider:'vosk', corr:true, theme:'auto', pos:'bottom', motionOff:false,
   in:{openai:true,anthropic:true}, old:{}, wait:null, corrProv:'anthropic', model:'GPT-6.1 Terra', style:0, edit:null, draft:null, autostart:false, paste:'clip', sound:false, mic:'Standardmikrofon', lang:'de', last:null, diag:[] };
 /* Wie in Android: „Standard“ (id 0) bleibt immer erhalten, alle anderen sind löschbar. Texte aus sona-core. */
@@ -633,7 +633,7 @@ function bindPage(){
   $$('[data-out]').forEach(b=>b.addEventListener('click',()=>signOut(b.dataset.out)));
   const cs=$('#corrSw'); if(cs) cs.addEventListener('change',()=>{ S.corr=cs.checked; $('#qCorr').checked=S.corr; renderPage(); });
   $$('[data-style]').forEach(o=>activate(o,()=>{ S.style=+o.dataset.style; renderPage(); }));
-  $$('[data-vosk]').forEach(o=>o.getAttribute('aria-disabled')||activate(o,()=>{ S.vosk=o.dataset.vosk; renderPage(); }));
+  $$('[data-vosk]').forEach(o=>activate(o,()=>{ S.vosk=o.dataset.vosk; renderPage(); }));
   $$('[data-vact]').forEach(b=>b.addEventListener('click',()=>{ const n=b.dataset.vact;
     if(S.vload===n){ S.vload=null; return renderPage(); }
     if(S.vhas.includes(n)) return ask(`Sprachmodell „${n}“ löschen?`,'<p>Du kannst es später wieder herunterladen.</p>','Löschen',()=>{ S.vhas=S.vhas.filter(x=>x!==n); if(S.vosk===n) S.vosk=null; renderPage(); });
