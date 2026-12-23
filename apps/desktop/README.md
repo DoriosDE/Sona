@@ -60,6 +60,23 @@ Darunter lässt sich die Bedienung wählen:
 | Nur halten | nimmt bis zum Loslassen auf | wird verworfen |
 | Nur tippen | wie Tippen | startet freihändig, erneutes Drücken beendet |
 
+## Allgemeine Einstellungen
+
+Die Seite „Allgemein“ enthält:
+
+| Einstellung | Standard | Wirkung |
+|---|---|---|
+| Mit dem System starten | aus | Sona startet bei der Windows-Anmeldung still im Tray, nur für den angemeldeten Benutzer |
+| Einfügemethode | Zwischenablage und Einfügen | „Tastatureingabe“ schreibt den Text Zeichen für Zeichen und lässt die Zwischenablage unberührt. „Nur Zwischenablage“ fügt nichts ein |
+| Erscheinungsbild | System | Hell oder dunkel. Das Overlay ist immer dunkel |
+| Overlay-Position | unten mittig | Unten oder oben auf dem Bildschirm des Zielfensters |
+| Töne bei Start und Ende | aus | Ein kurzer Ton, wenn die Aufnahme beginnt und endet |
+| Bewegung reduzieren | aus | Keine Animationen. Gilt immer, wenn Windows Animationen abschaltet |
+
+Den Autostart speichert Sona nicht selbst, er steht nur in Windows. Eine Änderung im Task-Manager zeigt das Fenster deshalb ebenfalls. Der Eintrag verweist auf die Datei, aus der er eingeschaltet wurde: Nach dem Verschieben von Sona den Schalter aus- und wieder einschalten. Vosk findet nach einem Autostart sein Modell nur, wenn `SONA_VOSK_MODEL` und `SONA_VOSK_LIBRARY` dauerhaft in Windows gesetzt sind.
+
+Zeilenumbrüche sendet die Tastatureingabe als `Umschalt + Enter`, damit ein Chat die Nachricht nicht abschickt. Wechselt währenddessen das Fenster, bricht Sona ab und legt den ganzen Text in die Zwischenablage.
+
 ## Anmelden
 
 Unter „Konten“ meldest du dich an und ab.
@@ -91,13 +108,13 @@ cargo run --manifest-path apps/desktop/Cargo.toml
 
 Kürzel kurz antippen: Sona spielt die Datei in Echtzeit ab und beendet die Aufnahme an ihrem Ende selbst. Wer das Kürzel hält und früher loslässt, schneidet die Datei ab. Eine neue Datei unter demselben Pfad gilt ab dem nächsten Diktat. Zurück zum Mikrofon: `Remove-Item Env:SONA_AUDIO_FILE` und Sona neu starten.
 
-Der ganze Ablauf läuft auch automatisch, von der simulierten Taste bis zum eingefügten Text. Der Test diktiert in ein fremdes Fenster und in Sona selbst, ändert das Kürzel, legt im Fenster von Sona eine Anweisung an, wählt sie, startet Sona neu und löscht sie wieder:
+Der ganze Ablauf läuft auch automatisch, von der simulierten Taste bis zum eingefügten Text. Der Test diktiert in ein fremdes Fenster und in Sona selbst, ändert das Kürzel und die allgemeinen Einstellungen, legt im Fenster von Sona eine Anweisung an, wählt sie, startet Sona neu und löscht sie wieder:
 
 ```powershell
 pwsh apps/desktop/test-diktat.ps1
 ```
 
-Der Test braucht PowerShell 7, die Stimme „Hedda“ und einen entsperrten Desktop. Sona darf nicht schon laufen. Etwa 45 Sekunden lang nicht tippen oder klicken. Die eigenen Einstellungen bleiben unberührt. Ohne Parameter geht nichts an einen Anbieter.
+Der Test braucht PowerShell 7, die Stimme „Hedda“ und einen entsperrten Desktop. Sona darf nicht schon laufen. Etwa eine Minute lang nicht tippen oder klicken. Die eigenen Einstellungen bleiben unberührt. Autostart-Eintrag und Zwischenablage stellt der Test am Ende wieder her. Ohne Parameter geht nichts an einen Anbieter.
 
 Mit einem Anbieter laufen Testsatz und Text über das in Sona angemeldete Konto:
 

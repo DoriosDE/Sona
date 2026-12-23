@@ -20,6 +20,7 @@ sona-texts = { path = "../../crates/sona-texts" }
 sona-openai = { path = "../../crates/sona-openai", default-features = false, features = ["stt", "correction"] }
 sona-mock = { path = "../../crates/sona-mock" }
 sona-vosk = { path = "../../crates/sona-vosk" }
+auto-launch = "0.6.1"
 cpal = "0.18.2"
 hound = "3.5"
 serde = { version = "1", features = ["derive"] }

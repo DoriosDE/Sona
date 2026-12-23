@@ -45,6 +45,49 @@ pub struct Style {
 /// Can be changed but not deleted.
 pub const STANDARD: u32 = 0;
 
+/// How the text reaches the other program.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Insertion {
+    /// Through the clipboard, which gets its old content back.
+    #[default]
+    Paste,
+    /// As key presses, for programs that block pasting.
+    Type,
+    /// The user pastes.
+    Copy,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Theme {
+    #[default]
+    System,
+    Light,
+    Dark,
+}
+
+/// Where the overlay appears.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Position {
+    #[default]
+    Bottom,
+    Top,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct General {
+    pub insertion: Insertion,
+    pub theme: Theme,
+    pub position: Position,
+    /// Tones at the start and the end of a dictation.
+    pub sounds: bool,
+    /// No motion, even if the system allows it.
+    pub still: bool,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -58,6 +101,7 @@ pub struct Settings {
     pub style: u32,
     pub hotkey: Combination,
     pub hotkey_mode: Mode,
+    pub general: General,
 }
 
 impl Default for Settings {
@@ -79,6 +123,7 @@ impl Default for Settings {
             style: STANDARD,
             hotkey: Combination::default(),
             hotkey_mode: Mode::default(),
+            general: General::default(),
         }
     }
 }

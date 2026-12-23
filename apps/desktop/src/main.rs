@@ -5,6 +5,7 @@ compile_error!("The desktop scaffold supports only Windows so far.");
 
 mod accounts;
 mod audio;
+mod autostart;
 mod desk;
 mod hotkey;
 mod platform;
@@ -18,7 +19,7 @@ use hotkey::{Action, Mode};
 use platform::{Inserted, Window, ACTIVE, CORRECTING};
 use provider::Correcting;
 use serde::Serialize;
-use settings::{Corrector, Model, Service, Speech};
+use settings::{Corrector, General, Model, Service, Speech, Theme};
 use sona_core::{Correction, Error, Outcome, Phase, Session, Snapshot, Transcriber, FRAME_SAMPLES};
 use sona_texts::Texts;
 use std::path::PathBuf;
@@ -49,6 +50,7 @@ enum State {
 struct View<'a> {
     state: State,
     text: &'a str,
+    general: General,
 }
 
 /// Frames of 20 ms per bar of the level meter.
@@ -70,7 +72,17 @@ impl Overlay {
         if cfg!(debug_assertions) {
             eprintln!("{state:?}");
         }
-        let _ = self.app.emit("overlay", View { state, text });
+        let general = self.general();
+        let view = View {
+            state,
+            text,
+            general,
+        };
+        let _ = self.app.emit("overlay", view);
+    }
+
+    fn general(&self) -> General {
+        self.app.state::<Arc<Desk>>().general()
     }
 
     /// Red as soon as the microphone delivers. Until the provider is connected the audio is queued.
@@ -366,6 +378,33 @@ async fn use_hotkey_mode(app: AppHandle, desk: Shared<'_>, mode: Mode) -> Result
     Ok(())
 }
 
+fn apply_theme(app: &AppHandle, theme: Theme) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.set_theme(match theme {
+            Theme::System => None,
+            Theme::Light => Some(tauri::Theme::Light),
+            Theme::Dark => Some(tauri::Theme::Dark),
+        });
+    }
+}
+
+#[tauri::command]
+async fn use_general(app: AppHandle, desk: Shared<'_>, general: General) -> Result<(), Code> {
+    desk.use_general(general)?;
+    apply_theme(&app, general.theme);
+    Ok(())
+}
+
+#[tauri::command]
+async fn autostart() -> Result<bool, Code> {
+    autostart::enabled()
+}
+
+#[tauri::command]
+async fn use_autostart(on: bool) -> Result<(), Code> {
+    autostart::set(on)
+}
+
 #[tauri::command]
 fn discard_last(desk: Shared<'_>) {
     desk.discard();
@@ -397,7 +436,7 @@ async fn run(overlay: Overlay, desk: Arc<Desk>, mut actions: UnboundedReceiver<A
         desk.changed();
         let target = Window::foreground();
         overlay.set(State::Connecting, "");
-        overlay.window.show_near(target);
+        overlay.window.show_near(target, overlay.general().position);
         let result = match &providers.transcriber {
             Ok(provider) => record(&overlay, provider.clone(), &mut actions).await,
             Err(code) => Some(Err(*code)),
@@ -421,7 +460,8 @@ async fn run(overlay: Overlay, desk: Arc<Desk>, mut actions: UnboundedReceiver<A
         let done = match result {
             Ok((text, uncorrected)) => {
                 desk.keep(&text);
-                let insert = move || platform::insert(&text, target, owner);
+                let insertion = overlay.general().insertion;
+                let insert = move || platform::insert(&text, insertion, target, owner);
                 tauri::async_runtime::spawn_blocking(insert)
                     .await
                     .unwrap_or_else(|e| Err(e.to_string()))
@@ -509,6 +549,9 @@ fn main() {
             record_hotkey,
             cancel_recording,
             use_hotkey_mode,
+            use_general,
+            autostart,
+            use_autostart,
             discard_last
         ])
         .on_window_event(|window, event| {
@@ -572,6 +615,7 @@ fn main() {
             app.manage(desk.clone());
             desk.apply_hotkey();
             show_hotkey(app.handle(), &desk);
+            apply_theme(app.handle(), desk.general().theme);
             // Until the providers are ready, the overlay says so.
             let loading = desk.clone();
             tauri::async_runtime::spawn(async move { loading.reload().await });

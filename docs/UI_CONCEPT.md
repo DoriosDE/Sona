@@ -272,7 +272,7 @@ Festgehalten in [ADR-008](DECISIONS.md#adr-008--hotkey-wayland-und-zwischenablag
 ## Offene Fragen
 
 1. **Vorschau im Overlay oder im Feld.** Das Overlay zeigt die Vorschau. Ein Einfügen in Echtzeit ins Zielfeld ist fehleranfällig (Korrekturen, Fensterwechsel) und bleibt außerhalb des Umfangs. Eingefügt wird erst der bestätigte Text.
-2. **Overlay-Position.** Unten mittig als Standard, später wählbar (unten, oben, am Cursor)?
+2. **Overlay-Position.** Unten mittig ist Standard, oben mittig wählbar. Später auch am Cursor?
 3. **Eigene Marke.** Ein eigenes Erscheinungsbild von Sona (Logo, Akzentfarbe) ist noch nicht entworfen.
 4. **Kontingent bei OpenAI.** Bei Plus teilen sich alle Apps ein Fünf-Stunden-Kontingent. Soll Sona den Verbrauch anzeigen, sofern die Schnittstelle ihn liefert, oder nur den Fehler bei Erschöpfung?
 5. **Mehrsprachiges Diktat.** Wechsel der Diktiersprache per Overlay-Chip oder nur in den Einstellungen?

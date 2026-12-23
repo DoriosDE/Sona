@@ -10,6 +10,7 @@
   <button data-page="speech" data-t="account.speech"></button>
   <button data-page="correction" data-t="account.correction"></button>
   <button data-page="shortcut" data-t="hotkey.title"></button>
+  <button data-page="general" data-t="general.title"></button>
   <div class="version" id="version"></div>
 </nav>
 <main>
@@ -73,6 +74,19 @@
     <div class="card options" id="modes" role="radiogroup" data-t-label="hotkey.mode"></div>
     <p class="note" data-t="hotkey.note"></p>
     <p class="note" data-t="hotkey.blocks"></p>
+  </section>
+  <section id="general" hidden>
+    <h1 data-t="general.title"></h1>
+    <p class="lead" data-t="general.lead"></p>
+    <div class="card rows">
+      <label class="row"><span><b data-t="general.autostart"></b><small data-t="general.autostart-detail"></small></span><input type="checkbox" role="switch" id="autostart"></label>
+      <label class="row"><span><b data-t="general.insertion"></b><small data-t="general.insertion-detail"></small></span><select id="insertion"><option value="paste" data-t="general.insertion-paste"></option><option value="type" data-t="general.insertion-type"></option><option value="copy" data-t="general.insertion-copy"></option></select></label>
+      <label class="row"><span><b data-t="general.theme"></b></span><select id="theme"><option value="system" data-t="general.theme-system"></option><option value="light" data-t="general.theme-light"></option><option value="dark" data-t="general.theme-dark"></option></select></label>
+      <label class="row"><span><b data-t="general.position"></b></span><select id="position"><option value="bottom" data-t="general.position-bottom"></option><option value="top" data-t="general.position-top"></option></select></label>
+      <label class="row"><span><b data-t="general.sounds"></b><small data-t="general.sounds-detail"></small></span><input type="checkbox" role="switch" id="sounds"></label>
+      <label class="row"><span><b data-t="general.still"></b><small data-t="general.still-detail"></small></span><input type="checkbox" role="switch" id="still"></label>
+    </div>
+    <p class="note warn" id="autostartNote" role="status"></p>
   </section>
   <section id="style" hidden>
     <h1 id="styleTitle"></h1>

@@ -106,7 +106,7 @@ Oberfläche und Bedienung: [UI-Konzept](docs/UI_CONCEPT.md).
 - [ ] Unterstützung von macOS und Linux (Windows ist umgesetzt)
 - [x] Schutz vor versehentlichem Einfügen nach Fensterwechsel
 - [x] Zwischenablage als Rückfall nach ADR-008
-- [ ] Konfigurierbare Einfügemethode
+- [x] Konfigurierbare Einfügemethode
 - [ ] Wayland über die Portale `GlobalShortcuts` und `RemoteDesktop` mit Rückfällen nach ADR-008
 
 ### v0.4.3 – Einstellungen und Providerverwaltung
@@ -116,7 +116,7 @@ Oberfläche und Bedienung: [UI-Konzept](docs/UI_CONCEPT.md).
 - [ ] Mikrofon- und Sprachauswahl
 - [ ] Vosk-Modellverwaltung: Sprachmodelle für weitere Sprachen zur Laufzeit herunterladen, für Android und Desktop. Umsetzung in Rust in `sona-vosk`. Bisher ist nur das deutsche Modell in der APK enthalten.
 - [x] Konfigurierbare Hotkeys in der Oberfläche
-- [ ] Autostart
+- [x] Autostart
 
 ### v0.5.0 – Distribution
 

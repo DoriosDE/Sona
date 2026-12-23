@@ -39,4 +39,10 @@ body { display: flex; align-items: flex-end; justify-content: center; font: 13px
 #cancel svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
 @keyframes wait { to { opacity: .35; } }
 @keyframes appear { from { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .pill { transition: none !important; } .dot, .sparkle, #preview span { animation: none !important; } }
+[data-position=top] body { align-items: flex-start; }
+[data-position=top] .pill { margin: 8px 0 0; }
+/* Without motion one level fills up calmly instead of the running bars. */
+.still .pill { transition: none !important; }
+.still :is(.dot, .sparkle, #preview span) { animation: none !important; }
+.still .bars b { display: none; }
+.still .bars::before { content: ""; width: 6px; height: 18px; border-radius: 3px; background: linear-gradient(to top, currentColor var(--level, 0%), rgb(255 255 255 / .2) 0); }

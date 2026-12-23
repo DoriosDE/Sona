@@ -3,7 +3,7 @@ use crate::accounts::Accounts;
 use crate::hotkey::{Combination, Mode};
 use crate::platform::{self, Window, ACTIVE};
 use crate::provider::{self, Providers};
-use crate::settings::{Corrector, Model, Service, Settings, Speech, Style};
+use crate::settings::{Corrector, General, Model, Service, Settings, Speech, Style};
 use crate::{session_code, Code};
 use serde::Serialize;
 use sona_anthropic::AnthropicOAuth;
@@ -53,6 +53,7 @@ pub struct View {
     /// Only the keys.
     keys: String,
     hotkey_mode: Mode,
+    general: General,
     notice: Option<Code>,
     speech: Speech,
     /// None while the correction is off.
@@ -240,6 +241,19 @@ impl Desk {
         self.change_hotkey(|settings| settings.hotkey_mode = mode)
     }
 
+    pub fn general(&self) -> General {
+        lock(&self.choice).general
+    }
+
+    pub fn use_general(&self, general: General) -> Result<(), Code> {
+        let stored = self.store(|settings| {
+            settings.general = general;
+            Ok(())
+        });
+        self.changed();
+        stored
+    }
+
     /// What to do for a dictation, such as "Hold Ctrl + Win".
     pub fn hotkey(&self) -> String {
         let choice = lock(&self.choice);
@@ -370,6 +384,7 @@ impl Desk {
             hotkey: self.hotkey(),
             keys: settings.hotkey.label(&self.texts),
             hotkey_mode: settings.hotkey_mode,
+            general: settings.general,
             notice: *lock(&self.notice),
             speech: settings.speech,
             corrector: settings.correct.then_some(settings.corrector),

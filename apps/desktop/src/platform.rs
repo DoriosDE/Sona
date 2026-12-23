@@ -1,5 +1,6 @@
 //! Windows: keyboard hook, foreground window, clipboard and paste.
 use crate::hotkey::{self, Action, Combination, Hotkey, Key, Mode, Recorder};
+use crate::settings::{Insertion, Position};
 use crate::Code;
 use std::ptr::{null, null_mut};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -216,15 +217,24 @@ pub fn listen(actions: UnboundedSender<Action>) -> Result<(), String> {
 }
 
 fn send_keys(keys: &[(u16, bool)]) -> bool {
-    let inputs: Vec<INPUT> = keys
+    let strokes: Vec<Stroke> = keys.iter().map(|&(vk, down)| (vk, 0, down)).collect();
+    send(&strokes)
+}
+
+/// Virtual key, or 0 and a UTF-16 unit. Then whether it goes down.
+type Stroke = (u16, u16, bool);
+
+fn send(strokes: &[Stroke]) -> bool {
+    let inputs: Vec<INPUT> = strokes
         .iter()
-        .map(|&(vk, down)| INPUT {
+        .map(|&(vk, unit, down)| INPUT {
             r#type: INPUT_KEYBOARD,
             Anonymous: INPUT_0 {
                 ki: KEYBDINPUT {
                     wVk: vk,
-                    wScan: 0,
-                    dwFlags: if down { 0 } else { KEYEVENTF_KEYUP },
+                    wScan: unit,
+                    dwFlags: if vk == 0 { KEYEVENTF_UNICODE } else { 0 }
+                        | if down { 0 } else { KEYEVENTF_KEYUP },
                     time: 0,
                     dwExtraInfo: OWN,
                 },
@@ -275,8 +285,8 @@ impl Window {
         unsafe { SetForegroundWindow(self.hwnd()) };
     }
 
-    /// Shows the window at the bottom centre of the screen that shows `target`.
-    pub fn show_near(self, target: Window) {
+    /// Shows the window at the bottom or top centre of the screen that shows `target`.
+    pub fn show_near(self, target: Window, position: Position) {
         const KEEP: u32 = SWP_NOACTIVATE | SWP_NOSIZE;
         unsafe {
             let mut info: MONITORINFO = std::mem::zeroed();
@@ -292,7 +302,10 @@ impl Window {
                 GetWindowRect(self.hwnd(), &mut own);
                 let (width, height) = (own.right - own.left, own.bottom - own.top);
                 let x = area.left + (area.right - area.left - width) / 2;
-                let y = area.bottom - height - height / 4;
+                let y = match position {
+                    Position::Bottom => area.bottom - height - height / 4,
+                    Position::Top => area.top + height / 4,
+                };
                 SetWindowPos(self.hwnd(), HWND_TOPMOST, x, y, 0, 0, flags);
             }
         }
@@ -310,14 +323,57 @@ pub enum Inserted {
     Clipboard,
 }
 
-/// Pastes into `target` and restores the clipboard. Blocks for about half a second.
-pub fn insert(text: &str, target: Window, owner: Window) -> Result<Inserted, String> {
-    // Held keys would turn Ctrl + V into another shortcut.
-    let released = wait(Duration::from_millis(1500), || {
-        ![VK_CONTROL, VK_LWIN, VK_RWIN, VK_SHIFT, VK_MENU]
+/// The keys that write one character.
+fn strokes(c: char) -> Vec<Stroke> {
+    match c {
+        '\r' => vec![],
+        // Enter alone would send the message in a chat.
+        '\n' => vec![
+            (VK_SHIFT, 0, true),
+            (VK_RETURN, 0, true),
+            (VK_RETURN, 0, false),
+            (VK_SHIFT, 0, false),
+        ],
+        // Tab would move to the next field.
+        '\t' => strokes(' '),
+        c => c
+            .encode_utf16(&mut [0; 2])
             .iter()
-            .any(|vk| is_down(*vk))
-    });
+            .flat_map(|&unit| [(0, unit, true), (0, unit, false)])
+            .collect(),
+    }
+}
+
+/// Stops as soon as another window comes to the front.
+fn type_text(text: &str, target: Window) -> bool {
+    let characters: Vec<_> = text.chars().map(strokes).collect();
+    characters.chunks(16).all(|part| {
+        let sent = Window::foreground() == target && send(&part.concat());
+        // Leaves the program time to read, so that a change of the window is noticed early.
+        sleep(Duration::from_millis(10));
+        sent
+    })
+}
+
+/// Brings the text into `target`. If that is unsafe or fails, it waits in the clipboard. Pasting
+/// restores the clipboard and blocks for about half a second.
+pub fn insert(
+    text: &str,
+    insertion: Insertion,
+    target: Window,
+    owner: Window,
+) -> Result<Inserted, String> {
+    // Held keys would turn Ctrl + V into another shortcut.
+    let released = insertion == Insertion::Copy
+        || wait(Duration::from_millis(1500), || {
+            ![VK_CONTROL, VK_LWIN, VK_RWIN, VK_SHIFT, VK_MENU]
+                .iter()
+                .any(|vk| is_down(*vk))
+        });
+    let safe = || released && target.0 != 0 && Window::foreground() == target;
+    if insertion == Insertion::Type && safe() && type_text(text, target) {
+        return Ok(Inserted::Pasted);
+    }
     let before = {
         let clipboard = Clipboard::open(owner)?;
         let before = clipboard.save();
@@ -325,10 +381,10 @@ pub fn insert(text: &str, target: Window, owner: Window) -> Result<Inserted, Str
         before
     };
     let ours = unsafe { GetClipboardSequenceNumber() };
-    let safe = released && target.0 != 0 && Window::foreground() == target;
     let v = b'V' as u16;
     let ctrl = VK_CONTROL;
-    if !safe || !send_keys(&[(ctrl, true), (v, true), (v, false), (ctrl, false)]) {
+    let paste = insertion == Insertion::Paste && safe();
+    if !paste || !send_keys(&[(ctrl, true), (v, true), (v, false), (ctrl, false)]) {
         return Ok(Inserted::Clipboard);
     }
     // Applications read the clipboard some time after the key press.
@@ -454,4 +510,21 @@ fn put(format: u32, bytes: &[u8]) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn typing_never_submits_or_leaves_the_field() {
+        assert_eq!(strokes('ü'), [(0, 0xFC, true), (0, 0xFC, false)]);
+        let emoji: Vec<u16> = strokes('😀').iter().map(|stroke| stroke.1).collect();
+        assert_eq!(emoji, [0xD83D, 0xD83D, 0xDE00, 0xDE00]);
+        let line = strokes('\n');
+        assert_eq!(line.first(), Some(&(VK_SHIFT, 0, true)));
+        assert_eq!(line.last(), Some(&(VK_SHIFT, 0, false)));
+        assert!(strokes('\r').is_empty());
+        assert_eq!(strokes('\t'), strokes(' '));
+    }
 }

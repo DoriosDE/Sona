@@ -6,6 +6,8 @@ const ACCOUNTS = {
 };
 // Shown as recommended, never chosen by Sona.
 const RECOMMENDED = 'gpt-6.1-terra';
+const CHOICES = ['insertion', 'theme', 'position'];
+const SWITCHES = ['sounds', 'still'];
 let view;
 let asked = 0;
 const cards = {};
@@ -213,7 +215,41 @@ function render() {
   renderSpeech();
   renderCorrection();
   renderShortcut();
+  renderGeneral();
   Object.keys(ACCOUNTS).forEach(renderAccount);
+}
+
+function renderGeneral() {
+  for (const name of CHOICES) $(name).value = view.general[name];
+  for (const name of SWITCHES) $(name).checked = view.general[name];
+  const still = view.general.still || matchMedia('(prefers-reduced-motion: reduce)').matches;
+  document.documentElement.classList.toggle('still', still);
+}
+
+function saveGeneral() {
+  const general = {};
+  for (const name of CHOICES) general[name] = $(name).value;
+  for (const name of SWITCHES) general[name] = $(name).checked;
+  change('use_general', { general });
+}
+
+/** Sona does not store this. It can also be changed in the Task Manager. */
+async function readAutostart() {
+  try {
+    $('autostart').checked = await invoke('autostart');
+  } catch {
+    $('autostartNote').textContent = t('general.autostart-failed');
+  }
+}
+
+async function useAutostart() {
+  $('autostartNote').textContent = '';
+  try {
+    await invoke('use_autostart', { on: $('autostart').checked });
+  } catch {
+    $('autostartNote').textContent = t('general.autostart-failed');
+  }
+  await readAutostart();
 }
 
 async function refresh() {
@@ -396,6 +432,10 @@ for (const [mode, key] of [['both', 'both'], ['hold', 'hold-only'], ['toggle', '
 }
 $('record').addEventListener('click', record);
 window.addEventListener('blur', () => recording && invoke('cancel_recording'));
+for (const name of [...CHOICES, ...SWITCHES]) $(name).addEventListener('change', saveGeneral);
+$('autostart').addEventListener('change', useAutostart);
+window.addEventListener('focus', readAutostart);
+readAutostart();
 $('newStyle').addEventListener('click', () => editStyle());
 $('styleForm').addEventListener('submit', saveStyle);
 $('styleBack').addEventListener('click', () => go('correction'));
