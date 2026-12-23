@@ -104,6 +104,7 @@ function Start-Sona {
     # Die Testeinstellungen nennen beim ersten Start kein Modell. Das geladene bleibt für den nächsten Lauf und für Sona selbst liegen.
     [void](Wait-Until 30 { Invoke-Page "return typeof view !== 'undefined' && !!view && view.problem !== 'loading'" })
     if ((Invoke-Page 'return view.problem') -eq 'model') { Select-Model }
+    Assert-Equal 'UTF-8 für Modellpfade mit Umlauten' ([Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes("$root/target/debug/sona-desktop.exe")).Contains('>UTF-8</activeCodePage>')) $true
     # Solange das Modell lädt, lehnt Sona Diktate ab.
     $loading = Get-Date
     if (-not (Wait-Until 60 { Invoke-Page "return typeof view !== 'undefined' && !!view && !view.problem" })) {
@@ -143,6 +144,13 @@ function Test-Models {
     Invoke-Page "voskModels['$french'].radio.click()"
     Wait-Page 'Französisch gewählt und bereit' "$model.chosen && !view.problem" 60
     Assert-Equal 'Wechsel gespeichert' (Read-Settings).vosk_model $french
+    # Der Testsatz ist deutsch. Hier zählt nur, dass Vosk mit dem Modell einen Text liefert.
+    Invoke-Page "await go('start'); document.getElementById('try').value = ''"
+    Open-Window
+    Invoke-Page "document.getElementById('try').focus()"
+    Send-Tap $hotkey
+    Wait-Page 'Diktat mit dem französischen Modell' "document.getElementById('try').value.trim()" 45
+    Invoke-Page "document.getElementById('try').value = ''; await go('speech')"
     Invoke-Page "voskModels['$german'].radio.click()"
     Wait-Page 'Zurück zu Deutsch' "!$model.chosen && !view.problem" 60
     Invoke-Page "voskModels['$french'].more.click()"
@@ -233,6 +241,8 @@ $voice.Speak('Wir treffen uns am Dienstag, nein, am Mittwoch um fünf Uhr.')
 $voice.Dispose()
 
 $environment = @{
+    # Die DLLs müssen ohne Variable neben dem Programm gefunden werden.
+    SONA_VOSK_LIBRARY          = $null
     SONA_AUDIO_FILE            = "$base.wav"
     SONA_DEBUG_PORT            = "$port"
     # Eine eigene Datei: Bis auf das Kürzel gelten die Standardwerte, also Vosk ohne Korrektur.

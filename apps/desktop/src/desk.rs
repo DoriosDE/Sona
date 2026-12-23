@@ -388,12 +388,13 @@ impl Desk {
         }
     }
 
-    /// Refuses the model that Vosk is using.
+    /// Refuses the model that Vosk is using, unless Vosk cannot load it. Then a new download helps.
     pub fn delete_model(&self, name: &str) -> Result<(), Code> {
         let model = VoskModel::find(name).ok_or("model")?;
+        let broken = self.providers().transcriber.as_ref().err() == Some(&"model");
         self.store(|settings| {
             if settings.vosk_model.as_deref() == Some(name) {
-                if settings.speech == Speech::Vosk {
+                if settings.speech == Speech::Vosk && !broken {
                     return Err("in-use");
                 }
                 settings.vosk_model = None;
@@ -711,6 +712,20 @@ mod tests {
         assert_eq!(desk.delete_model(name), Ok(()));
         let listed = model(desk.view().await);
         assert!(!listed.installed && !listed.chosen);
+        assert_eq!(Settings::load(&dir.file()).unwrap().vosk_model, None);
+    }
+
+    #[tokio::test]
+    async fn a_model_that_vosk_cannot_load_can_be_deleted() {
+        let name = "vosk-model-small-fr-0.22";
+        let settings = Settings {
+            vosk_model: Some(name.into()),
+            ..Settings::default()
+        };
+        let (desk, dir) = desk("broken-vosk-model", settings);
+        install(&dir, name);
+        *lock(&desk.providers) = Arc::new(Providers::failed("model"));
+        assert_eq!(desk.delete_model(name), Ok(()));
         assert_eq!(Settings::load(&dir.file()).unwrap().vosk_model, None);
     }
 

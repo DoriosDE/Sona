@@ -141,8 +141,8 @@ function renderVoskModels() {
     option.more.dataset.action = action;
     option.more.textContent = t(action === 'download' ? 'vosk.download' : `dialog.${action}`);
     option.more.setAttribute('aria-label', `${option.name.textContent}: ${option.more.textContent}`);
-    // Vosk needs the model it is using.
-    option.more.disabled = action === 'delete' ? model.chosen && view.speech === 'vosk' : action === 'download' && loading;
+    // Vosk needs the model it is using, unless it cannot load it.
+    option.more.disabled = action === 'delete' ? model.chosen && view.speech === 'vosk' && view.problem !== 'model' : action === 'download' && loading;
   }
   $('noModel').hidden = view.problem !== 'model';
 }

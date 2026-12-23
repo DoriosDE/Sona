@@ -64,10 +64,17 @@ fn left(models: &Models) -> Vec<String> {
 
 #[test]
 fn the_catalog_is_consistent() {
+    let (models, _dir) = models(String::new());
     for model in &MODELS {
         assert_eq!(Model::find(model.name), Some(model));
         assert_eq!(model.sha256.len(), 64, "{}", model.name);
-        assert_eq!(model.code().len(), 2, "{}", model.name);
+        for file in ["am/final.mdl", "conf/model.conf"] {
+            let file = models.directory.join(model.name).join(file);
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(file, "").unwrap();
+        }
+        // A dictation starts only if both agree.
+        assert_eq!(models.spec(model).unwrap().language(), model.code());
         assert_eq!(MODELS.iter().filter(|m| m.name == model.name).count(), 1);
     }
     assert_eq!(Model::find("../settings"), None);
