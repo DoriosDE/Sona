@@ -2,14 +2,15 @@
 use crate::accounts::Accounts;
 use crate::platform::{self, ACTIVE};
 use crate::provider::{self, Providers};
-use crate::settings::{Corrector, Service, Settings, Speech};
+use crate::settings::{Corrector, Model, Service, Settings, Speech, Style};
 use crate::{session_code, Code};
 use serde::Serialize;
 use sona_anthropic::AnthropicOAuth;
-use sona_core::{AuthStatus, Error};
-use sona_openai::OpenAiOAuth;
+use sona_core::{correction_prompt, AuthStatus, Error};
+use sona_openai::{OpenAiCorrector, OpenAiOAuth};
 use sona_texts::Texts;
 use std::future::Future;
+use std::path::PathBuf;
 use std::sync::{atomic::Ordering, Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 use tokio::sync::oneshot;
@@ -28,8 +29,13 @@ struct Waiting {
 pub struct Desk {
     accounts: Accounts,
     hotkey: String,
-    /// The error keeps every dictation from starting, for example a wrong hotkey.
-    choice: Mutex<Result<Settings, Code>>,
+    /// Keeps every dictation from starting, for example a wrong hotkey.
+    blocked: Option<Code>,
+    /// Where the choice is stored.
+    file: PathBuf,
+    choice: Mutex<Settings>,
+    /// What went wrong with the file: "unreadable" or "unsaved". The next save clears it.
+    notice: Mutex<Option<Code>>,
     providers: Mutex<Arc<Providers>>,
     /// One reload at a time, so the last one sees the last choice.
     reloading: tokio::sync::Mutex<()>,
@@ -44,9 +50,17 @@ pub struct Desk {
 pub struct View {
     version: &'static str,
     hotkey: String,
-    speech: Option<Speech>,
+    notice: Option<Code>,
+    speech: Speech,
     /// None while the correction is off.
     corrector: Option<Corrector>,
+    /// Stays chosen while the correction is off.
+    chosen_corrector: Corrector,
+    openai_model: Option<Model>,
+    /// With the texts to show, in the language of the window.
+    styles: Vec<Style>,
+    style: u32,
+    /// Name of the model that corrects.
     model: Option<String>,
     problem: Option<Code>,
     correction_problem: Option<Code>,
@@ -61,13 +75,20 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-fn account(status: sona_core::Result<AuthStatus>) -> Code {
+fn account_code(status: sona_core::Result<AuthStatus>) -> Code {
     match status {
         Ok(AuthStatus::SignInRequired) => "expired",
         Ok(_) => "in",
         Err(Error::Unauthorized) => "out",
         Err(e) => session_code(&e),
     }
+}
+
+fn has_model(settings: &Settings) -> Result<(), Code> {
+    if settings.corrector == Corrector::OpenAi && settings.openai_model.is_none() {
+        return Err("model");
+    }
+    Ok(())
 }
 
 fn sign_in_code(e: &Error) -> Code {
@@ -87,13 +108,24 @@ impl Desk {
     pub fn new(
         accounts: Accounts,
         hotkey: String,
-        choice: Result<Settings, Code>,
+        blocked: Option<Code>,
+        file: PathBuf,
         changed: impl Fn() + Send + Sync + 'static,
     ) -> Self {
+        let (choice, notice) = match Settings::load(&file) {
+            Ok(settings) => (settings, None),
+            Err(e) => {
+                eprintln!("{}: {e}", file.display());
+                (Settings::default(), Some("unreadable"))
+            }
+        };
         Self {
             accounts,
             hotkey,
+            blocked,
+            file,
             choice: Mutex::new(choice),
+            notice: Mutex::new(notice),
             providers: Mutex::new(Arc::new(Providers::failed("loading"))),
             reloading: tokio::sync::Mutex::default(),
             waiting: Mutex::default(),
@@ -124,9 +156,9 @@ impl Desk {
     /// Creates the providers for the current choice and accounts.
     pub async fn reload(&self) {
         let _one = self.reloading.lock().await;
-        let choice = lock(&self.choice).clone();
-        let providers = match choice {
-            Ok(settings) => {
+        let settings = lock(&self.choice).clone();
+        let providers = match self.blocked {
+            None => {
                 // Reading the model again would take seconds.
                 let vosk = self.providers().vosk();
                 if settings.speech == Speech::Vosk && vosk.is_none() {
@@ -135,29 +167,181 @@ impl Desk {
                 }
                 provider::load(&settings, &self.accounts, vosk).await
             }
-            Err(code) => Providers::failed(code),
+            Some(code) => Providers::failed(code),
         };
         *lock(&self.providers) = Arc::new(providers);
         self.changed();
     }
 
+    fn save(&self, settings: &Settings) -> Result<(), Code> {
+        let saved = settings.save(&self.file).map_err(|e| {
+            eprintln!("{}: {e}", self.file.display());
+            "unsaved"
+        });
+        *lock(&self.notice) = saved.err();
+        saved
+    }
+
+    /// Saves first, so the window never shows a choice that a restart would lose.
+    fn store(&self, edit: impl FnOnce(&mut Settings) -> Result<(), Code>) -> Result<(), Code> {
+        let mut choice = lock(&self.choice);
+        let mut new = choice.clone();
+        edit(&mut new)?;
+        self.save(&new)?;
+        *choice = new;
+        Ok(())
+    }
+
+    /// Applies from the next dictation.
+    async fn change(
+        &self,
+        edit: impl FnOnce(&mut Settings) -> Result<(), Code>,
+    ) -> Result<(), Code> {
+        let stored = self.store(edit);
+        // Loading Vosk takes seconds. The window shows the choice at once.
+        self.changed();
+        stored?;
+        self.reload().await;
+        Ok(())
+    }
+
+    async fn account(&self, service: Service) -> Code {
+        account_code(match service {
+            Service::OpenAi => {
+                let client = self.accounts.openai().await;
+                client.map(|c| *c.auth_status().borrow())
+            }
+            Service::Anthropic => {
+                let client = self.accounts.anthropic().await;
+                client.map(|c| *c.auth_status().borrow())
+            }
+        })
+    }
+
+    async fn need(&self, service: Option<Service>) -> Result<(), Code> {
+        match service {
+            Some(service) if self.account(service).await != "in" => Err("account"),
+            _ => Ok(()),
+        }
+    }
+
+    pub async fn use_speech(&self, speech: Speech) -> Result<(), Code> {
+        self.need(speech.service()).await?;
+        self.change(|settings| {
+            settings.speech = speech;
+            Ok(())
+        })
+        .await
+    }
+
+    /// Switching off always works.
+    pub async fn use_correction(&self, on: bool) -> Result<(), Code> {
+        if on {
+            let corrector = lock(&self.choice).corrector;
+            self.need(corrector.service()).await?;
+        }
+        self.change(|settings| {
+            if on {
+                has_model(settings)?;
+            }
+            settings.correct = on;
+            Ok(())
+        })
+        .await
+    }
+
+    pub async fn use_corrector(&self, corrector: Corrector) -> Result<(), Code> {
+        self.need(corrector.service()).await?;
+        self.change(|settings| {
+            settings.corrector = corrector;
+            has_model(settings)
+        })
+        .await
+    }
+
+    /// Models of the ChatGPT account, in its order.
+    pub async fn models(&self) -> Result<Vec<Model>, Code> {
+        let client = self.accounts.openai().await.map_err(|e| session_code(&e))?;
+        let models = OpenAiCorrector::models(&client).await.map_err(|e| {
+            // The account may have been refused.
+            self.changed();
+            session_code(&e)
+        })?;
+        Ok(models
+            .into_iter()
+            .map(|model| Model {
+                settings: model.settings(),
+                slug: model.slug,
+                name: model.display_name,
+            })
+            .collect())
+    }
+
+    /// Also makes OpenAI correct.
+    pub async fn use_model(&self, model: Model) -> Result<(), Code> {
+        self.need(Some(Service::OpenAi)).await?;
+        self.change(|settings| {
+            settings.openai_model = Some(model);
+            settings.corrector = Corrector::OpenAi;
+            Ok(())
+        })
+        .await
+    }
+
+    pub async fn use_style(&self, id: u32) -> Result<(), Code> {
+        self.change(|settings| {
+            if !settings.styles.iter().any(|style| style.id == id) {
+                return Err("style-missing");
+            }
+            settings.style = id;
+            Ok(())
+        })
+        .await
+    }
+
+    pub async fn save_style(&self, id: Option<u32>, name: &str, text: &str) -> Result<(), Code> {
+        self.change(|settings| settings.save_style(id, name, text))
+            .await
+    }
+
+    pub async fn delete_style(&self, id: u32) -> Result<(), Code> {
+        self.change(|settings| {
+            settings.delete_style(id);
+            Ok(())
+        })
+        .await
+    }
+
     pub async fn view(&self) -> View {
-        let openai = self.accounts.openai().await;
-        let anthropic = self.accounts.anthropic().await;
-        let settings = lock(&self.choice).clone().ok();
+        let openai = self.account(Service::OpenAi).await;
+        let anthropic = self.account(Service::Anthropic).await;
+        let settings = lock(&self.choice).clone();
+        let language = provider::window_language();
         let providers = self.providers();
         let correcting = providers.correcting.as_ref();
         View {
             version: env!("CARGO_PKG_VERSION"),
             hotkey: self.hotkey.clone(),
-            speech: settings.as_ref().map(|s| s.speech),
-            corrector: settings.filter(|s| s.correct).map(|s| s.corrector),
+            notice: *lock(&self.notice),
+            speech: settings.speech,
+            corrector: settings.correct.then_some(settings.corrector),
+            chosen_corrector: settings.corrector,
+            openai_model: settings.openai_model,
+            styles: settings
+                .styles
+                .into_iter()
+                .map(|style| Style {
+                    text: correction_prompt(&style.text, language).to_owned(),
+                    ..style
+                })
+                .collect(),
+            style: settings.style,
             model: correcting.and_then(|c| Some(c.as_ref().ok()?.model.clone())),
             problem: providers.transcriber.as_ref().err().copied(),
             correction_problem: correcting.and_then(|c| c.as_ref().err().copied()),
             active: ACTIVE.load(Ordering::SeqCst),
-            openai: account(openai.map(|c| *c.auth_status().borrow())),
-            anthropic: account(anthropic.map(|c| *c.auth_status().borrow())),
+            openai,
+            anthropic,
             waiting: lock(&self.waiting).as_ref().map(|w| w.service),
             last: lock(&self.last).clone(),
         }
@@ -267,9 +451,9 @@ impl Desk {
         };
         if revoked.is_ok() {
             let mut choice = lock(&self.choice);
-            if let Ok(settings) = choice.as_mut() {
-                *settings = std::mem::take(settings).without(service);
-            }
+            *choice = choice.clone().without(service);
+            // The account is gone in any case. The window tells if the file still names it.
+            let _ = self.save(&choice);
         }
         self.reload().await;
         revoked.map_err(|e| session_code(&e))
@@ -279,10 +463,24 @@ impl Desk {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::accounts::tests::accounts;
+    use crate::accounts::tests::{accounts, sign_in_anthropic};
+    use crate::settings::tests::Dir;
 
-    fn desk(choice: Result<Settings, Code>) -> Desk {
-        Desk::new(accounts(), String::new(), choice, || {})
+    fn open(dir: &Dir, blocked: Option<Code>) -> Desk {
+        Desk::new(accounts(), String::new(), blocked, dir.file(), || {})
+    }
+
+    /// The directory has to outlive the desk.
+    fn desk(name: &str, settings: Settings) -> (Desk, Dir) {
+        let dir = Dir::new(name);
+        settings.save(&dir.file()).unwrap();
+        (open(&dir, None), dir)
+    }
+
+    /// A directory in place of the file makes every save fail.
+    fn break_file(dir: &Dir) {
+        std::fs::remove_file(dir.file()).unwrap();
+        std::fs::create_dir(dir.file()).unwrap();
     }
 
     fn mock() -> Settings {
@@ -296,7 +494,7 @@ mod tests {
 
     #[tokio::test]
     async fn signing_out_turns_off_what_used_the_account() {
-        let desk = desk(Ok(mock()));
+        let (desk, dir) = desk("sign-out", mock());
         assert_eq!(desk.view().await.problem, Some("loading"));
         desk.reload().await;
         let view = desk.view().await;
@@ -305,20 +503,97 @@ mod tests {
 
         assert_eq!(desk.sign_out(Service::Anthropic).await, Ok("local"));
         let view = desk.view().await;
-        assert_eq!(view.speech, Some(Speech::Mock));
+        assert_eq!(view.speech, Speech::Mock);
         assert_eq!((view.corrector, view.correction_problem), (None, None));
+        assert!(!Settings::load(&dir.file()).unwrap().correct);
     }
 
     #[tokio::test]
-    async fn a_wrong_choice_survives_a_reload() {
-        let desk = desk(Err("hotkey"));
+    async fn signing_out_applies_even_if_it_cannot_be_saved() {
+        let (desk, dir) = desk("sign-out-unsaved", mock());
+        break_file(&dir);
+        assert_eq!(desk.sign_out(Service::Anthropic).await, Ok("local"));
+        let view = desk.view().await;
+        assert_eq!((view.corrector, view.notice), (None, Some("unsaved")));
+    }
+
+    #[tokio::test]
+    async fn a_change_that_cannot_be_saved_is_not_applied() {
+        let (desk, dir) = desk("unsaved", mock());
+        break_file(&dir);
+        assert_eq!(desk.use_style(1).await, Err("unsaved"));
+        let view = desk.view().await;
+        assert_eq!((view.style, view.notice), (0, Some("unsaved")));
+        std::fs::remove_dir(dir.file()).unwrap();
+        assert_eq!(desk.use_style(1).await, Ok(()));
+        let view = desk.view().await;
+        assert_eq!((view.style, view.notice), (1, None));
+        assert_eq!(Settings::load(&dir.file()).unwrap().style, 1);
+    }
+
+    #[tokio::test]
+    async fn a_damaged_file_means_the_defaults_and_a_notice() {
+        let dir = Dir::new("notice");
+        std::fs::write(dir.file(), "{").unwrap();
+        let view = open(&dir, None).view().await;
+        assert_eq!(view.notice, Some("unreadable"));
+        assert_eq!((view.speech, view.corrector), (Speech::Vosk, None));
+    }
+
+    #[tokio::test]
+    async fn the_cloud_needs_an_account_and_openai_a_model() {
+        let settings = Settings {
+            correct: false,
+            ..mock()
+        };
+        let (desk, _dir) = desk("locks", settings);
+        assert_eq!(desk.use_speech(Speech::OpenAi).await, Err("account"));
+        assert_eq!(desk.use_speech(Speech::Anthropic).await, Err("account"));
+        assert_eq!(desk.use_corrector(Corrector::OpenAi).await, Err("account"));
+        assert_eq!(desk.use_model(Model::default()).await, Err("account"));
+        assert_eq!(desk.use_correction(true).await, Err("account"));
+        assert_eq!(desk.use_correction(false).await, Ok(()));
+
+        sign_in_anthropic(&desk.accounts).await;
+        assert_eq!(desk.use_correction(true).await, Ok(()));
+        assert_eq!(desk.view().await.corrector, Some(Corrector::Anthropic));
+
+        let mut openai = Settings {
+            corrector: Corrector::OpenAi,
+            ..mock()
+        };
+        assert_eq!(has_model(&openai), Err("model"));
+        openai.openai_model = Some(Model::default());
+        assert_eq!(has_model(&openai), Ok(()));
+    }
+
+    #[tokio::test]
+    async fn the_window_gets_the_supplied_instruction_as_text() {
+        let (desk, _dir) = desk("styles", mock());
+        let text = desk.view().await.styles[0].text.clone();
+        assert!(!text.is_empty());
+        assert_eq!(desk.save_style(Some(0), "Standard", &text).await, Ok(()));
+        assert_eq!(lock(&desk.choice).styles[0].text, "");
+        assert_eq!(desk.save_style(None, "Kurz", "Kürze.").await, Ok(()));
+        assert_eq!(desk.view().await.style, 2);
+        assert_eq!(desk.use_style(9).await, Err("style-missing"));
+        assert_eq!(desk.delete_style(2).await, Ok(()));
+        assert_eq!(desk.view().await.style, 0);
+    }
+
+    #[tokio::test]
+    async fn a_wrong_hotkey_survives_a_reload_and_keeps_the_choice() {
+        let dir = Dir::new("hotkey");
+        mock().save(&dir.file()).unwrap();
+        let desk = open(&dir, Some("hotkey"));
         desk.reload().await;
-        assert_eq!(desk.view().await.problem, Some("hotkey"));
+        let view = desk.view().await;
+        assert_eq!((view.problem, view.speech), (Some("hotkey"), Speech::Mock));
     }
 
     #[tokio::test]
     async fn one_sign_in_waits_until_it_is_cancelled() {
-        let desk = desk(Ok(mock()));
+        let (desk, _dir) = desk("cancel", mock());
         let hour = Duration::from_secs(3600);
         let first = desk.wait(Service::OpenAi, hour, |_| std::future::pending());
         let others = async {
@@ -335,7 +610,7 @@ mod tests {
 
     #[tokio::test]
     async fn the_code_reaches_the_sign_in_and_time_runs_out() {
-        let desk = desk(Ok(mock()));
+        let (desk, _dir) = desk("code", mock());
         let hour = Duration::from_secs(3600);
         let check = |code: oneshot::Receiver<String>| async {
             assert_eq!(code.await.unwrap(), "abc");
@@ -352,7 +627,7 @@ mod tests {
 
     #[tokio::test]
     async fn the_last_dictation_can_be_discarded() {
-        let desk = desk(Ok(mock()));
+        let (desk, _dir) = desk("last", mock());
         desk.keep("Hallo");
         assert_eq!(desk.view().await.last, "Hallo");
         desk.discard();

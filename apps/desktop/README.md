@@ -6,14 +6,13 @@ Sona nimmt das Standardmikrofon von Windows auf und speichert keine Aufnahme.
 
 ## Anbieter wählen
 
-Bis es Einstellungen gibt, liest Sona die Auswahl beim Start aus Umgebungsvariablen. Nach einer Änderung Sona neu starten. Sona wechselt nie von selbst zu einem anderen Anbieter. Die Diktiersprache ist Deutsch. Die Oberfläche folgt der Anzeigesprache von Windows: Deutsch oder Englisch, bei jeder anderen Sprache Englisch.
+Öffne das Fenster mit einem Doppelklick auf das Tray-Symbol oder über „Einstellungen“ im Tray-Menü. Unter „Spracherkennung“ wählst du den Anbieter. Eine Änderung gilt ab dem nächsten Diktat, ohne Neustart. Sona wechselt nie von selbst zu einem anderen Anbieter. Die Diktiersprache ist Deutsch. Die Oberfläche folgt der Anzeigesprache von Windows: Deutsch oder Englisch, bei jeder anderen Sprache Englisch.
 
-| `SONA_PROVIDER` | Erkennung | Voraussetzung |
+| Auswahl | Erkennung | Voraussetzung |
 |---|---|---|
-| nicht gesetzt oder `vosk` | lokal | Modell in `SONA_VOSK_MODEL`, Bibliothek in `SONA_VOSK_LIBRARY` oder neben dem Programm, siehe [Vosk einrichten](../../crates/sona-vosk/README.md#desktop-einrichten) |
-| `openai` | Audio geht live an OpenAI, experimentell | Anmeldung |
-| `anthropic` | Audio geht live an Anthropic, experimentell | Anmeldung und freigegebener Zugang |
-| `mock` | fester Testtext | keine |
+| Vosk (Standard) | lokal | Modell in `SONA_VOSK_MODEL`, Bibliothek in `SONA_VOSK_LIBRARY` oder neben dem Programm, siehe [Vosk einrichten](../../crates/sona-vosk/README.md#desktop-einrichten) |
+| OpenAI | Audio geht live an OpenAI, experimentell | [Anmeldung](#anmelden) |
+| Anthropic | Audio geht live an Anthropic, experimentell | [Anmeldung](#anmelden) und freigegebener Zugang |
 
 In PowerShell im Projektverzeichnis:
 
@@ -25,22 +24,19 @@ cargo run --manifest-path apps/desktop/Cargo.toml
 
 ## Korrektur einschalten
 
-Sona kann den erkannten Text vor dem Einfügen von einem Sprachmodell bereinigen lassen. Das ist standardmäßig aus und unabhängig von der Erkennung wählbar. **Mit `openai` oder `anthropic` verlässt der Text das Gerät, auch wenn Vosk lokal erkennt.** Audio geht dabei nicht an die Korrektur.
+Sona kann den erkannten Text vor dem Einfügen von einem Sprachmodell bereinigen lassen. Das ist standardmäßig aus und unabhängig von der Erkennung wählbar. **Mit OpenAI oder Anthropic verlässt der Text das Gerät, auch wenn Vosk lokal erkennt.** Audio geht dabei nicht an die Korrektur.
 
-| `SONA_CORRECTION` | Korrektur | Voraussetzung |
-|---|---|---|
-| nicht gesetzt oder `off` | keine | keine |
-| `openai` | Modell aus `SONA_CORRECTION_MODEL` | Anmeldung und Modell, es gibt keine Vorgabe |
-| `anthropic` | Claude Haiku 4.5 | Anmeldung |
-| `mock` | fester Testtext nach vier Sekunden, passend zu `SONA_PROVIDER=mock` | keine |
+Unter „Korrektur“ legst du fest:
 
-Welche Modelle dein ChatGPT-Konto anbietet, zeigt die CLI. Sona muss dabei beendet sein:
+- **Modell:** Claude Haiku 4.5 oder ein OpenAI-Modell aus deinem Konto. Beides braucht eine Anmeldung. Für OpenAI gibt es keine Vorgabe.
+- **Anweisung:** „Standard“, „Caveman“ oder eine eigene. „Standard“ lässt sich ändern, aber nicht löschen.
+- **Diktat korrigieren:** Der Schalter ist erst verfügbar, wenn Anmeldung und Modell da sind.
 
-```powershell
-cargo run -p sona-cli -- openai models --profile-dir "$env:APPDATA\de.sona.desktop\openai"
-```
+## Einstellungen
 
-Während der Korrektur nennt das Overlay das Modell. `Tab` oder „Original“ fügt sofort den erkannten Text ein, `Esc` oder ✕ verwirft das Diktat. Scheitert die Korrektur oder dauert sie länger als zehn Sekunden, fügt Sona den erkannten Text ein und nennt den Grund.
+Sona speichert die Auswahl in `%APPDATA%\de.sona.desktop\settings.json`, ohne Zugangsdaten. Ist die Datei beschädigt, gelten die Standardwerte, und eine Kopie bleibt als `settings.damaged` erhalten.
+
+Für Tests legt `SONA_SETTINGS` eine andere Datei fest. Darin lässt sich auch der Testmodus einschalten, der nichts sendet: `{"speech":"mock","correct":true,"corrector":"mock"}`.
 
 ## Kürzel wählen
 
@@ -81,18 +77,18 @@ Bei einem ungültigen Wert reagiert Sona auf `Strg + Win`, zeigt aber nur „Kü
 
 ## Anmelden
 
-Öffne das Fenster mit einem Doppelklick auf das Tray-Symbol oder über „Einstellungen“ im Tray-Menü. Unter „Konten“ meldest du dich an und ab.
+Unter „Konten“ meldest du dich an und ab.
 
 - **OpenAI:** Nach der Anmeldung im Browser ist Sona sofort verbunden. Der Versuch läuft nach 5 Minuten ab.
 - **Anthropic:** Der Browser zeigt am Ende einen Code. Kopiere ihn in das Feld in Sona. Der Versuch läuft nach 10 Minuten ab.
 
-Ein neuer Zugang gilt ab dem nächsten Diktat, ohne Neustart. „Abmelden“ schaltet nur ab, was das Konto genutzt hat: Die Erkennung wechselt zu Vosk, die Korrektur geht aus. Solange die Umgebungsvariablen gelten, kehrt die alte Auswahl beim nächsten Start zurück.
+Ein neuer Zugang gilt ab dem nächsten Diktat, ohne Neustart. „Abmelden“ schaltet nur ab, was das Konto genutzt hat: Die Erkennung wechselt zu Vosk, die Korrektur geht aus.
 
-Die Zugänge liegen in der Windows-Anmeldeinformationsverwaltung. Der Ordner `%APPDATA%\de.sona.desktop` enthält je Konto nur eine Sperrdatei.
+Die Zugänge liegen in der Windows-Anmeldeinformationsverwaltung. Der Ordner `%APPDATA%\de.sona.desktop` enthält je Konto nur eine Sperrdatei, dazu die [Einstellungen](#einstellungen).
 
 ## Ohne Sprechen testen
 
-Im Debug-Build spielt Sona statt des Mikrofons eine WAV-Datei ab, wenn `SONA_AUDIO_FILE` gesetzt ist. Alles danach läuft wie bei einem echten Diktat: Overlay, Erkennung, Korrektur und Einfügen. Mit `openai` oder `anthropic` geht der Inhalt der Datei an den Anbieter. Release-Builds ignorieren die Variable.
+Im Debug-Build spielt Sona statt des Mikrofons eine WAV-Datei ab, wenn `SONA_AUDIO_FILE` gesetzt ist. Alles danach läuft wie bei einem echten Diktat: Overlay, Erkennung, Korrektur und Einfügen. Mit OpenAI oder Anthropic geht der Inhalt der Datei an den Anbieter. Release-Builds ignorieren die Variable.
 
 Windows kann die Testdatei selbst sprechen, in PowerShell:
 
@@ -110,13 +106,21 @@ cargo run --manifest-path apps/desktop/Cargo.toml
 
 Kürzel kurz antippen: Sona spielt die Datei in Echtzeit ab und beendet die Aufnahme an ihrem Ende selbst. Wer das Kürzel hält und früher loslässt, schneidet die Datei ab. Eine neue Datei unter demselben Pfad gilt ab dem nächsten Diktat. Zurück zum Mikrofon: `Remove-Item Env:SONA_AUDIO_FILE` und Sona neu starten.
 
-Der ganze Ablauf mit Vosk läuft auch automatisch, von der simulierten Taste bis zum eingefügten Text:
+Der ganze Ablauf läuft auch automatisch, von der simulierten Taste bis zum eingefügten Text. Der Test diktiert in ein fremdes Fenster und in Sona selbst, legt im Fenster von Sona eine Anweisung an, wählt sie, startet Sona neu und löscht sie wieder:
 
 ```powershell
 pwsh apps/desktop/test-diktat.ps1
 ```
 
-Der Test braucht PowerShell 7, die Stimme „Hedda“ und einen entsperrten Desktop. Sona darf nicht schon laufen. Für etwa 15 Sekunden erscheint ein Testfenster, in dieser Zeit nicht tippen oder klicken. Es geht nichts an einen Anbieter.
+Der Test braucht PowerShell 7, die Stimme „Hedda“ und einen entsperrten Desktop. Sona darf nicht schon laufen. Etwa 30 Sekunden lang nicht tippen oder klicken. Die eigenen Einstellungen bleiben unberührt. Ohne Parameter geht nichts an einen Anbieter.
+
+Mit einem Anbieter laufen Testsatz und Text über das in Sona angemeldete Konto:
+
+```powershell
+pwsh apps/desktop/test-diktat.ps1 -Speech openai -Corrector anthropic
+```
+
+Dafür öffnet der Debug-Build mit `SONA_DEBUG_PORT` einen lokalen Port, über den der Test das Fenster steuert. Solange er offen ist, kann jedes Programm auf dem Rechner das Fenster bedienen. Release-Builds ignorieren die Variable.
 
 ## Fehlersuche
 

@@ -226,6 +226,11 @@ pub mod tests {
         open.vault.as_ref().unwrap().store.read().unwrap()
     }
 
+    pub async fn sign_in_anthropic(accounts: &Accounts) {
+        let access = accounts.anthropic.sign_in().await.unwrap();
+        AnthropicLogin::new(access).save("r1").unwrap();
+    }
+
     #[tokio::test]
     async fn speech_and_correction_share_one_client() {
         let accounts = accounts();

@@ -18,9 +18,10 @@ use hotkey::{Action, Combination, Mode};
 use platform::{Inserted, Window, ACTIVE, CORRECTING};
 use provider::Correcting;
 use serde::Serialize;
-use settings::Service;
+use settings::{Corrector, Model, Service, Speech};
 use sona_core::{Correction, Error, Outcome, Phase, Session, Snapshot, Transcriber, FRAME_SAMPLES};
 use sona_texts::Texts;
+use std::path::PathBuf;
 use std::str::FromStr;
 use std::sync::{atomic::Ordering, Arc};
 use std::time::Duration;
@@ -289,6 +290,57 @@ async fn sign_out(desk: Shared<'_>, service: Service) -> Result<Code, Code> {
 }
 
 #[tauri::command]
+async fn use_speech(desk: Shared<'_>, speech: Speech) -> Result<(), Code> {
+    desk.use_speech(speech).await
+}
+
+#[tauri::command]
+async fn use_correction(desk: Shared<'_>, on: bool) -> Result<(), Code> {
+    desk.use_correction(on).await
+}
+
+#[tauri::command]
+async fn use_corrector(desk: Shared<'_>, corrector: Corrector) -> Result<(), Code> {
+    desk.use_corrector(corrector).await
+}
+
+#[tauri::command]
+async fn models(desk: Shared<'_>) -> Result<Vec<Model>, Code> {
+    desk.models().await
+}
+
+#[tauri::command]
+async fn use_model(desk: Shared<'_>, model: Model) -> Result<(), Code> {
+    desk.use_model(model).await
+}
+
+/// The supplied standard instruction, for the reset button.
+#[tauri::command]
+fn standard_text() -> &'static str {
+    sona_core::correction_prompt("", provider::window_language())
+}
+
+#[tauri::command]
+async fn use_style(desk: Shared<'_>, id: u32) -> Result<(), Code> {
+    desk.use_style(id).await
+}
+
+#[tauri::command]
+async fn save_style(
+    desk: Shared<'_>,
+    id: Option<u32>,
+    name: String,
+    text: String,
+) -> Result<(), Code> {
+    desk.save_style(id, &name, &text).await
+}
+
+#[tauri::command]
+async fn delete_style(desk: Shared<'_>, id: u32) -> Result<(), Code> {
+    desk.delete_style(id).await
+}
+
+#[tauri::command]
 fn discard_last(desk: Shared<'_>) {
     desk.discard();
 }
@@ -399,6 +451,23 @@ fn pages<R: tauri::Runtime>(texts: &Texts) -> TauriPlugin<R> {
         .build()
 }
 
+/// The app's configuration. In a debug build, `SONA_DEBUG_PORT` lets a test control the windows.
+fn context() -> tauri::Context {
+    let mut context = tauri::generate_context!();
+    let port = cfg!(debug_assertions)
+        .then(|| std::env::var("SONA_DEBUG_PORT").ok())
+        .flatten()
+        .and_then(|port| port.parse::<u16>().ok());
+    if let Some(port) = port {
+        // Replaces the defaults of wry, so they are repeated. Windows sharing a data directory need the same arguments.
+        let arguments = format!("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required --remote-debugging-port={port}");
+        for window in &mut context.config_mut().app.windows {
+            window.additional_browser_args = Some(arguments.clone());
+        }
+    }
+    context
+}
+
 fn main() {
     if !platform::first_instance() {
         eprintln!("Sona is already running.");
@@ -416,6 +485,15 @@ fn main() {
             enter_code,
             cancel_sign_in,
             sign_out,
+            use_speech,
+            use_correction,
+            use_corrector,
+            models,
+            use_model,
+            standard_text,
+            use_style,
+            save_style,
+            delete_style,
             discard_last
         ])
         .on_window_event(|window, event| {
@@ -481,16 +559,15 @@ fn main() {
             // Holds one directory per account. The accounts create only that last directory.
             let profiles = app.path().app_config_dir()?;
             std::fs::create_dir_all(&profiles)?;
-            let choice = if valid {
-                provider::from_env()
-            } else {
-                Err("hotkey")
-            };
+            // Tests use their own file.
+            let file = std::env::var_os("SONA_SETTINGS")
+                .map_or_else(|| profiles.join("settings.json"), PathBuf::from);
             let handle = app.handle().clone();
             let desk = Arc::new(Desk::new(
                 Accounts::new(&profiles),
                 hotkey,
-                choice,
+                (!valid).then_some("hotkey"),
+                file,
                 move || {
                     let _ = handle.emit_to("main", "changed", ());
                 },
@@ -509,7 +586,7 @@ fn main() {
             });
             Ok(())
         })
-        .run(tauri::generate_context!())
+        .run(context())
         .expect("Sona could not start");
 }
 

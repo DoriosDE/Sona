@@ -1,5 +1,10 @@
 #Requires -Version 7
-# Testet ein ganzes Diktat ohne Sprechen: Kürzel, Aufnahme, Vosk, Einfügen. Braucht einen entsperrten Desktop.
+# Testet Sona ohne Sprechen und ohne Mausklicks: Kürzel, Aufnahme, Erkennung, Einfügen und das Fenster von Sona.
+# Braucht einen entsperrten Desktop. Mit OpenAI oder Anthropic gehen Testsatz und Text über das angemeldete Konto.
+param(
+    [ValidateSet('vosk', 'openai', 'anthropic')][string]$Speech = 'vosk',
+    [ValidateSet('', 'openai', 'anthropic')][string]$Corrector = ''
+)
 $ErrorActionPreference = 'Stop'
 if (Get-Process sona-desktop -ErrorAction Ignore) { throw 'Sona läuft bereits. Bitte zuerst beenden.' }
 Add-Type -AssemblyName System.Speech, System.Windows.Forms
@@ -7,6 +12,9 @@ Add-Type -Namespace Sona -Name Native -MemberDefinition @'
 [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
 [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
 [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window);
+[DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr window, int command);
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string type, string title);
+[DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
 '@
 $F23 = 0x86
 $F24 = 0x87
@@ -24,12 +32,110 @@ function Wait-Until([int]$Seconds, [scriptblock]$Done) {
     }
     $true
 }
+function Assert-Equal([string]$Name, $Actual, $Expected) {
+    if ("$Actual" -cne "$Expected") { throw "${Name}: erwartet '$Expected', erhalten '$Actual'" }
+    "Bestanden: $Name"
+}
+# Windows gibt den Vordergrund nur dem Prozess, von dem die letzte Eingabe kam.
+function Set-Front([IntPtr]$Window) {
+    $front = Wait-Until 5 {
+        Send-Tap $F23
+        [void][Sona.Native]::SetForegroundWindow($Window)
+        [Sona.Native]::GetForegroundWindow() -eq $Window
+    }
+    if (-not $front) { throw 'Das Fenster kam nicht in den Vordergrund.' }
+}
+function Assert-Dictated([string]$Name, [string]$Text) {
+    $plain = ($Text -replace '[^\p{L}\p{N} ]' -replace '\s+', ' ').Trim().ToLowerInvariant()
+    if ($Speech -eq 'vosk' -and -not $script:correcting) {
+        Assert-Equal $Name $Text.Trim() 'wir treffen uns am dienstag nein am mittwoch um vierzehn uhr'
+    } elseif ($plain -notmatch 'mittwoch' -or ($script:correcting -and $plain -match 'dienstag')) {
+        throw "${Name}: unerwarteter Text '$Text'"
+    } else { "Bestanden: $Name ($Text)" }
+}
+
+# Führt JavaScript im Fenster von Sona aus und gibt dessen Ergebnis zurück.
+function Invoke-Page([string]$Script) {
+    $id = ++$script:request
+    $message = @{ id = $id; method = 'Runtime.evaluate'; params = @{
+            expression = "(async () => { $Script })()"; awaitPromise = $true; returnByValue = $true
+        } } | ConvertTo-Json -Depth 5
+    $limit = [Threading.CancellationTokenSource]::new(20000)
+    [void]$socket.SendAsync([ArraySegment[byte]][Text.Encoding]::UTF8.GetBytes($message), 'Text', $true, $limit.Token).GetAwaiter().GetResult()
+    $buffer = [byte[]]::new(65536)
+    do {
+        $bytes = [IO.MemoryStream]::new()
+        do {
+            $part = $socket.ReceiveAsync([ArraySegment[byte]]$buffer, $limit.Token).GetAwaiter().GetResult()
+            $bytes.Write($buffer, 0, $part.Count)
+        } until ($part.EndOfMessage)
+        $answer = [Text.Encoding]::UTF8.GetString($bytes.ToArray()) | ConvertFrom-Json
+    } until ($answer.id -eq $id)
+    if ($answer.result.exceptionDetails) { throw "Fehler im Fenster: $($answer.result.exceptionDetails | ConvertTo-Json -Depth 5)" }
+    $answer.result.result.value
+}
+function Wait-Page([string]$Name, [string]$Condition, [int]$Seconds = 10) {
+    if (-not (Wait-Until $Seconds { Invoke-Page "return !!($Condition)" })) { throw "${Name}: im Fenster nicht eingetreten" }
+    "Bestanden: $Name"
+}
+function Read-Settings { Get-Content "$base.json" -Raw | ConvertFrom-Json }
+
+function Start-Sona {
+    $script:app = Start-Process "$root/target/debug/sona-desktop.exe" -Environment $environment -PassThru -WindowStyle Hidden -RedirectStandardError "$base.log"
+    $script:socket = $null
+    $page = $null
+    $found = Wait-Until 30 {
+        if ($app.HasExited) { throw 'Sona hat sich beim Start beendet.' }
+        try { $script:page = (Invoke-RestMethod "http://127.0.0.1:$port/json" -TimeoutSec 2) | Where-Object url -Like '*main.html' } catch { $script:page = $null }
+        $script:page
+    }
+    if (-not $found) { throw 'Das Fenster von Sona war nach 30 Sekunden nicht erreichbar.' }
+    $script:socket = [Net.WebSockets.ClientWebSocket]::new()
+    [void]$socket.ConnectAsync($script:page.webSocketDebuggerUrl, [Threading.CancellationToken]::None).GetAwaiter().GetResult()
+    # Solange das Modell lädt, lehnt Sona Diktate ab.
+    $loading = Get-Date
+    if (-not (Wait-Until 60 { Invoke-Page "return typeof view !== 'undefined' && !!view && !view.problem" })) {
+        throw "Sona war nach 60 Sekunden nicht bereit: $(Invoke-Page 'return view?.problem')"
+    }
+    'Sona bereit nach {0:n1} s' -f ((Get-Date) - $loading).TotalSeconds
+}
+function Stop-Sona {
+    if ($script:socket) { $script:socket.Dispose(); $script:socket = $null }
+    if ($script:app -and -not $app.HasExited) { $app.Kill(); $app.WaitForExit() }
+}
+# Das Fenster öffnet sonst nur das Tray-Symbol.
+function Open-Window {
+    $window = [IntPtr]::Zero
+    do {
+        $window = [Sona.Native]::FindWindowEx([IntPtr]::Zero, $window, [NullString]::Value, 'Sona')
+        $owner = 0u
+        [void][Sona.Native]::GetWindowThreadProcessId($window, [ref]$owner)
+    } until ($window -eq [IntPtr]::Zero -or $owner -eq $app.Id)
+    if ($window -eq [IntPtr]::Zero) { throw 'Das Fenster von Sona fehlt.' }
+    [void][Sona.Native]::ShowWindow($window, 5)
+    Set-Front $window
+}
+# Diktiert in ein Feld im Fenster von Sona.
+function Invoke-Dictation([string]$Field) {
+    Open-Window
+    Invoke-Page "document.getElementById('$Field').focus()"
+    if (-not (Wait-Until 5 { Invoke-Page "return document.hasFocus() && document.activeElement.id === '$Field'" })) { throw "Das Feld $Field hat keinen Fokus." }
+    Send-Tap $F24
+    [void](Wait-Until 45 { Invoke-Page "return document.getElementById('$Field').value" })
+    # Sona stellt die Zwischenablage erst nach dem Einfügen wieder her.
+    [void](Wait-Until 1 { $false })
+    Assert-Dictated "Diktat in das Feld $Field" (Invoke-Page "return document.getElementById('$Field').value")
+}
 
 $root = (Resolve-Path "$PSScriptRoot/../..").Path
 cargo build --locked --manifest-path "$PSScriptRoot/Cargo.toml"
 if ($LASTEXITCODE) { throw 'Der Build ist fehlgeschlagen.' }
 
 $base = Join-Path ([IO.Path]::GetTempPath()) "sona-diktat-$PID"
+$listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0)
+$listener.Start()
+$port = $listener.LocalEndpoint.Port
+$listener.Stop()
 $voice = [System.Speech.Synthesis.SpeechSynthesizer]::new()
 $voice.SelectVoice('Microsoft Hedda Desktop')
 $voice.SetOutputToWaveFile("$base.wav")
@@ -37,49 +143,91 @@ $voice.Speak('Wir treffen uns am Dienstag, nein, am Mittwoch um vierzehn Uhr.')
 $voice.Dispose()
 
 $environment = @{
-    SONA_AUDIO_FILE   = "$base.wav"
-    SONA_HOTKEY       = 'f24'
-    SONA_HOTKEY_MODE  = 'both'
-    SONA_PROVIDER     = 'vosk'
-    SONA_CORRECTION   = 'off'
-    SONA_VOSK_LIBRARY = $env:SONA_VOSK_LIBRARY ?? 'C:\Sona\Vosk\libvosk.dll'
-    SONA_VOSK_MODEL   = $env:SONA_VOSK_MODEL ?? 'C:\Sona\Modelle\vosk-model-small-de-0.15'
+    SONA_AUDIO_FILE            = "$base.wav"
+    SONA_DEBUG_PORT            = "$port"
+    SONA_HOTKEY                = 'f24'
+    SONA_HOTKEY_MODE           = 'both'
+    # Eine eigene, noch fehlende Datei: Es gelten die Standardwerte, also Vosk ohne Korrektur.
+    SONA_SETTINGS              = "$base.json"
+    SONA_VOSK_LIBRARY          = $env:SONA_VOSK_LIBRARY ?? 'C:\Sona\Vosk\libvosk.dll'
+    SONA_VOSK_MODEL            = $env:SONA_VOSK_MODEL ?? 'C:\Sona\Modelle\vosk-model-small-de-0.15'
+    WEBVIEW2_USER_DATA_FOLDER  = "$base.webview"
 }
 $form = [Windows.Forms.Form]@{ Text = 'Sona-Test'; Width = 700; Height = 120; TopMost = $true; StartPosition = 'CenterScreen' }
 $box = [Windows.Forms.TextBox]@{ Dock = 'Fill'; Multiline = $true }
 $form.Controls.Add($box)
 $app = $null
+$socket = $null
+$request = 0
+$correcting = $false
 try {
-    $app = Start-Process "$root/target/debug/sona-desktop.exe" -Environment $environment -PassThru -WindowStyle Hidden -RedirectStandardError "$base.log"
-    # Solange das Modell lädt, lehnt Sona Diktate ab. Diese Meldung ist die letzte von Vosk beim Laden.
-    $loading = Get-Date
-    $loaded = Wait-Until 60 { $app.HasExited -or (Select-String 'Loading winfo' "$base.log" -Quiet) }
-    if ($app.HasExited) { throw 'Sona hat sich beim Start beendet.' }
-    if (-not $loaded) { throw 'Das Vosk-Modell war nach 60 Sekunden nicht geladen.' }
-    'Modell geladen nach {0:n1} s' -f ((Get-Date) - $loading).TotalSeconds
-    [void](Wait-Until 1 { $false })
-    $form.Show()
-    # Windows gibt den Vordergrund nur dem Prozess, von dem die letzte Eingabe kam.
-    $front = Wait-Until 5 {
-        Send-Tap $F23
-        $form.Activate()
-        [void][Sona.Native]::SetForegroundWindow($form.Handle)
-        [void]$box.Focus()
-        [Sona.Native]::GetForegroundWindow() -eq $form.Handle
+    Start-Sona
+
+    # Die Auswahl über das Fenster. Abmelden kommt hier nie vor: Die Konten sind die echten.
+    if ($Speech -ne 'vosk') {
+        Invoke-Page "await go('speech'); speeches['$Speech'].radio.click(); document.getElementById('yes').click()"
+        Wait-Page "Erkennung $Speech gewählt" "view.speech === '$Speech' && !view.problem"
+        Assert-Equal 'Erkennung gespeichert' (Read-Settings).speech $Speech
     }
-    if (-not $front) { throw 'Das Testfenster kam nicht in den Vordergrund.' }
+    if ($Corrector) {
+        Invoke-Page "await go('correction'); correctors['$Corrector'].radio.click()"
+        if ($Corrector -eq 'openai') {
+            Wait-Page 'Modellliste geladen' "document.getElementById('models').open" 30
+            Invoke-Page "const all = [...document.querySelectorAll('#modelList button')]; (all.find((b) => b.textContent === t('model.recommended', { name: b.textContent.split(' · ')[0] })) ?? all[0]).click()"
+        }
+        Wait-Page "Korrektur $Corrector gewählt" "view.chosen_corrector === '$Corrector'"
+        Invoke-Page "if (!document.getElementById('correct').checked) document.getElementById('correct').click()"
+        Wait-Page 'Korrektur eingeschaltet' "view.corrector === '$Corrector' && !view.correction_problem"
+        $correcting = $true
+    }
+
+    # Diktat in ein fremdes Programm.
+    $form.Show()
+    Set-Front $form.Handle
+    [void]$box.Focus()
     Send-Tap $F24
-    [void](Wait-Until 30 { $box.Text })
-    $expected = 'wir treffen uns am dienstag nein am mittwoch um vierzehn uhr'
-    if ($box.Text.Trim() -ne $expected) { throw "Erwartet: '$expected', eingefügt: '$($box.Text)', Testfenster vorn: $([Sona.Native]::GetForegroundWindow() -eq $form.Handle)" }
-    # Sona stellt die Zwischenablage erst nach dem Einfügen wieder her.
+    [void](Wait-Until 45 { $box.Text })
     [void](Wait-Until 1 { $false })
-    "Bestanden: $($box.Text)"
+    Assert-Dictated 'Diktat in ein fremdes Fenster' $box.Text
+    $form.Hide()
+
+    # Diktat in Sona selbst.
+    Invoke-Page "await go('start')"
+    Invoke-Dictation 'try'
+    Wait-Page 'Letzter Text angezeigt' "view.last && document.getElementById('last').textContent === view.last"
+
+    # Eine Anweisung diktieren, speichern und wählen.
+    Invoke-Page "await go('correction'); document.getElementById('newStyle').click(); document.getElementById('styleName').value = 'Testanweisung'"
+    Invoke-Dictation 'styleText'
+    $text = Invoke-Page "return document.getElementById('styleText').value"
+    Invoke-Page "document.querySelector('#styleForm .primary').click()"
+    Wait-Page 'Anweisung angelegt' "view.styles.some((s) => s.name === 'Testanweisung') && !document.getElementById('correction').hidden"
+    $saved = (Read-Settings).styles | Where-Object name -EQ 'Testanweisung'
+    Assert-Equal 'Diktierte Anweisung gespeichert' $saved.text $text.Trim()
+    Invoke-Page "document.querySelector('#styles input[value=""1""]').click()"
+    Wait-Page 'Caveman gewählt' 'view.style === 1'
+    Invoke-Page "document.querySelector('#styles input[value=""$($saved.id)""]').click()"
+    Wait-Page 'Eigene Anweisung gewählt' "view.style === $($saved.id)"
+
+    Stop-Sona
+    Start-Sona
+    Assert-Equal 'Auswahl nach Neustart' (Invoke-Page 'return `${view.speech} ${view.corrector ?? ""} ${view.style}`') "$Speech $Corrector $($saved.id)"
+    Invoke-Page "await go('correction'); editStyle(view.styles.find((s) => s.id === $($saved.id))); document.getElementById('styleDelete').click()"
+    Wait-Page 'Rückfrage vor dem Löschen' "document.getElementById('dialog').open"
+    Invoke-Page "document.getElementById('yes').click()"
+    Wait-Page 'Anweisung gelöscht' "!view.styles.some((s) => s.id === $($saved.id)) && view.style === 0"
+    Assert-Equal 'Löschen gespeichert' @((Read-Settings).styles | Where-Object id -EQ $saved.id).Count 0
+    'Alles bestanden.'
 } catch {
     if (Test-Path "$base.log") { Get-Content "$base.log" -Tail 20 }
     throw
 } finally {
-    if ($app -and -not $app.HasExited) { $app.Kill(); $app.WaitForExit() }
+    Stop-Sona
     $form.Dispose()
-    Remove-Item "$base.wav", "$base.log" -ErrorAction Ignore
+    # WebView2 gibt seinen Ordner erst kurz nach dem Ende von Sona frei.
+    [void](Wait-Until 10 {
+            Remove-Item "$base.webview" -Recurse -Force -ErrorAction Ignore
+            -not (Test-Path "$base.webview")
+        })
+    Remove-Item "$base.wav", "$base.log", "$base.json" -ErrorAction Ignore
 }
