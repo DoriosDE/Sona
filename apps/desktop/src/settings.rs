@@ -97,10 +97,28 @@ pub enum Service {
     Anthropic,
 }
 
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "the settings window will call it")
-)]
+impl Speech {
+    /// The account it needs.
+    pub fn service(self) -> Option<Service> {
+        match self {
+            Self::OpenAi => Some(Service::OpenAi),
+            Self::Anthropic => Some(Service::Anthropic),
+            Self::Vosk | Self::Mock => None,
+        }
+    }
+}
+
+impl Corrector {
+    /// The account it needs.
+    pub fn service(self) -> Option<Service> {
+        match self {
+            Self::OpenAi => Some(Service::OpenAi),
+            Self::Anthropic => Some(Service::Anthropic),
+            Self::Mock => None,
+        }
+    }
+}
+
 impl Settings {
     /// A missing file means the defaults. For any other error the caller uses the defaults too, but
     /// has to tell the user. A damaged file is copied first, because it may hold own instructions
@@ -133,14 +151,14 @@ impl Settings {
     ) -> Result<(), &'static str> {
         let (name, text) = (name.trim(), text.trim());
         if name.is_empty() {
-            return Err("name-missing");
+            return Err("name-empty");
         }
         let same = |style: &Style| style.name.to_lowercase() == name.to_lowercase();
         if self.styles.iter().any(|s| Some(s.id) != id && same(s)) {
             return Err("name-taken");
         }
         if text.is_empty() {
-            return Err("text-missing");
+            return Err("text-empty");
         }
         let standard =
             id == Some(STANDARD) && correction_prompt(text, "de") == DEFAULT_CORRECTION_PROMPT;
@@ -173,14 +191,10 @@ impl Settings {
 
     /// The choice after signing out. The model belongs to the account and goes with it.
     pub fn without(mut self, service: Service) -> Self {
-        let (speech, corrector) = match service {
-            Service::OpenAi => (Speech::OpenAi, Corrector::OpenAi),
-            Service::Anthropic => (Speech::Anthropic, Corrector::Anthropic),
-        };
-        if self.speech == speech {
+        if self.speech.service() == Some(service) {
             self.speech = Speech::Vosk;
         }
-        if self.corrector == corrector {
+        if self.corrector.service() == Some(service) {
             self.correct = false;
         }
         if service == Service::OpenAi {
@@ -191,19 +205,24 @@ impl Settings {
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::*;
     use std::path::PathBuf;
+    use std::sync::atomic::{AtomicU32, Ordering};
 
-    struct Dir(PathBuf);
+    static DIRS: AtomicU32 = AtomicU32::new(0);
+
+    pub struct Dir(PathBuf);
     impl Dir {
-        fn new(name: &str) -> Self {
-            let dir =
-                std::env::temp_dir().join(format!("sona-settings-{name}-{}", std::process::id()));
+        pub fn new(name: &str) -> Self {
+            // Tests run at the same time and may choose the same name.
+            let count = DIRS.fetch_add(1, Ordering::Relaxed);
+            let id = std::process::id();
+            let dir = std::env::temp_dir().join(format!("sona-settings-{name}-{id}-{count}"));
             fs::create_dir_all(&dir).unwrap();
             Self(dir)
         }
-        fn file(&self) -> PathBuf {
+        pub fn file(&self) -> PathBuf {
             self.0.join("settings.json")
         }
     }
@@ -272,9 +291,9 @@ mod tests {
 
         let before = settings.clone();
         let mut save = |id, name, text| settings.save_style(id, name, text);
-        assert_eq!(save(None, " ", "x"), Err("name-missing"));
+        assert_eq!(save(None, " ", "x"), Err("name-empty"));
         assert_eq!(save(None, "STANDARD", "x"), Err("name-taken"));
-        assert_eq!(save(None, "Neu", " "), Err("text-missing"));
+        assert_eq!(save(None, "Neu", " "), Err("text-empty"));
         assert_eq!(save(Some(99), "Neu", "x"), Err("style-missing"));
         assert_eq!(settings, before);
 

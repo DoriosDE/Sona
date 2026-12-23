@@ -40,8 +40,8 @@ $environment = @{
     SONA_AUDIO_FILE   = "$base.wav"
     SONA_HOTKEY       = 'f24'
     SONA_HOTKEY_MODE  = 'both'
-    SONA_PROVIDER     = 'vosk'
-    SONA_CORRECTION   = 'off'
+    # Eine eigene, noch fehlende Datei: Es gelten die Standardwerte, also Vosk ohne Korrektur.
+    SONA_SETTINGS     = "$base.json"
     SONA_VOSK_LIBRARY = $env:SONA_VOSK_LIBRARY ?? 'C:\Sona\Vosk\libvosk.dll'
     SONA_VOSK_MODEL   = $env:SONA_VOSK_MODEL ?? 'C:\Sona\Modelle\vosk-model-small-de-0.15'
 }
@@ -81,5 +81,5 @@ try {
 } finally {
     if ($app -and -not $app.HasExited) { $app.Kill(); $app.WaitForExit() }
     $form.Dispose()
-    Remove-Item "$base.wav", "$base.log" -ErrorAction Ignore
+    Remove-Item "$base.wav", "$base.log", "$base.json" -ErrorAction Ignore
 }

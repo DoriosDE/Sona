@@ -49,6 +49,30 @@ textarea { margin: 12px 0 8px; resize: vertical; }
 #details { white-space: pre-line; }
 ul { list-style: none; margin: 10px 0 0; padding: 0; }
 li::before { content: "✓"; color: var(--ok); font-weight: 700; margin-right: 8px; }
+.options { padding: 4px 20px; }
+.option { display: flex; align-items: center; gap: 16px; padding: 10px 0; }
+.option + .option { border-top: 1px solid var(--line); }
+.option label { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; cursor: pointer; }
+.option label > span { min-width: 0; }
+.option:has(input:disabled) label { opacity: .6; cursor: default; }
+#styles small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+input[type=radio] { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
+input[role=switch] { flex: none; appearance: none; width: 40px; height: 22px; margin: 0; padding: 2px; border-radius: 11px; background: var(--muted); cursor: pointer; }
+input[role=switch]::before { content: ""; display: block; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform .15s; }
+input[role=switch]:checked { background: var(--accent); }
+input[role=switch]:checked::before { transform: translateX(18px); }
+input[role=switch]:disabled { opacity: .5; cursor: default; }
+@media (prefers-reduced-motion: reduce) { input[role=switch]::before { transition: none; } }
+.after { margin: 0 0 18px; }
+.note + .note { margin-top: 8px; }
+#styleForm label { display: block; font-weight: 500; margin-bottom: 6px; }
+#styleForm input { margin-bottom: 14px; }
+#styleForm textarea { margin: 0 0 8px; }
+#styleForm [aria-invalid] { border-color: var(--edge); }
+.buttons { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
+.list { display: grid; gap: 8px; margin-top: 12px; }
+.list .button { text-align: left; }
+.list [aria-current] { border-color: var(--accent); font-weight: 600; }
 .button { flex: none; font: inherit; color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 7px 14px; cursor: pointer; }
 .button:hover { background: var(--bg); }
 .primary { background: var(--accent); color: var(--accent-ink); border-color: transparent; }

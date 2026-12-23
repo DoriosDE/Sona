@@ -1,10 +1,9 @@
-//! Creates the speech provider and the optional corrector for the choice. It comes from the
-//! environment until the settings exist. A failure never switches to another provider.
+//! Creates the speech provider and the optional corrector for the choice. A failure never switches
+//! to another provider.
 use crate::accounts::Accounts;
 use crate::platform;
 use crate::settings::{self, Model, Settings, Speech};
 use crate::{session_code, Code};
-use serde::de::{value::Error as Unknown, DeserializeOwned, IntoDeserializer};
 use sona_anthropic::{AnthropicClient, AnthropicCorrector, AnthropicStt};
 use sona_core::{Corrector, Transcriber};
 use sona_mock::{MockStt, ScriptedCorrector};
@@ -44,37 +43,9 @@ impl Providers {
     }
 }
 
-fn choice<T: DeserializeOwned>(name: &str) -> Result<T, Unknown> {
-    T::deserialize(name.into_deserializer())
-}
-
-/// The choice from the environment.
-pub fn from_env() -> Result<Settings, Code> {
-    let mut settings = Settings::default();
-    if let Ok(name) = std::env::var("SONA_PROVIDER") {
-        settings.speech = choice(&name).map_err(|e| {
-            eprintln!("SONA_PROVIDER: {e}");
-            "provider"
-        })?;
-    }
-    match std::env::var("SONA_CORRECTION").as_deref() {
-        Err(std::env::VarError::NotPresent) | Ok("off") => {}
-        name => {
-            settings.corrector = choice(name.unwrap_or_default()).map_err(|e| {
-                eprintln!("SONA_CORRECTION: {e}");
-                "correction"
-            })?;
-            settings.correct = true;
-        }
-    }
-    settings.openai_model = std::env::var("SONA_CORRECTION_MODEL")
-        .ok()
-        .map(|slug| Model {
-            name: slug.clone(),
-            slug,
-            settings: String::new(),
-        });
-    Ok(settings)
+/// Language of the window. The supplied instructions follow it.
+pub fn window_language() -> &'static str {
+    Texts::new(platform::languages()).language
 }
 
 /// `loaded` is a Vosk model that is already in memory.
@@ -113,9 +84,7 @@ pub async fn load(
 }
 
 async fn correcting(settings: &Settings, accounts: &Accounts) -> Result<Correcting, Code> {
-    let instruction = settings
-        .instruction(Texts::new(platform::languages()).language)
-        .to_owned();
+    let instruction = settings.instruction(window_language()).to_owned();
     match settings.corrector {
         settings::Corrector::OpenAi => {
             let client = accounts.openai().await.map_err(|e| session_code(&e))?;
