@@ -9,10 +9,11 @@ mod platform;
 mod provider;
 
 use audio::{level, Microphone, Silence};
-use hotkey::{Action, Combination};
+use hotkey::{Action, Combination, Mode};
 use platform::{Inserted, Window, ACTIVE};
 use serde::Serialize;
 use sona_core::{Error, Phase, Session, Snapshot, Transcriber, FRAME_SAMPLES};
+use std::str::FromStr;
 use std::sync::{atomic::Ordering, Arc};
 use std::time::Duration;
 use tauri::menu::{Menu, MenuItem};
@@ -240,13 +241,18 @@ async fn run(
     }
 }
 
-/// The choice comes from the environment until the settings exist.
-fn combination() -> Result<Combination, String> {
-    match std::env::var("SONA_HOTKEY") {
-        Ok(text) => text.parse(),
-        Err(std::env::VarError::NotPresent) => Ok(Combination::default()),
-        Err(e) => Err(e.to_string()),
+/// Reads a choice from the environment until the settings exist.
+fn choice<T: Default + FromStr<Err = String>>(name: &str) -> Result<T, String> {
+    match std::env::var(name) {
+        Ok(text) => text.parse().map_err(|e| format!("{name}: {e}")),
+        Err(std::env::VarError::NotPresent) => Ok(T::default()),
+        Err(e) => Err(format!("{name}: {e}")),
     }
+}
+
+/// The keys and what they do.
+fn hotkey_choice() -> Result<(Combination, Mode), String> {
+    Ok((choice("SONA_HOTKEY")?, choice("SONA_HOTKEY_MODE")?))
 }
 
 fn main() {
@@ -264,16 +270,21 @@ fn main() {
             overlay.never_activate();
 
             // The default keys still react to a wrong choice, so that the overlay can name it.
-            let (combination, valid) = match combination() {
-                Ok(combination) => (combination, true),
+            let ((combination, mode), valid) = match hotkey_choice() {
+                Ok(chosen) => (chosen, true),
                 Err(e) => {
-                    eprintln!("SONA_HOTKEY: {e}");
-                    (Combination::default(), false)
+                    eprintln!("{e}");
+                    (Default::default(), false)
                 }
+            };
+            let verb = if mode == Mode::Toggle {
+                "drücken"
+            } else {
+                "halten"
             };
             let quit = MenuItem::with_id(app, "quit", "Sona beenden", true, None::<&str>)?;
             let mut tray = TrayIconBuilder::new()
-                .tooltip(format!("Sona · {combination} halten"))
+                .tooltip(format!("Sona · {combination} {verb}"))
                 .menu(&Menu::with_items(app, &[&quit])?)
                 .on_menu_event(|app, event| {
                     if event.id() == "quit" {
@@ -302,7 +313,7 @@ fn main() {
                 } else {
                     Err("hotkey")
                 };
-                if let Err(e) = platform::listen(combination, sender) {
+                if let Err(e) = platform::listen(combination, mode, sender) {
                     eprintln!("{e}");
                     overlay.app.exit(1);
                     return;

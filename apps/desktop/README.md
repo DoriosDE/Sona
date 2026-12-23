@@ -25,17 +25,37 @@ cargo run --manifest-path apps/desktop/Cargo.toml
 
 ## Kürzel wählen
 
-`SONA_HOTKEY` legt die Tasten fest, die du zum Diktieren hältst. Erlaubt sind eine oder mehrere Zusatztasten, verbunden mit `+`. Andere Tasten wie Leertaste oder F-Tasten gehen noch nicht. Auch hier gilt: nach einer Änderung Sona neu starten.
+`SONA_HOTKEY` legt die Tasten zum Diktieren fest, verbunden mit `+`. Es gilt immer genau ein Kürzel. Auch hier gilt: nach einer Änderung Sona neu starten.
 
-| Taste | Beide Seiten | Nur links | Nur rechts |
+| Zusatztaste | Beide Seiten | Nur links | Nur rechts |
 |---|---|---|---|
 | Strg | `ctrl` | `left-ctrl` | `right-ctrl` |
 | Win | `win` | `left-win` | `right-win` |
 | Umschalt | `shift` | `left-shift` | `right-shift` |
 | Alt | – | `alt` | – (AltGr) |
 
+Dazu kann höchstens eine Haupttaste kommen:
+
+| Haupttaste | Werte | Bedingung |
+|---|---|---|
+| Funktionstasten | `f1` bis `f24` | auch allein |
+| Einfg, Menü | `insert`, `menu` | auch allein |
+| Pause, Rollen | `pause`, `scroll` | auch allein, nicht mit Strg |
+| Leertaste, Buchstaben, Ziffern | `space`, `a` bis `z`, `0` bis `9` | nur mit Strg, Win oder Alt, `win+l` ist gesperrt |
+
+Sona fängt die Haupttaste ab. Das Kürzel hat dann in keinem anderen Programm mehr seine bisherige Funktion, solange Sona läuft. Mit weiteren Zusatztasten gedrückt gilt es als anderes Kürzel und bleibt unberührt.
+
+`SONA_HOTKEY_MODE` legt die Bedienung fest:
+
+| Wert | Halten | Kurz tippen |
+|---|---|---|
+| nicht gesetzt oder `both` | nimmt bis zum Loslassen auf | startet freihändig, erneutes Drücken beendet |
+| `hold` | nimmt bis zum Loslassen auf | wird verworfen |
+| `toggle` | wie Tippen | startet freihändig, erneutes Drücken beendet |
+
 ```powershell
-$env:SONA_HOTKEY = 'right-ctrl'   # oder 'win+alt', nicht gesetzt: 'ctrl+win'
+$env:SONA_HOTKEY = 'ctrl+shift+space'   # nicht gesetzt: 'ctrl+win'
+$env:SONA_HOTKEY_MODE = 'toggle'
 ```
 
 Bei einem ungültigen Wert reagiert Sona auf `Strg + Win`, zeigt aber nur „Kürzel ungültig“ und nimmt nichts auf.
