@@ -1,6 +1,7 @@
 //! What the window and the dictation share: accounts, choice, providers and the last text.
 use crate::accounts::Accounts;
-use crate::platform::{self, ACTIVE};
+use crate::hotkey::{Combination, Mode};
+use crate::platform::{self, Window, ACTIVE};
 use crate::provider::{self, Providers};
 use crate::settings::{Corrector, Model, Service, Settings, Speech, Style};
 use crate::{session_code, Code};
@@ -28,9 +29,7 @@ struct Waiting {
 
 pub struct Desk {
     accounts: Accounts,
-    hotkey: String,
-    /// Keeps every dictation from starting, for example a wrong hotkey.
-    blocked: Option<Code>,
+    texts: Texts,
     /// Where the choice is stored.
     file: PathBuf,
     choice: Mutex<Settings>,
@@ -49,7 +48,11 @@ pub struct Desk {
 #[derive(Serialize)]
 pub struct View {
     version: &'static str,
+    /// What to do for a dictation, such as "Hold Ctrl + Win".
     hotkey: String,
+    /// Only the keys.
+    keys: String,
+    hotkey_mode: Mode,
     notice: Option<Code>,
     speech: Speech,
     /// None while the correction is off.
@@ -107,8 +110,7 @@ fn browse(url: String) -> Result<(), Code> {
 impl Desk {
     pub fn new(
         accounts: Accounts,
-        hotkey: String,
-        blocked: Option<Code>,
+        texts: Texts,
         file: PathBuf,
         changed: impl Fn() + Send + Sync + 'static,
     ) -> Self {
@@ -121,8 +123,7 @@ impl Desk {
         };
         Self {
             accounts,
-            hotkey,
-            blocked,
+            texts,
             file,
             choice: Mutex::new(choice),
             notice: Mutex::new(notice),
@@ -157,18 +158,13 @@ impl Desk {
     pub async fn reload(&self) {
         let _one = self.reloading.lock().await;
         let settings = lock(&self.choice).clone();
-        let providers = match self.blocked {
-            None => {
-                // Reading the model again would take seconds.
-                let vosk = self.providers().vosk();
-                if settings.speech == Speech::Vosk && vosk.is_none() {
-                    *lock(&self.providers) = Arc::new(Providers::failed("loading"));
-                    self.changed();
-                }
-                provider::load(&settings, &self.accounts, vosk).await
-            }
-            Some(code) => Providers::failed(code),
-        };
+        // Reading the model again would take seconds.
+        let vosk = self.providers().vosk();
+        if settings.speech == Speech::Vosk && vosk.is_none() {
+            *lock(&self.providers) = Arc::new(Providers::failed("loading"));
+            self.changed();
+        }
+        let providers = provider::load(&settings, &self.accounts, vosk).await;
         *lock(&self.providers) = Arc::new(providers);
         self.changed();
     }
@@ -203,6 +199,56 @@ impl Desk {
         stored?;
         self.reload().await;
         Ok(())
+    }
+
+    /// Hands the chosen keys to the keyboard hook.
+    pub fn apply_hotkey(&self) {
+        let choice = lock(&self.choice);
+        platform::use_hotkey(choice.hotkey.clone(), choice.hotkey_mode);
+    }
+
+    fn change_hotkey(&self, edit: impl FnOnce(&mut Settings)) -> Result<(), Code> {
+        // The dictation still needs its keys to stop.
+        if ACTIVE.load(Ordering::SeqCst) {
+            return Err("dictating");
+        }
+        let stored = self.store(|settings| {
+            edit(settings);
+            Ok(())
+        });
+        if stored.is_ok() {
+            self.apply_hotkey();
+        }
+        self.changed();
+        stored
+    }
+
+    /// Takes the next keys pressed in this window.
+    pub async fn record_hotkey(&self, window: Window) -> Result<(), Code> {
+        if ACTIVE.load(Ordering::SeqCst) {
+            return Err("dictating");
+        }
+        let keys = platform::record(window).await?;
+        self.use_hotkey(keys)
+    }
+
+    fn use_hotkey(&self, keys: Combination) -> Result<(), Code> {
+        self.change_hotkey(|settings| settings.hotkey = keys)
+    }
+
+    pub fn use_hotkey_mode(&self, mode: Mode) -> Result<(), Code> {
+        self.change_hotkey(|settings| settings.hotkey_mode = mode)
+    }
+
+    /// What to do for a dictation, such as "Hold Ctrl + Win".
+    pub fn hotkey(&self) -> String {
+        let choice = lock(&self.choice);
+        let key = match choice.hotkey_mode {
+            Mode::Toggle => "hotkey.press",
+            Mode::Both | Mode::Hold => "hotkey.hold",
+        };
+        let keys = choice.hotkey.label(&self.texts);
+        self.texts.fill(key, &[("keys", &keys)])
     }
 
     async fn account(&self, service: Service) -> Code {
@@ -321,7 +367,9 @@ impl Desk {
         let correcting = providers.correcting.as_ref();
         View {
             version: env!("CARGO_PKG_VERSION"),
-            hotkey: self.hotkey.clone(),
+            hotkey: self.hotkey(),
+            keys: settings.hotkey.label(&self.texts),
+            hotkey_mode: settings.hotkey_mode,
             notice: *lock(&self.notice),
             speech: settings.speech,
             corrector: settings.correct.then_some(settings.corrector),
@@ -352,7 +400,7 @@ impl Desk {
         match service {
             Service::OpenAi => {
                 let work = |_| async {
-                    let oauth = OpenAiOAuth::start(&Texts::new(platform::languages()))
+                    let oauth = OpenAiOAuth::start(&self.texts)
                         .await
                         .map_err(|(e, detail)| {
                             eprintln!("OpenAI sign-in: {detail}");
@@ -466,15 +514,15 @@ mod tests {
     use crate::accounts::tests::{accounts, sign_in_anthropic};
     use crate::settings::tests::Dir;
 
-    fn open(dir: &Dir, blocked: Option<Code>) -> Desk {
-        Desk::new(accounts(), String::new(), blocked, dir.file(), || {})
+    fn open(dir: &Dir) -> Desk {
+        Desk::new(accounts(), Texts::new(["de"]), dir.file(), || {})
     }
 
     /// The directory has to outlive the desk.
     fn desk(name: &str, settings: Settings) -> (Desk, Dir) {
         let dir = Dir::new(name);
         settings.save(&dir.file()).unwrap();
-        (open(&dir, None), dir)
+        (open(&dir), dir)
     }
 
     /// A directory in place of the file makes every save fail.
@@ -535,7 +583,7 @@ mod tests {
     async fn a_damaged_file_means_the_defaults_and_a_notice() {
         let dir = Dir::new("notice");
         std::fs::write(dir.file(), "{").unwrap();
-        let view = open(&dir, None).view().await;
+        let view = open(&dir).view().await;
         assert_eq!(view.notice, Some("unreadable"));
         assert_eq!((view.speech, view.corrector), (Speech::Vosk, None));
     }
@@ -582,13 +630,23 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_wrong_hotkey_survives_a_reload_and_keeps_the_choice() {
-        let dir = Dir::new("hotkey");
-        mock().save(&dir.file()).unwrap();
-        let desk = open(&dir, Some("hotkey"));
-        desk.reload().await;
+    async fn a_new_hotkey_is_saved_and_shown() {
+        let (desk, dir) = desk("hotkey", mock());
+        assert_eq!(desk.hotkey(), "Strg + Win halten");
+        assert_eq!(desk.use_hotkey("alt+f5".parse().unwrap()), Ok(()));
+        assert_eq!(desk.use_hotkey_mode(Mode::Toggle), Ok(()));
         let view = desk.view().await;
-        assert_eq!((view.problem, view.speech), (Some("hotkey"), Speech::Mock));
+        assert_eq!(view.hotkey, "Alt + F5 drücken");
+        assert_eq!(
+            (view.keys.as_str(), view.hotkey_mode),
+            ("Alt + F5", Mode::Toggle)
+        );
+        let saved = Settings::load(&dir.file()).unwrap();
+        assert_eq!(String::from(saved.hotkey), "alt+f5");
+
+        break_file(&dir);
+        assert_eq!(desk.use_hotkey_mode(Mode::Hold), Err("unsaved"));
+        assert_eq!(desk.view().await.hotkey_mode, Mode::Toggle);
     }
 
     #[tokio::test]

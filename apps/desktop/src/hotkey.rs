@@ -1,4 +1,7 @@
-//! Decides what the chosen keys mean. Learns of any other key only that it was pressed.
+//! Decides what the chosen keys mean. Learns of any other key only that it was pressed, except while
+//! the user records a new combination.
+use crate::Code;
+use serde::{Deserialize, Serialize};
 use sona_texts::Texts;
 use std::str::FromStr;
 use std::time::{Duration, Instant};
@@ -32,25 +35,37 @@ const NAMES: [(&str, u8); 10] = [
     ("alt", ALT),
 ];
 
-/// Virtual key code of a key that is not a modifier.
-fn main_key(name: &str) -> Option<u16> {
-    match name {
-        "space" => return Some(0x20),
-        "pause" => return Some(PAUSE),
-        "scroll" => return Some(SCROLL),
-        "insert" => return Some(0x2D),
-        "menu" => return Some(0x5D),
-        _ => {}
-    }
-    if let [c] = *name.as_bytes() {
-        let letter = c.is_ascii_alphanumeric();
-        return letter.then(|| u16::from(c.to_ascii_uppercase()));
-    }
-    (1..=24).find(|n| name == format!("f{n}")).map(|n| 0x6F + n)
-}
-
 const PAUSE: u16 = 0x13;
 const SCROLL: u16 = 0x91;
+const ESCAPE: u16 = 0x1B;
+
+const SPECIAL: [(&str, u16); 5] = [
+    ("space", 0x20),
+    ("pause", PAUSE),
+    ("scroll", SCROLL),
+    ("insert", 0x2D),
+    ("menu", 0x5D),
+];
+
+/// Name of a key that is not a modifier, from its virtual key code.
+fn main_name(code: u16) -> Option<String> {
+    if let Some((name, _)) = SPECIAL.iter().find(|(_, special)| *special == code) {
+        return Some((*name).into());
+    }
+    match code {
+        0x30..=0x39 | 0x41..=0x5A => {
+            let c = char::from(code as u8);
+            Some(c.to_ascii_lowercase().into())
+        }
+        0x70..=0x87 => Some(format!("f{}", code - 0x6F)),
+        _ => None,
+    }
+}
+
+/// Virtual key code of a key that is not a modifier.
+fn main_key(name: &str) -> Option<u16> {
+    (0..=0xFF).find(|code| main_name(*code).as_deref() == Some(name))
+}
 
 /// Keys that write text or a space. Alone or with Shift they must keep doing so.
 fn types_text(code: u16) -> bool {
@@ -58,7 +73,8 @@ fn types_text(code: u16) -> bool {
 }
 
 /// The keys to press: modifiers, each as its accepted keys and its name, and at most one other key.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
 pub struct Combination {
     modifiers: Vec<(u8, &'static str)>,
     main: Option<(u16, String)>,
@@ -80,22 +96,44 @@ impl Combination {
         let used = self.modifiers.iter().fold(0, |all, (keys, _)| all | keys);
         self.complete(held) && held & !used == 0
     }
-    fn check(self) -> Result<Self, String> {
+    /// From the pressed keys. Together with others a modifier counts on both sides. Alone it keeps its
+    /// side, so that the other one stays free.
+    fn pressed(held: u8, main: Option<u16>) -> Result<Self, Code> {
+        let alone = main.is_none() && held.count_ones() == 1;
+        let modifiers = NAMES.iter().filter(|(_, keys)| {
+            if alone {
+                *keys == held
+            } else {
+                keys & held != 0 && (*keys == ALT || keys.count_ones() == 2)
+            }
+        });
+        let main = match main {
+            Some(code) => Some((code, main_name(code).ok_or("unknown")?)),
+            None => None,
+        };
+        Self {
+            modifiers: modifiers.map(|(name, keys)| (*keys, *name)).collect(),
+            main,
+        }
+        .check()
+    }
+    fn check(self) -> Result<Self, Code> {
         let ctrl = self.uses(CTRL_LEFT | CTRL_RIGHT);
         let win = self.uses(WIN_LEFT | WIN_RIGHT);
         match self.main() {
             Some(code) if types_text(code) && !(ctrl || win || self.uses(ALT)) => {
-                Err("this key needs ctrl, win or alt".into())
+                Err("needs-modifier")
             }
-            Some(PAUSE | SCROLL) if ctrl => Err("Windows turns this into Ctrl + Break".into()),
-            Some(0x4C) if win => Err("Windows reserves Win + L".into()),
+            Some(PAUSE | SCROLL) if ctrl => Err("break"),
+            Some(0x4C) if win => Err("lock"),
             _ => Ok(self),
         }
     }
 }
 
 /// What holding and tapping do.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Mode {
     /// Holding records until release, tapping until the next press.
     #[default]
@@ -104,18 +142,6 @@ pub enum Mode {
     Hold,
     /// Every press starts or stops, however long it lasts.
     Toggle,
-}
-
-impl FromStr for Mode {
-    type Err = String;
-    fn from_str(s: &str) -> Result<Self, String> {
-        match s.trim().to_ascii_lowercase().as_str() {
-            "both" => Ok(Self::Both),
-            "hold" => Ok(Self::Hold),
-            "toggle" => Ok(Self::Toggle),
-            _ => Err("must be both, hold or toggle".into()),
-        }
-    }
 }
 
 impl Default for Combination {
@@ -130,9 +156,10 @@ impl Default for Combination {
     }
 }
 
+/// The error is a code for the window.
 impl FromStr for Combination {
-    type Err = String;
-    fn from_str(s: &str) -> Result<Self, String> {
+    type Err = Code;
+    fn from_str(s: &str) -> Result<Self, Code> {
         let mut chosen = Self {
             modifiers: Vec::new(),
             main: None,
@@ -141,13 +168,13 @@ impl FromStr for Combination {
             let part = part.trim().to_ascii_lowercase();
             if let Some((name, keys)) = NAMES.iter().find(|(name, _)| *name == part) {
                 if chosen.uses(*keys) {
-                    return Err(format!("key \"{part}\" is given twice"));
+                    return Err("twice");
                 }
                 chosen.modifiers.push((*keys, *name));
             } else {
-                let key = main_key(&part).ok_or_else(|| format!("unknown key \"{part}\""))?;
+                let key = main_key(&part).ok_or("unknown")?;
                 if chosen.main.replace((key, part)).is_some() {
-                    return Err("only one key besides the modifiers is possible".into());
+                    return Err("too-many");
                 }
             }
         }
@@ -155,10 +182,25 @@ impl FromStr for Combination {
     }
 }
 
+impl TryFrom<String> for Combination {
+    type Error = Code;
+    fn try_from(s: String) -> Result<Self, Code> {
+        s.parse()
+    }
+}
+
+impl From<Combination> for String {
+    fn from(keys: Combination) -> Self {
+        keys.names().collect::<Vec<_>>().join("+")
+    }
+}
+
 impl Combination {
-    pub fn label(&self, texts: &Texts) -> String {
-        let modifiers = self.modifiers.iter().map(|(_, name)| *name);
+    fn names(&self) -> impl Iterator<Item = &str> {
         let main = self.main.iter().map(|(_, name)| name.as_str());
+        self.modifiers.iter().map(|(_, name)| *name).chain(main)
+    }
+    pub fn label(&self, texts: &Texts) -> String {
         let label = |name: &str| {
             let key = format!("key.{name}");
             match texts.get(&key) {
@@ -167,8 +209,56 @@ impl Combination {
                 label => label.to_owned(),
             }
         };
-        let labels: Vec<_> = modifiers.chain(main).map(label).collect();
+        let labels: Vec<_> = self.names().map(label).collect();
         labels.join(" + ")
+    }
+}
+
+/// Collects the keys the user presses for a new combination, until all of them are released.
+#[derive(Default)]
+pub struct Recorder {
+    down: Vec<u16>,
+    held: u8,
+    main: Option<u16>,
+    /// A second key that is not a modifier.
+    extra: bool,
+}
+
+impl Recorder {
+    /// Whether to keep the key from applications, and the result once there is one. `modifier` is the
+    /// bit of the key, if it has one.
+    pub fn event(
+        &mut self,
+        code: u16,
+        modifier: Option<u8>,
+        down: bool,
+    ) -> (bool, Option<Result<Combination, Code>>) {
+        if !down {
+            // Pressed before the recording began, for example Enter on the button.
+            let Some(at) = self.down.iter().position(|c| *c == code) else {
+                return (false, None);
+            };
+            self.down.swap_remove(at);
+            let result = self.down.is_empty().then(|| match self.extra {
+                true => Err("too-many"),
+                false => Combination::pressed(self.held, self.main),
+            });
+            return (true, result);
+        }
+        if code == ESCAPE {
+            return (true, Some(Err("cancelled")));
+        }
+        if modifier == Some(ALT_GR) {
+            return (true, Some(Err("alt-gr")));
+        }
+        if !self.down.contains(&code) {
+            self.down.push(code);
+        }
+        match modifier {
+            Some(bit) => self.held |= bit,
+            None => self.extra |= self.main.replace(code).is_some_and(|old| old != code),
+        }
+        (true, None)
     }
 }
 
@@ -576,10 +666,54 @@ mod tests {
     }
 
     #[test]
-    fn modes_are_read_from_text() {
-        assert_eq!("Toggle ".parse(), Ok(Mode::Toggle));
-        assert_eq!("hold".parse(), Ok(Mode::Hold));
-        assert!("".parse::<Mode>().is_err());
+    fn a_combination_is_recorded_until_all_keys_are_released() {
+        /// Presses the keys in order and releases them in order.
+        fn record(keys: &[(u16, Option<u8>)]) -> Result<String, Code> {
+            let mut recorder = Recorder::default();
+            for (code, bit) in keys {
+                // Twice, because a held key repeats.
+                for _ in 0..2 {
+                    match recorder.event(*code, *bit, true) {
+                        (true, None) => {}
+                        (swallow, result) => {
+                            assert!(swallow);
+                            return result.unwrap().map(String::from);
+                        }
+                    }
+                }
+            }
+            let (last, first) = keys.split_last().unwrap();
+            for (code, bit) in first {
+                assert_eq!(recorder.event(*code, *bit, false), (true, None));
+            }
+            let (swallow, result) = recorder.event(last.0, last.1, false);
+            assert!(swallow);
+            result.unwrap().map(String::from)
+        }
+        let ctrl = (0xA2, Some(CTRL_LEFT));
+        let right = (0xA3, Some(CTRL_RIGHT));
+        let win = (0x5B, Some(WIN_LEFT));
+        let shift = (0xA0, Some(SHIFT_LEFT));
+        let alt = (0xA4, Some(ALT));
+        let key = |code: u16| (code, None);
+        assert_eq!(record(&[win, ctrl]), Ok("ctrl+win".into()));
+        assert_eq!(record(&[right]), Ok("right-ctrl".into()));
+        assert_eq!(record(&[alt]), Ok("alt".into()));
+        assert_eq!(record(&[right, key(0x20)]), Ok("ctrl+space".into()));
+        assert_eq!(record(&[ctrl, shift, key(0x44)]), Ok("ctrl+shift+d".into()));
+        assert_eq!(record(&[key(0x87)]), Ok("f24".into()));
+        assert_eq!(record(&[shift, key(0x41)]), Err("needs-modifier"));
+        assert_eq!(record(&[win, key(0x4C)]), Err("lock"));
+        assert_eq!(record(&[ctrl, key(PAUSE)]), Err("break"));
+        // Tab and 1 on the number pad.
+        assert_eq!(record(&[ctrl, key(0x09)]), Err("unknown"));
+        assert_eq!(record(&[ctrl, key(0x61)]), Err("unknown"));
+        assert_eq!(record(&[ctrl, key(0x41), key(0x42)]), Err("too-many"));
+        assert_eq!(record(&[ctrl, (0xA5, Some(ALT_GR))]), Err("alt-gr"));
+        assert_eq!(record(&[ctrl, key(ESCAPE)]), Err("cancelled"));
+
+        let mut recorder = Recorder::default();
+        assert_eq!(recorder.event(0x0D, None, false), (false, None));
     }
 
     #[test]
@@ -600,6 +734,9 @@ mod tests {
         assert_eq!(keys.label(&english), "Right Ctrl + Space");
         for (name, _) in NAMES {
             assert_ne!(english.get(&format!("key.{name}")), format!("key.{name}"));
+        }
+        for text in ["ctrl+win", "right-ctrl", "ctrl+shift+space", "alt+7", "f24"] {
+            assert_eq!(String::from(text.parse::<Combination>().unwrap()), text);
         }
         let code = |s: &str| s.parse::<Combination>().unwrap().main();
         assert_eq!((code("f1"), code("F24")), (Some(0x70), Some(0x87)));

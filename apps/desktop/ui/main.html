@@ -9,6 +9,7 @@
   <button data-page="accounts" data-t="nav.accounts"></button>
   <button data-page="speech" data-t="account.speech"></button>
   <button data-page="correction" data-t="account.correction"></button>
+  <button data-page="shortcut" data-t="hotkey.title"></button>
   <div class="version" id="version"></div>
 </nav>
 <main>
@@ -60,6 +61,18 @@
     <p class="note" data-where data-t="account.where-window"></p>
     <p class="note privacy"></p>
     <p class="note" data-t="correction.note"></p>
+  </section>
+  <section id="shortcut" hidden>
+    <h1 data-t="hotkey.title"></h1>
+    <p class="lead" data-t="hotkey.lead"></p>
+    <div class="card">
+      <div class="row"><b data-t="hotkey.keys"></b><kbd id="keys"></kbd><button class="button" id="record"></button></div>
+      <p class="note" id="recordNote" role="status"></p>
+    </div>
+    <h2 data-t="hotkey.mode"></h2>
+    <div class="card options" id="modes" role="radiogroup" data-t-label="hotkey.mode"></div>
+    <p class="note" data-t="hotkey.note"></p>
+    <p class="note" data-t="hotkey.blocks"></p>
   </section>
   <section id="style" hidden>
     <h1 id="styleTitle"></h1>

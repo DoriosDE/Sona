@@ -1,12 +1,12 @@
 //! Windows: keyboard hook, foreground window, clipboard and paste.
-use crate::hotkey::{self, Action, Combination, Hotkey, Key, Mode};
-use std::cell::RefCell;
+use crate::hotkey::{self, Action, Combination, Hotkey, Key, Mode, Recorder};
+use crate::Code;
 use std::ptr::{null, null_mut};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::OnceLock;
+use std::sync::{LazyLock, Mutex, OnceLock, PoisonError};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
-use tokio::sync::mpsc::UnboundedSender;
+use tokio::sync::{mpsc::UnboundedSender, oneshot};
 use windows_sys::Win32::Foundation::{
     GetLastError, GlobalFree, ERROR_ALREADY_EXISTS, HWND, LPARAM, LRESULT, RECT, WPARAM,
 };
@@ -51,7 +51,57 @@ pub static ACTIVE: AtomicBool = AtomicBool::new(false);
 /// True while the user can choose between waiting for the correction and the original.
 pub static CORRECTING: AtomicBool = AtomicBool::new(false);
 static ACTIONS: OnceLock<UnboundedSender<Action>> = OnceLock::new();
-thread_local!(static HOTKEY: RefCell<Hotkey> = RefCell::default());
+static HOTKEY: LazyLock<Mutex<Hotkey>> = LazyLock::new(Mutex::default);
+static RECORDING: Mutex<Option<Recording>> = Mutex::new(None);
+/// Without a result by then, the keys belong to the applications again.
+const RECORDING_LIMIT: Duration = Duration::from_secs(15);
+
+/// The user chooses new keys in this window. In any other window the keys keep working.
+struct Recording {
+    recorder: Recorder,
+    window: Window,
+    done: oneshot::Sender<Result<Combination, Code>>,
+}
+
+/// Waits for the keys of a new combination. Meanwhile no key reaches an application.
+pub async fn record(window: Window) -> Result<Combination, Code> {
+    let (done, result) = oneshot::channel();
+    *RECORDING.lock().unwrap_or_else(PoisonError::into_inner) = Some(Recording {
+        recorder: Recorder::default(),
+        window,
+        done,
+    });
+    match tokio::time::timeout(RECORDING_LIMIT, result).await {
+        Ok(result) => result.unwrap_or(Err("cancelled")),
+        Err(_) => {
+            cancel_recording();
+            Err("timeout")
+        }
+    }
+}
+
+pub fn cancel_recording() {
+    *RECORDING.lock().unwrap_or_else(PoisonError::into_inner) = None;
+}
+
+/// Offers a key to the recording. None if there is none, otherwise whether to swallow the key.
+fn record_key(vk: u16, modifier: Option<u8>, down: bool) -> Option<bool> {
+    let mut recording = RECORDING.lock().unwrap_or_else(PoisonError::into_inner);
+    if recording.as_ref()?.window != Window::foreground() {
+        *recording = None;
+        return None;
+    }
+    let (swallow, result) = recording.as_mut()?.recorder.event(vk, modifier, down);
+    if let Some(result) = result {
+        let _ = recording.take()?.done.send(result);
+    }
+    Some(swallow)
+}
+
+/// Applies at once.
+pub fn use_hotkey(combination: Combination, mode: Mode) {
+    *HOTKEY.lock().unwrap_or_else(PoisonError::into_inner) = Hotkey::new(combination, mode);
+}
 
 fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain([0]).collect()
@@ -94,23 +144,31 @@ unsafe extern "system" fn on_key(code: i32, wparam: WPARAM, lparam: LPARAM) -> L
         let event = &*(lparam as *const KBDLLHOOKSTRUCT);
         if event.dwExtraInfo != OWN {
             let vk = event.vkCode as u16;
-            let key = match MODIFIERS.iter().find(|(code, _)| *code == vk) {
-                Some((_, bit)) => Key::Modifier(*bit),
+            let down = matches!(wparam as u32, WM_KEYDOWN | WM_SYSKEYDOWN);
+            let modifier = MODIFIERS.iter().find(|(code, _)| *code == vk);
+            let modifier = modifier.map(|(_, bit)| *bit);
+            match record_key(vk, modifier, down) {
+                Some(true) => return 1,
+                Some(false) => return CallNextHookEx(null_mut(), code, wparam, lparam),
+                None => {}
+            }
+            let mut hotkey = HOTKEY.lock().unwrap_or_else(PoisonError::into_inner);
+            let key = match modifier {
+                Some(bit) => Key::Modifier(bit),
                 None if vk == VK_ESCAPE => Key::Escape,
                 None if vk == VK_TAB => Key::Tab,
-                None if HOTKEY.with_borrow(|hotkey| hotkey.main() == Some(vk)) => Key::Main,
+                None if hotkey.main() == Some(vk) => Key::Main,
                 None => Key::Other,
             };
-            let down = matches!(wparam as u32, WM_KEYDOWN | WM_SYSKEYDOWN);
             let held = MODIFIERS
                 .iter()
                 .filter(|(vk, _)| is_down(*vk))
                 .fold(0, |h, (_, b)| h | b);
             let active = ACTIVE.load(Ordering::SeqCst);
             let correcting = CORRECTING.load(Ordering::SeqCst);
-            let out = HOTKEY.with_borrow_mut(|hotkey| {
-                hotkey.event(held, key, down, Instant::now(), active, correcting)
-            });
+            let out = hotkey.event(held, key, down, Instant::now(), active, correcting);
+            // Sending keys calls this hook again.
+            drop(hotkey);
             if out.mask_menu {
                 send_keys(&[(MASK_KEY, true), (MASK_KEY, false)]);
             }
@@ -140,15 +198,10 @@ pub fn click(action: Action) {
 }
 
 /// Windows drops hooks that answer slowly, so the hook gets a thread of its own.
-pub fn listen(
-    combination: Combination,
-    mode: Mode,
-    actions: UnboundedSender<Action>,
-) -> Result<(), String> {
+pub fn listen(actions: UnboundedSender<Action>) -> Result<(), String> {
     ACTIONS.set(actions).map_err(|_| "hook already installed")?;
     let (ready, installed) = std::sync::mpsc::channel();
     std::thread::spawn(move || unsafe {
-        HOTKEY.set(Hotkey::new(combination, mode));
         let hook = SetWindowsHookExW(WH_KEYBOARD_LL, Some(on_key), GetModuleHandleW(null()), 0);
         let error = GetLastError();
         let _ = ready.send(if hook.is_null() { Err(error) } else { Ok(()) });

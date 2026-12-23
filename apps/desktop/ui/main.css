@@ -65,6 +65,8 @@ input[role=switch]:disabled { opacity: .5; cursor: default; }
 @media (prefers-reduced-motion: reduce) { input[role=switch]::before { transition: none; } }
 .after { margin: 0 0 18px; }
 .note + .note { margin-top: 8px; }
+#keys { margin-left: auto; font-size: 14px; padding: 4px 10px; }
+#recordNote:not(:empty) { margin-top: 10px; }
 #styleForm label { display: block; font-weight: 500; margin-bottom: 6px; }
 #styleForm input { margin-bottom: 14px; }
 #styleForm textarea { margin: 0 0 8px; }

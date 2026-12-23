@@ -18,10 +18,15 @@ Add-Type -Namespace Sona -Name Native -MemberDefinition @'
 '@
 $F23 = 0x86
 $F24 = 0x87
-function Send-Tap([byte]$Key) {
-    [Sona.Native]::keybd_event($Key, 0, 0, [UIntPtr]::Zero)
+$Ctrl = 0xA2
+$Shift = 0xA0
+$Win = 0x5B
+$Escape = 0x1B
+function Send-Tap([byte[]]$Keys) {
+    foreach ($key in $Keys) { [Sona.Native]::keybd_event($key, 0, 0, [UIntPtr]::Zero) }
     Start-Sleep -Milliseconds 80
-    [Sona.Native]::keybd_event($Key, 0, 2, [UIntPtr]::Zero)
+    [array]::Reverse($Keys)
+    foreach ($key in $Keys) { [Sona.Native]::keybd_event($key, 0, 2, [UIntPtr]::Zero) }
 }
 function Wait-Until([int]$Seconds, [scriptblock]$Done) {
     $end = (Get-Date).AddSeconds($Seconds)
@@ -120,11 +125,22 @@ function Invoke-Dictation([string]$Field) {
     Open-Window
     Invoke-Page "document.getElementById('$Field').focus()"
     if (-not (Wait-Until 5 { Invoke-Page "return document.hasFocus() && document.activeElement.id === '$Field'" })) { throw "Das Feld $Field hat keinen Fokus." }
-    Send-Tap $F24
+    Send-Tap $hotkey
     [void](Wait-Until 45 { Invoke-Page "return document.getElementById('$Field').value" })
     # Sona stellt die Zwischenablage erst nach dem Einfügen wieder her.
     [void](Wait-Until 1 { $false })
     Assert-Dictated "Diktat in das Feld $Field" (Invoke-Page "return document.getElementById('$Field').value")
+}
+# Nimmt im Fenster ein neues Kürzel auf.
+function Set-Hotkey([string]$Name, [byte[]]$Keys, [string]$Message, [string]$Saved) {
+    Open-Window
+    Invoke-Page "await go('shortcut'); document.getElementById('record').click()"
+    if (-not (Wait-Until 5 { Invoke-Page 'return document.hasFocus() && recording' })) { throw "${Name}: Die Aufnahme beginnt nicht." }
+    # Der Befehl braucht einen Moment bis zum Tastatur-Hook.
+    [void](Wait-Until 1 { $false })
+    Send-Tap $Keys
+    Wait-Page $Name "!recording && document.getElementById('recordNote').textContent === t('hotkey.$Message')"
+    Assert-Equal "$Name, gespeichert" (Read-Settings).hotkey $Saved
 }
 
 $root = (Resolve-Path "$PSScriptRoot/../..").Path
@@ -145,14 +161,14 @@ $voice.Dispose()
 $environment = @{
     SONA_AUDIO_FILE            = "$base.wav"
     SONA_DEBUG_PORT            = "$port"
-    SONA_HOTKEY                = 'f24'
-    SONA_HOTKEY_MODE           = 'both'
-    # Eine eigene, noch fehlende Datei: Es gelten die Standardwerte, also Vosk ohne Korrektur.
+    # Eine eigene Datei: Bis auf das Kürzel gelten die Standardwerte, also Vosk ohne Korrektur.
     SONA_SETTINGS              = "$base.json"
     SONA_VOSK_LIBRARY          = $env:SONA_VOSK_LIBRARY ?? 'C:\Sona\Vosk\libvosk.dll'
     SONA_VOSK_MODEL            = $env:SONA_VOSK_MODEL ?? 'C:\Sona\Modelle\vosk-model-small-de-0.15'
     WEBVIEW2_USER_DATA_FOLDER  = "$base.webview"
 }
+'{"hotkey":"f24"}' | Set-Content "$base.json"
+$hotkey = @($F24)
 $form = [Windows.Forms.Form]@{ Text = 'Sona-Test'; Width = 700; Height = 120; TopMost = $true; StartPosition = 'CenterScreen' }
 $box = [Windows.Forms.TextBox]@{ Dock = 'Fill'; Multiline = $true }
 $form.Controls.Add($box)
@@ -185,11 +201,21 @@ try {
     $form.Show()
     Set-Front $form.Handle
     [void]$box.Focus()
-    Send-Tap $F24
+    Send-Tap $hotkey
     [void](Wait-Until 45 { $box.Text })
     [void](Wait-Until 1 { $false })
     Assert-Dictated 'Diktat in ein fremdes Fenster' $box.Text
     $form.Hide()
+
+    # Das Kürzel ändern. Alle folgenden Diktate nutzen das neue.
+    Set-Hotkey 'Strg + Win aufgenommen' @($Ctrl, $Win) 'saved' 'ctrl+win'
+    Set-Hotkey 'Umschalt + A abgelehnt' @($Shift, 0x41) 'needs-modifier' 'ctrl+win'
+    Set-Hotkey 'Esc bricht ab' @($Escape) 'cancelled' 'ctrl+win'
+    $hotkey = @($Ctrl, $F24)
+    Set-Hotkey 'Strg + F24 aufgenommen' $hotkey 'saved' 'ctrl+f24'
+    Invoke-Page 'modes.toggle.radio.click()'
+    Wait-Page 'Nur tippen gewählt' "view.hotkey_mode === 'toggle' && document.getElementById('hotkey').textContent === view.hotkey"
+    Assert-Equal 'Bedienung gespeichert' (Read-Settings).hotkey_mode 'toggle'
 
     # Diktat in Sona selbst.
     Invoke-Page "await go('start')"
@@ -211,7 +237,7 @@ try {
 
     Stop-Sona
     Start-Sona
-    Assert-Equal 'Auswahl nach Neustart' (Invoke-Page 'return `${view.speech} ${view.corrector ?? ""} ${view.style}`') "$Speech $Corrector $($saved.id)"
+    Assert-Equal 'Auswahl nach Neustart' (Invoke-Page 'return `${view.speech} ${view.corrector ?? ""} ${view.style} ${view.hotkey_mode} ${view.keys.endsWith("F24")}`') "$Speech $Corrector $($saved.id) toggle true"
     Invoke-Page "await go('correction'); editStyle(view.styles.find((s) => s.id === $($saved.id))); document.getElementById('styleDelete').click()"
     Wait-Page 'Rückfrage vor dem Löschen' "document.getElementById('dialog').open"
     Invoke-Page "document.getElementById('yes').click()"

@@ -40,40 +40,25 @@ Für Tests legt `SONA_SETTINGS` eine andere Datei fest. Darin lässt sich auch d
 
 ## Kürzel wählen
 
-`SONA_HOTKEY` legt die Tasten zum Diktieren fest, verbunden mit `+`. Es gilt immer genau ein Kürzel. Auch hier gilt: nach einer Änderung Sona neu starten.
+Auf der Seite „Kürzel“ auf „Ändern“ klicken, die Tasten drücken und loslassen. Das neue Kürzel gilt sofort und bleibt nach einem Neustart erhalten. `Esc` bricht ab. Standard ist `Strg + Win`, es gilt immer genau ein Kürzel.
 
-| Zusatztaste | Beide Seiten | Nur links | Nur rechts |
-|---|---|---|---|
-| Strg | `ctrl` | `left-ctrl` | `right-ctrl` |
-| Win | `win` | `left-win` | `right-win` |
-| Umschalt | `shift` | `left-shift` | `right-shift` |
-| Alt | – | `alt` | – (AltGr) |
+Möglich sind Strg, Win, Umschalt und Alt, einzeln oder zusammen. Zusammen mit anderen Tasten zählen sie auf beiden Seiten. Allein gilt eine Zusatztaste nur auf der gedrückten Seite, etwa „Strg rechts“. AltGr ist nicht möglich. Dazu kann höchstens eine Haupttaste kommen:
 
-Dazu kann höchstens eine Haupttaste kommen:
-
-| Haupttaste | Werte | Bedingung |
-|---|---|---|
-| Funktionstasten | `f1` bis `f24` | auch allein |
-| Einfg, Menü | `insert`, `menu` | auch allein |
-| Pause, Rollen | `pause`, `scroll` | auch allein, nicht mit Strg |
-| Leertaste, Buchstaben, Ziffern | `space`, `a` bis `z`, `0` bis `9` | nur mit Strg, Win oder Alt, `win+l` ist gesperrt |
+| Haupttaste | Bedingung |
+|---|---|
+| F1 bis F24, Einfg, Menü | auch allein |
+| Pause, Rollen | auch allein, nicht mit Strg |
+| Leertaste, Buchstaben, Ziffern | nur mit Strg, Win oder Alt, `Win + L` ist gesperrt |
 
 Sona fängt die Haupttaste ab. Das Kürzel hat dann in keinem anderen Programm mehr seine bisherige Funktion, solange Sona läuft. Mit weiteren Zusatztasten gedrückt gilt es als anderes Kürzel und bleibt unberührt.
 
-`SONA_HOTKEY_MODE` legt die Bedienung fest:
+Darunter lässt sich die Bedienung wählen:
 
-| Wert | Halten | Kurz tippen |
+| Bedienung | Halten | Kurz tippen |
 |---|---|---|
-| nicht gesetzt oder `both` | nimmt bis zum Loslassen auf | startet freihändig, erneutes Drücken beendet |
-| `hold` | nimmt bis zum Loslassen auf | wird verworfen |
-| `toggle` | wie Tippen | startet freihändig, erneutes Drücken beendet |
-
-```powershell
-$env:SONA_HOTKEY = 'ctrl+shift+space'   # nicht gesetzt: 'ctrl+win'
-$env:SONA_HOTKEY_MODE = 'toggle'
-```
-
-Bei einem ungültigen Wert reagiert Sona auf `Strg + Win`, zeigt aber nur „Kürzel ungültig“ und nimmt nichts auf.
+| Halten und tippen (Standard) | nimmt bis zum Loslassen auf | startet freihändig, erneutes Drücken beendet |
+| Nur halten | nimmt bis zum Loslassen auf | wird verworfen |
+| Nur tippen | wie Tippen | startet freihändig, erneutes Drücken beendet |
 
 ## Anmelden
 
@@ -106,13 +91,13 @@ cargo run --manifest-path apps/desktop/Cargo.toml
 
 Kürzel kurz antippen: Sona spielt die Datei in Echtzeit ab und beendet die Aufnahme an ihrem Ende selbst. Wer das Kürzel hält und früher loslässt, schneidet die Datei ab. Eine neue Datei unter demselben Pfad gilt ab dem nächsten Diktat. Zurück zum Mikrofon: `Remove-Item Env:SONA_AUDIO_FILE` und Sona neu starten.
 
-Der ganze Ablauf läuft auch automatisch, von der simulierten Taste bis zum eingefügten Text. Der Test diktiert in ein fremdes Fenster und in Sona selbst, legt im Fenster von Sona eine Anweisung an, wählt sie, startet Sona neu und löscht sie wieder:
+Der ganze Ablauf läuft auch automatisch, von der simulierten Taste bis zum eingefügten Text. Der Test diktiert in ein fremdes Fenster und in Sona selbst, ändert das Kürzel, legt im Fenster von Sona eine Anweisung an, wählt sie, startet Sona neu und löscht sie wieder:
 
 ```powershell
 pwsh apps/desktop/test-diktat.ps1
 ```
 
-Der Test braucht PowerShell 7, die Stimme „Hedda“ und einen entsperrten Desktop. Sona darf nicht schon laufen. Etwa 30 Sekunden lang nicht tippen oder klicken. Die eigenen Einstellungen bleiben unberührt. Ohne Parameter geht nichts an einen Anbieter.
+Der Test braucht PowerShell 7, die Stimme „Hedda“ und einen entsperrten Desktop. Sona darf nicht schon laufen. Etwa 45 Sekunden lang nicht tippen oder klicken. Die eigenen Einstellungen bleiben unberührt. Ohne Parameter geht nichts an einen Anbieter.
 
 Mit einem Anbieter laufen Testsatz und Text über das in Sona angemeldete Konto:
 
