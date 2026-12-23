@@ -83,7 +83,7 @@ Oberfläche und Bedienung: [UI-Konzept](docs/UI_CONCEPT.md).
 **Stand 23.12.2026:** Die [Desktop-App](apps/desktop/README.md) läuft bisher nur unter Windows. Haken in v0.4.0 bis v0.4.2 bedeuten: unter Windows umgesetzt und von Hand getestet. macOS und Linux stehen als eigene offene Punkte in der Liste.
 
 - [ ] Plattformübergreifende Desktop-Anwendung (macOS und Linux fehlen)
-- [ ] Integration der KI-gestützten Diktatkorrektur aus v0.2.0, samt Korrekturphase im Overlay (unter Windows umgesetzt über `SONA_CORRECTION`, Test von Hand steht aus)
+- [x] Integration der KI-gestützten Diktatkorrektur aus v0.2.0, samt Korrekturphase im Overlay
 - [x] Wiederverwendung des bestehenden Rust-Kerns
 - [x] System-Tray
 - [x] Globaler Tastatur-Hotkey nach [ADR-008](docs/DECISIONS.md#adr-008--hotkey-wayland-und-zwischenablage-auf-dem-desktop)
