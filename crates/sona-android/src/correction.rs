@@ -22,15 +22,18 @@ pub(crate) enum Report {
 
 impl Report {
     fn report(&self) -> String {
+        let texts = super::texts();
         match self {
-            Self::Anthropic(r) => r.report(),
-            Self::OpenAi(r) => r.report(),
+            Self::Anthropic(r) => r.report(&texts),
+            Self::OpenAi(r) => r.report(&texts),
         }
     }
     fn last_failure(&self) -> Option<String> {
         match self {
             Self::Anthropic(r) => r.last_failure(),
-            Self::OpenAi(r) => r.last_failure(),
+            Self::OpenAi(r) => r
+                .last_failure()
+                .map(|f| sona_openai::explain(&f, &super::texts())),
         }
     }
 }
@@ -78,8 +81,13 @@ impl Engine {
 }
 
 #[no_mangle]
-pub extern "system" fn Java_de_sona_ime_Bridge_defaultPrompt(env: JNIEnv, _: JObject) -> jstring {
-    env.new_string(sona_core::DEFAULT_CORRECTION_PROMPT)
+pub extern "system" fn Java_de_sona_ime_Bridge_prompt(
+    mut env: JNIEnv,
+    _: JObject,
+    text: JString,
+) -> jstring {
+    let text: String = env.get_string(&text).map(Into::into).unwrap_or_default();
+    env.new_string(sona_core::correction_prompt(&text, super::language()))
         .map(|s| s.into_raw())
         .unwrap_or(std::ptr::null_mut())
 }

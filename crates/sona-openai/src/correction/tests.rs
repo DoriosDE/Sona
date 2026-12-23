@@ -235,7 +235,7 @@ async fn stored_settings_skip_the_model_list() {
         .with_settings("minimal|0");
     c.base = base;
     assert_eq!(c.correct(RAW, "de").await.unwrap(), FIXED);
-    let report = c.diagnostics().report();
+    let report = c.diagnostics().report(&Texts::new(["de"]));
     assert!(report.contains("Reasoning minimal") && report.contains("Modellliste nicht geladen"));
     let seen = task.await.unwrap();
     assert!(seen[0].line.starts_with("POST /responses "));
@@ -273,7 +273,7 @@ async fn chatgpt_sends_the_lowest_effort_after_listing_once() {
     let mut c = OpenAiCorrector::new(client, "gpt-5.7".into(), String::new()).unwrap();
     c.base = base;
     assert_eq!(c.correct(RAW, "de").await.unwrap(), FIXED);
-    let report = c.diagnostics().report();
+    let report = c.diagnostics().report(&Texts::new(["de"]));
     assert!(report.contains("Reasoning low"));
     assert!(
         report.contains("Modellliste ") && !report.contains("nicht geladen"),
@@ -327,7 +327,7 @@ async fn the_end_of_the_text_is_timed() {
     .await;
     let c = corrector(fixed(), &base);
     assert_eq!(c.correct(RAW, "de").await.unwrap(), FIXED);
-    let report = c.diagnostics().report();
+    let report = c.diagnostics().report(&Texts::new(["de"]));
     assert!(!report.contains("Letzter Text –"), "{report}");
     task.await.unwrap();
 }
@@ -394,10 +394,10 @@ async fn streams_only_the_text_and_returns_the_correction() {
     ] {
         assert!(body.get(refused).is_none(), "{refused}");
     }
-    let report = c.diagnostics().report();
+    let report = c.diagnostics().report(&Texts::new(["de"]));
     assert!(report.contains("Reasoning Standard"));
     assert!(report.contains("Modellliste nicht geladen"), "{report}");
-    let report = c.diagnostics().report();
+    let report = c.diagnostics().report(&Texts::new(["de"]));
     assert!(report.contains("gpt-test") && report.contains("HTTP 200"));
     assert!(report.contains("Eingabe 120") && report.contains("Ausgabe 12"));
     assert!(!report.contains("Mittwoch"));
@@ -487,7 +487,7 @@ async fn plan_errors_are_reported_without_server_prose() {
         let client = fixed();
         let c = corrector(client.clone(), &base);
         assert_eq!(c.correct(RAW, "de").await, Err(error));
-        let failure = c.last_failure().unwrap();
+        let failure = crate::explain(&c.last_failure().unwrap(), &Texts::new(["de"]));
         assert!(failure.contains(detail), "{failure}");
         assert!(!failure.contains("Mittwoch"));
         assert_eq!(client.capabilities().correction, Some(access));

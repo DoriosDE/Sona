@@ -49,7 +49,7 @@ Fehlt eine benötigte Anmeldung oder ist sie abgelaufen, steht statt des Anbiete
 
 ## Sprache der Oberfläche
 
-App und Tastatur gibt es auf Deutsch und Englisch. Es gilt die erste passende Sprache aus der Android-Sprachliste, sonst Englisch. Diese Anleitung nennt die deutschen Texte. Die Anweisungen „Standard“ und „Caveman“ sind immer deutsch.
+App und Tastatur gibt es auf Deutsch und Englisch. Es gilt die erste passende Sprache aus der Android-Sprachliste, sonst Englisch. Diese Anleitung nennt die deutschen Texte. Auch die mitgelieferten Anweisungen „Standard“ und „Caveman“ folgen der Sprache, solange du sie nicht änderst.
 
 ## Diktiersprache für Anthropic
 

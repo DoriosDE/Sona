@@ -301,7 +301,7 @@ async fn diagnostics_separate_drafts_and_final_without_content() {
     .unwrap();
     ws.send(Message::text(END)).await.unwrap();
     assert_eq!(done.await.unwrap().unwrap(), "corrected");
-    let report = trace.report();
+    let report = trace.report(&sona_texts::Texts::new(["de"]));
     let (before, after) = report.split_once("Ab Aufnahmeende").unwrap();
     assert!(before.contains("TranscriptInterim × 1") && before.contains("Sonstige × 1"));
     assert!(after.contains("TranscriptText × 1") && after.contains("TranscriptEndpoint × 1"));

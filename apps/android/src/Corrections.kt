@@ -36,12 +36,15 @@ internal object Corrections {
         if(used && p.getInt(STYLE,STANDARD)==STANDARD)edit.putInt(STYLE,id)
         edit.apply()
     }
+    /** The standard instruction in the current language. */
+    fun standardText()=shown("")
+    private fun shown(text:String)=try{Bridge.prompt(text)}catch(_:LinkageError){text}
     fun styles(c:Context):List<CorrectionStyle> {
         val more=try {
             val all=JSONArray(c.prefs.getString(STYLES,null) ?: "[]")
-            List(all.length()){all.getJSONObject(it).run{CorrectionStyle(getInt("id"),getString("name"),getString("text"))}}
+            List(all.length()){all.getJSONObject(it).run{CorrectionStyle(getInt("id"),getString("name"),shown(getString("text")))}}
         } catch(_:org.json.JSONException){emptyList()}
-        val first=CorrectionStyle(STANDARD,c.prefs.getString(NAME,null) ?: "Standard",c.prefs.getString(PROMPT,null).orEmpty())
+        val first=CorrectionStyle(STANDARD,c.prefs.getString(NAME,null) ?: "Standard",shown(c.prefs.getString(PROMPT,null).orEmpty()))
         return listOf(first)+more
     }
     fun style(c:Context):CorrectionStyle {
@@ -55,7 +58,7 @@ internal object Corrections {
         val more=styles(c).drop(1)
         if(id==STANDARD){
             edit.putString(NAME,name)
-            if(text==Bridge.defaultPrompt())edit.remove(PROMPT) else edit.putString(PROMPT,text)
+            if(text==standardText())edit.remove(PROMPT) else edit.putString(PROMPT,text)
         } else if(id!=null)edit.putString(STYLES,json(more.map{if(it.id==id)CorrectionStyle(id,name,text) else it}))
         else {
             val next=(more.maxOfOrNull{it.id} ?: STANDARD)+1

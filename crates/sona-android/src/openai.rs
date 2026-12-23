@@ -72,7 +72,7 @@ pub extern "system" fn Java_de_sona_ime_Bridge_openaiLoginStart(
     call(env, |engine, env| {
         engine.openai_cancel_login();
         let store = stored(env, store)?;
-        let oauth = match engine.rt.block_on(OpenAiOAuth::start()) {
+        let oauth = match engine.rt.block_on(OpenAiOAuth::start(&super::texts())) {
             Ok(oauth) => oauth,
             Err((error, detail)) => {
                 engine.openai_failure = Some(detail);
@@ -172,7 +172,8 @@ pub extern "system" fn Java_de_sona_ime_Bridge_openaiVoiceFailure(
 ) -> jstring {
     call(env, |engine, _| {
         let voice = engine.openai_voice.as_ref();
-        Ok(voice.and_then(|v| v.report().failure).unwrap_or_default())
+        let failure = voice.and_then(|v| v.report().failure);
+        Ok(failure.map_or_else(String::new, |f| sona_openai::explain(&f, &super::texts())))
     })
 }
 
@@ -231,6 +232,7 @@ pub extern "system" fn Java_de_sona_ime_Bridge_openaiReport(env: JNIEnv, _: JObj
             .openai_failure
             .clone()
             .or_else(|| engine.openai_report.as_ref().and_then(|r| r.last_failure()))
+            .map(|f| sona_openai::explain(&f, &super::texts()))
             .unwrap_or_default())
     })
 }

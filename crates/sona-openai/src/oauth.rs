@@ -1,7 +1,11 @@
 //! Sign in with ChatGPT (docs/OPENAI_LOGIN.md): the public Codex client in the browser
 //! with PKCE (S256) and a callback on localhost:1455/1457. No client secret, no API key,
 //! no API billing.
-use crate::{id_token, loopback::Loopback, AccessToken, TokenSource};
+use crate::{
+    id_token,
+    loopback::{Loopback, Page},
+    AccessToken, TokenSource,
+};
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use reqwest::{redirect::Policy, Client};
 use ring::{
@@ -10,6 +14,7 @@ use ring::{
 };
 use serde_json::Value;
 use sona_core::{async_trait, Error, Result};
+use sona_texts::Texts;
 use std::{
     sync::{Arc, Mutex as StdMutex},
     time::{Duration, SystemTime},
@@ -278,6 +283,7 @@ pub struct OpenAiOAuth {
     issuer: String,
     http: Client,
     loopback: Loopback,
+    page: Arc<Page>,
     verifier: Zeroizing<String>,
     challenge: String,
     state: String,
@@ -286,11 +292,16 @@ pub struct OpenAiOAuth {
 
 impl OpenAiOAuth {
     /// Binds the callback server on port 1455, else 1457. The error carries the reason.
-    pub async fn start() -> SignInResult<Self> {
-        Self::start_at(ISSUER, Loopback::codex().await).await
+    /// The browser shows the result in the language of `texts`.
+    pub async fn start(texts: &Texts) -> SignInResult<Self> {
+        Self::start_at(ISSUER, Loopback::codex().await, texts).await
     }
 
-    async fn start_at(issuer: &str, loopback: SignInResult<Loopback>) -> SignInResult<Self> {
+    async fn start_at(
+        issuer: &str,
+        loopback: SignInResult<Loopback>,
+        texts: &Texts,
+    ) -> SignInResult<Self> {
         let loopback = loopback?;
         let rng = SystemRandom::new();
         let (verifier, challenge) = step(pkce(&rng), "pkce")?;
@@ -299,6 +310,7 @@ impl OpenAiOAuth {
             issuer: issuer.to_owned(),
             http: step(http_client(), "http")?,
             loopback,
+            page: Page::new(texts),
             verifier,
             challenge,
             state,
@@ -343,7 +355,7 @@ impl OpenAiOAuth {
         self,
         store: impl RefreshStore,
     ) -> SignInResult<(OpenAiAccount, OpenAiSource)> {
-        let code = Zeroizing::new(self.loopback.wait(&self.state).await?);
+        let code = Zeroizing::new(self.loopback.wait(&self.state, &self.page).await?);
         let redirect = self.loopback.redirect_uri();
         exchange(
             &self.issuer,

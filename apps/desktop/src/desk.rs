@@ -1,6 +1,6 @@
 //! What the window and the dictation share: accounts, choice, providers and the last text.
 use crate::accounts::Accounts;
-use crate::platform::ACTIVE;
+use crate::platform::{self, ACTIVE};
 use crate::provider::{self, Providers};
 use crate::settings::{Corrector, Service, Settings, Speech};
 use crate::{session_code, Code};
@@ -8,6 +8,7 @@ use serde::Serialize;
 use sona_anthropic::AnthropicOAuth;
 use sona_core::{AuthStatus, Error};
 use sona_openai::OpenAiOAuth;
+use sona_texts::Texts;
 use std::future::Future;
 use std::sync::{atomic::Ordering, Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
@@ -167,13 +168,15 @@ impl Desk {
         match service {
             Service::OpenAi => {
                 let work = |_| async {
-                    let oauth = OpenAiOAuth::start().await.map_err(|(e, detail)| {
-                        eprintln!("OpenAI sign-in: {detail}");
-                        match e {
-                            Error::Transport => "port",
-                            e => session_code(&e),
-                        }
-                    })?;
+                    let oauth = OpenAiOAuth::start(&Texts::new(platform::languages()))
+                        .await
+                        .map_err(|(e, detail)| {
+                            eprintln!("OpenAI sign-in: {detail}");
+                            match e {
+                                Error::Transport => "port",
+                                e => session_code(&e),
+                            }
+                        })?;
                     browse(oauth.authorization_url())?;
                     let done = self.accounts.sign_in_openai(oauth).await;
                     done.map_err(|e| sign_in_code(&e))

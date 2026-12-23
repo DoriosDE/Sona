@@ -40,6 +40,25 @@ impl Texts {
     pub fn get<'a>(&'a self, key: &'a str) -> &'a str {
         self.entries.get(key).map_or(key, String::as_str)
     }
+
+    /// The text with its values, given as name and content.
+    pub fn fill(&self, key: &str, values: &[(&str, &str)]) -> String {
+        values
+            .iter()
+            .fold(self.get(key).to_owned(), |text, (name, value)| {
+                text.replace(&format!("{{{name}}}"), value)
+            })
+    }
+
+    /// Token counts of a request in one line. Each has the key of its name.
+    pub fn tokens(&self, counts: &[(&str, u64)]) -> String {
+        if counts.is_empty() {
+            return self.get("report.usage-unknown").to_owned();
+        }
+        counts.iter().fold("Tokens".to_owned(), |line, (key, n)| {
+            format!("{line} · {} {n}", self.get(key))
+        })
+    }
 }
 
 #[cfg(test)]

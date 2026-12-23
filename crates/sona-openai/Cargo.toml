@@ -13,6 +13,7 @@ stt = ["dep:futures-util", "dep:tokio-tungstenite", "dep:rustls", "dep:webpki-ro
 [dependencies]
 tokio = { workspace = true, features = ["net", "io-util"] }
 sona-core.workspace = true
+sona-texts.workspace = true
 async-trait.workspace = true
 futures-util = { workspace = true, optional = true }
 tokio-tungstenite = { workspace = true, optional = true }

@@ -14,7 +14,7 @@ use sona_vosk::{ModelSpec, VoskStt};
 use std::{
     cell::RefCell,
     panic::{catch_unwind, AssertUnwindSafe},
-    sync::Arc,
+    sync::{Arc, Mutex},
 };
 use tokio::runtime::{Builder, Runtime};
 
@@ -120,6 +120,14 @@ impl Engine {
         }
     }
 }
+/// Set by `Bridge.texts`, so that reports, instructions and the browser page match the app.
+static LANGUAGE: Mutex<&str> = Mutex::new("en");
+fn language() -> &'static str {
+    *LANGUAGE.lock().unwrap_or_else(|e| e.into_inner())
+}
+fn texts() -> Texts {
+    Texts::new([language()])
+}
 thread_local! {static ENGINE:RefCell<Option<Engine>>=const{RefCell::new(None)};}
 fn call(
     mut env: JNIEnv<'_>,
@@ -154,7 +162,9 @@ pub extern "system" fn Java_de_sona_ime_Bridge_texts(
     tags: JString,
 ) -> jstring {
     let tags: String = env.get_string(&tags).map(Into::into).unwrap_or_default();
-    env.new_string(Texts::new(tags.split(',')).json)
+    let texts = Texts::new(tags.split(','));
+    *LANGUAGE.lock().unwrap_or_else(|e| e.into_inner()) = texts.language;
+    env.new_string(texts.json)
         .map(|s| s.into_raw())
         .unwrap_or(std::ptr::null_mut())
 }

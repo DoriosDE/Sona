@@ -353,7 +353,7 @@ class Setup : Activity() {
         live.put(card().apply {
             val current=Corrections.style(c).id
             Corrections.styles(c).forEach { style ->
-                val detail=style.text.ifEmpty{Bridge.defaultPrompt()}.replace(Regex("\\s+")," ")
+                val detail=style.text.replace(Regex("\\s+")," ")
                 item(LinearLayout(c).apply {
                     gravity=Gravity.CENTER_VERTICAL
                     addView(radio("style${style.id}",style.name,detail,style.id==current,1){Corrections.useStyle(c,style.id)},Params(0,-2,1f))
@@ -391,7 +391,7 @@ class Setup : Activity() {
     private fun styleChanged():Boolean {
         val old=original()
         return name?.text.toString()!=old?.name.orEmpty() ||
-            instruction?.text.toString()!=old?.run{text.ifEmpty{Bridge.defaultPrompt()}}.orEmpty()
+            instruction?.text.toString()!=old?.text.orEmpty()
     }
     private fun styleFields()=with(ui) {
         val old=original()
@@ -408,7 +408,7 @@ class Setup : Activity() {
             imeOptions=EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
             minLines=8
             gravity=Gravity.TOP
-            setText(old?.run{text.ifEmpty{Bridge.defaultPrompt()}}.orEmpty())
+            setText(old?.text.orEmpty())
         }
         name=title
         instruction=body
@@ -419,7 +419,7 @@ class Setup : Activity() {
         val save=button(t("style.save"),true){saveStyle(title,body)}
         fixed.put(when(old?.id){
             null -> buttons(save)
-            Corrections.STANDARD -> buttons(save,button(t("style.reset"),false){body.setText(Bridge.defaultPrompt())})
+            Corrections.STANDARD -> buttons(save,button(t("style.reset"),false){body.setText(Corrections.standardText())})
             else -> buttons(save,button(t("dialog.delete"),false){deleteStyle(old)})
         },16)
         fixed.put(note(t("style.note")),16)

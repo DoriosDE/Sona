@@ -1,6 +1,6 @@
 //! What the user has chosen, kept in one file without secrets. The defaults send nothing anywhere.
 use serde::{Deserialize, Serialize};
-use sona_core::{CAVEMAN_CORRECTION_PROMPT, DEFAULT_CORRECTION_PROMPT};
+use sona_core::{correction_prompt, CAVEMAN_CORRECTION_PROMPT, DEFAULT_CORRECTION_PROMPT};
 use std::{fs, io, path::Path};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -80,11 +80,13 @@ impl Default for Settings {
 
 impl Settings {
     /// Instruction for the corrector. An unknown style falls back to the standard text.
-    pub fn instruction(&self) -> &str {
-        self.styles
+    pub fn instruction(&self, language: &str) -> &str {
+        let text = self
+            .styles
             .iter()
             .find(|style| style.id == self.style)
-            .map_or("", |style| &style.text)
+            .map_or("", |style| &style.text);
+        correction_prompt(text, language)
     }
 }
 
@@ -140,7 +142,8 @@ impl Settings {
         if text.is_empty() {
             return Err("text-missing");
         }
-        let standard = id == Some(STANDARD) && text == DEFAULT_CORRECTION_PROMPT;
+        let standard =
+            id == Some(STANDARD) && correction_prompt(text, "de") == DEFAULT_CORRECTION_PROMPT;
         let text = if standard { "" } else { text };
         let new = Style {
             id: id.unwrap_or_else(|| self.styles.iter().map(|s| s.id).max().unwrap_or(0) + 1),
@@ -256,16 +259,16 @@ mod tests {
     #[test]
     fn styles_can_be_added_changed_and_deleted() {
         let mut settings = Settings::default();
-        assert_eq!(settings.instruction(), "");
+        assert_eq!(settings.instruction("de"), DEFAULT_CORRECTION_PROMPT);
         settings
             .save_style(None, " Stichpunkte ", "Gliedere.")
             .unwrap();
-        assert_eq!(settings.instruction(), "Gliedere.");
+        assert_eq!(settings.instruction("de"), "Gliedere.");
         let id = settings.style;
         settings
             .save_style(Some(id), "stichpunkte", "Kürze.")
             .unwrap();
-        assert_eq!(settings.instruction(), "Kürze.");
+        assert_eq!(settings.instruction("de"), "Kürze.");
 
         let before = settings.clone();
         let mut save = |id, name, text| settings.save_style(id, name, text);
@@ -286,8 +289,13 @@ mod tests {
         assert_eq!(settings, Settings::default());
         let mut save = |text| settings.save_style(Some(STANDARD), "Standard", text);
         save("Eigener Text").unwrap();
-        save(DEFAULT_CORRECTION_PROMPT).unwrap();
-        assert_eq!(settings, Settings::default());
+        for language in ["de", "en"] {
+            let mut settings = settings.clone();
+            settings
+                .save_style(Some(STANDARD), "Standard", correction_prompt("", language))
+                .unwrap();
+            assert_eq!(settings, Settings::default());
+        }
     }
 
     #[test]
