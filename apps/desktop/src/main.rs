@@ -25,7 +25,7 @@ use std::sync::{atomic::Ordering, Arc};
 use std::time::Duration;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Emitter, Manager, WindowEvent};
+use tauri::{AppHandle, DeviceEventFilter, Emitter, Manager, WindowEvent};
 use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver};
 use tokio::time::sleep;
 
@@ -393,6 +393,8 @@ fn main() {
         return;
     }
     tauri::Builder::default()
+        // Raw input for the own window would keep the keys from the hotkey hook while it has the focus.
+        .device_event_filter(DeviceEventFilter::Always)
         .invoke_handler(tauri::generate_handler![
             choose,
             view,
