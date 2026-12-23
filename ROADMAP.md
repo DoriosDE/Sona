@@ -112,7 +112,7 @@ Oberfläche und Bedienung: [UI-Konzept](docs/UI_CONCEPT.md).
 ### v0.4.3 – Einstellungen und Providerverwaltung
 
 - [ ] Grafische Providerauswahl (bisher über `SONA_PROVIDER`)
-- [ ] OAuth-Anmeldung in der Oberfläche (bisher über die CLI, die Zugänge liegen bereits in der Windows-Anmeldeinformationsverwaltung)
+- [x] OAuth-Anmeldung in der Oberfläche, ohne CLI. Die Zugänge liegen in der Windows-Anmeldeinformationsverwaltung.
 - [ ] Mikrofon- und Sprachauswahl
 - [ ] Vosk-Modellverwaltung: Sprachmodelle für weitere Sprachen zur Laufzeit herunterladen, für Android und Desktop. Umsetzung in Rust in `sona-vosk`. Bisher ist nur das deutsche Modell in der APK enthalten.
 - [ ] Konfigurierbare Hotkeys in der Oberfläche (bisher über `SONA_HOTKEY` und `SONA_HOTKEY_MODE`)
