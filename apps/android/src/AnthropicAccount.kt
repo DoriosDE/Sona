@@ -1,122 +1,43 @@
 package de.sona.ime
 
 import android.content.Context
-import android.security.keystore.KeyGenParameterSpec
-import android.security.keystore.KeyProperties
-import android.util.AtomicFile
-import java.io.File
-import java.nio.ByteBuffer
-import java.security.KeyStore
-import javax.crypto.KeyGenerator
-import javax.crypto.SecretKey
+import java.text.DateFormat
+import java.util.Date
 
-/** The Claude login in the Keystore. Every Bridge call runs on [Engine.worker]. */
+/** The Claude login. Rust owns its format, [KeystoreEntry] its place. Every Bridge call runs on [Engine.worker]. */
 internal object AnthropicAccount {
     @Volatile var lastReport=""
-    private const val alias=Envelope.alias
-    private const val provider="AndroidKeyStore"
-    private var epoch=0L
-    private var configured=false
-    private fun file(c:Context)=AtomicFile(File(c.noBackupFilesDir,"voice.v1"))
-    private fun keys()=KeyStore.getInstance(provider).apply { load(null) }
+    private val guard=CredentialGuard()
+    private fun entry(c:Context)=KeystoreEntry(c,"voice.v1","de.sona.ime.voice.v1")
 
-    private fun key(create:Boolean):SecretKey {
-        val ks=keys()
-        (ks.getKey(alias,null) as? SecretKey)?.let{return it}
-        check(create){"storage"}
-        val spec=KeyGenParameterSpec.Builder(alias,KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
-            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-            .setKeySize(256).build()
-        return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES,provider).run {
-            init(spec)
-            generateKey()
-        }
-    }
-
-    private fun AtomicFile.exists()=baseFile.exists() || File(baseFile.path+".bak").exists()
-    private fun decode(c:Context)=Envelope.open(file(c).readFully(),key(false))
-
-    private fun write(c:Context,id:String,token:ByteArray,expiry:Long){
-        val plain=Envelope.record(id,token,expiry)
-        try {
-            val blob=Envelope.seal(plain,key(true))
-            val target=file(c)
-            val output=target.startWrite()
-            try {output.write(blob);target.finishWrite(output)}
-            catch(e:Exception){target.failWrite(output);throw e}
-            val copy=decode(c)
-            try {check(plain.contentEquals(copy)){"storage"}} finally {copy.fill(0)}
-        } finally {plain.fill(0)}
-    }
-
-    /** Called from Rust on a Tokio worker. Never let an old request undo logout. */
-    class Rotation(private val context:Context,private val id:String,private val generation:Long,private var initial:Boolean=false){
-        fun save(token:ByteArray,expiry:Long):Boolean = synchronized(AnthropicAccount){
-            try {
-                if(generation != (if(initial) epoch+1 else epoch)) false
-                else {
-                    write(context,id,token,expiry)
-                    if(initial){epoch=generation;initial=false}
-                    true
-                }
-            } catch(_:Exception){false} finally {token.fill(0)}
-        }
-    }
-
-    // Called only on worker. No AnthropicAccount monitor held across the network call.
     fun complete(c:Context,code:ByteArray){
-        val id=Bridge.anthropicLoginClient()
-        check(id.isNotEmpty()){"expired"}
-        val target=synchronized(this){Rotation(c.applicationContext,id,epoch+1,true)}
-        Bridge.anthropicLoginFinish(code,target)
-        synchronized(this){configured=true}
+        check(Bridge.anthropicLoginPending().isNotEmpty()){"expired"}
+        Bridge.anthropicLoginFinish(code,guard.candidate(entry(c)))
         c.noteAccess(CloudProvider.ANTHROPIC,null)
     }
 
-    fun saved(c:Context)=file(c).exists()
-    @Synchronized fun signedIn(c:Context)=
-        file(c).exists() && try{decode(c).fill(0);true}catch(_:Exception){false}
+    fun saved(c:Context)=entry(c).exists()
+    fun signedIn(c:Context)=
+        try{Bridge.anthropicStatus(guard.current(entry(c))).isNotEmpty()}catch(_:Exception){false}catch(_:LinkageError){false}
 
-    @Synchronized fun status(c:Context):String {
-        if(!file(c).exists())return "Kein Zugang gespeichert"
-        val data=decode(c)
-        try {
-            val expiry=ByteBuffer.wrap(data).long
-            return if(expiry>0) "OAuth gespeichert · Letzter Access-Token bis "+java.text.DateFormat.getDateTimeInstance().format(java.util.Date(expiry))
-                else "OAuth gespeichert · Noch nicht geprüft"
-        } finally {data.fill(0)}
+    fun status(c:Context):String {
+        val state=Bridge.anthropicStatus(guard.current(entry(c)))
+        if(state.isEmpty())return "Kein Zugang gespeichert"
+        val expiry=state.toLong()
+        return if(expiry>0) "OAuth gespeichert · Letzter Access-Token bis "+DateFormat.getDateTimeInstance().format(Date(expiry*1000))
+            else "OAuth gespeichert · Noch nicht geprüft"
     }
 
-    @Synchronized fun restore(c:Context){
-        if(configured)return
-        check(file(c).exists()){"login"}
-        try {
-            val data=decode(c)
-            try {
-                val buf=ByteBuffer.wrap(data)
-                buf.long
-                val size=buf.int
-                check(size in 1..1024 && size<buf.remaining())
-                val id=String(data,12,size,Charsets.US_ASCII)
-                val token=data.copyOfRange(12+size,data.size)
-                try {Bridge.anthropicConfigure(id,token,Rotation(c.applicationContext,id,epoch))}
-                finally {token.fill(0)}
-                configured=true
-            } finally {data.fill(0)}
-        } catch(_:Exception){error("storage")}
+    /** Does nothing if Rust already uses the saved sign-in. */
+    fun restore(c:Context){
+        check(saved(c)){"login"}
+        Bridge.anthropicRestore(guard.current(entry(c)))
     }
 
-    @Synchronized fun logout(c:Context){
+    fun logout(c:Context){
         lastReport=""
-        epoch++
+        guard.invalidate()
         c.noteAccess(CloudProvider.ANTHROPIC,null)
-        configured=false
-        Bridge.anthropicForget()
-        val ks=keys()
-        if(ks.containsAlias(alias))ks.deleteEntry(alias)
-        val f=file(c)
-        f.delete()
-        check(!ks.containsAlias(alias) && !f.exists()){"storage"}
+        Bridge.anthropicSignOut(guard.current(entry(c)))
     }
 }

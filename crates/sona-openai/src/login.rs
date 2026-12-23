@@ -64,12 +64,12 @@ impl OpenAiLogin {
         Ok(OpenAiClient::with_source(Arc::new(source)))
     }
 
-    /// Revokes at OpenAI and always removes the local login. The inner result is the
-    /// revocation, None means that nobody was signed in.
+    /// Revokes at OpenAI and always removes the local login, even an unreadable one. The inner
+    /// result is the revocation, None means that no usable login was stored.
     pub async fn sign_out(&self) -> Result<Option<Result<()>>> {
-        let revoked = match self.load()? {
-            Some(record) => Some(revoke(&record.refresh_token).await),
-            None => None,
+        let revoked = match self.load() {
+            Ok(Some(record)) => Some(revoke(&record.refresh_token).await),
+            _ => None,
         };
         self.store.delete()?;
         Ok(revoked)
@@ -115,6 +115,28 @@ mod tests {
         assert_eq!(login.account(), Ok(Some(account("acc-1"))));
         login.save_login(&account("acc-2"), "r3").unwrap();
         assert_eq!(login.account(), Ok(Some(account("acc-2"))));
+    }
+
+    #[tokio::test]
+    async fn sign_out_deletes_an_entry_that_cannot_be_read() {
+        struct Broken(MemoryStore);
+        impl SecretStore for Broken {
+            fn read(&self) -> Result<Option<Vec<u8>>> {
+                Err(Error::Storage)
+            }
+            fn write(&self, data: &[u8]) -> Result<()> {
+                self.0.write(data)
+            }
+            fn delete(&self) -> Result<()> {
+                self.0.delete()
+            }
+        }
+        let store = MemoryStore::default();
+        store.write(b"sealed with a lost key").unwrap();
+        let login = OpenAiLogin::new(Broken(store.clone()));
+        assert_eq!(login.account(), Err(Error::Storage));
+        assert_eq!(login.sign_out().await, Ok(None));
+        assert_eq!(store.read(), Ok(None));
     }
 
     #[tokio::test]

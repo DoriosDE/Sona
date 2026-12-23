@@ -8,7 +8,7 @@ use ring::{
     digest,
     rand::{SecureRandom, SystemRandom},
 };
-use serde_json::{json, Value};
+use serde_json::Value;
 use sona_core::{async_trait, Error, Result};
 use std::{
     sync::{Arc, Mutex as StdMutex},
@@ -53,37 +53,6 @@ pub trait RefreshStore: Send + Sync + 'static {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct OpenAiAccount {
     pub account_id: Option<String>,
-}
-
-const KIND: &str = "chatgpt";
-
-impl OpenAiAccount {
-    pub fn to_json(&self) -> String {
-        let mut value = json!({ "type": KIND });
-        if let Some(id) = &self.account_id {
-            value["account_id"] = json!(id);
-        }
-        value.to_string()
-    }
-
-    /// A login saved by an older Sona (dynamic registration) is not accepted:
-    /// it returns Unauthorized, so the user signs in again.
-    pub fn from_json(text: &str) -> Result<Self> {
-        let v: Value = serde_json::from_str(text).map_err(|_| Error::Storage)?;
-        if v["type"] != KIND {
-            return Err(Error::Unauthorized);
-        }
-        let account_id = match v.get("account_id") {
-            None => None,
-            Some(id) => Some(
-                id.as_str()
-                    .filter(|id| valid_account(id))
-                    .ok_or(Error::Storage)?
-                    .to_owned(),
-            ),
-        };
-        Ok(Self { account_id })
-    }
 }
 
 /// The account id travels in an HTTP header.

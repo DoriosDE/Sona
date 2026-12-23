@@ -100,7 +100,7 @@ Sona sendet die niedrigste Reasoning-Stufe, die das Modell laut Modellliste unte
 
 Dieser Rückweg über localhost ist für Android-Apps nicht offiziell dokumentiert. Mehrere veröffentlichte Android-Apps nutzen ihn. Bei Plus teilt sich Sona das Fünf-Stunden-Kontingent mit allen Apps, die das Abo nutzen. Kontolimits zeigt die Korrekturdiagnose an.
 
-Kontokennung und Refresh-Token liegen getrennt vom Anthropic-Zugang in `noBackupFilesDir/openai.v1`, verschlüsselt mit einem eigenen AES-GCM-Schlüssel im Android Keystore. Die Installationskennung liegt in den App-Einstellungen und bleibt nach der Abmeldung erhalten. „Abmelden“ widerruft den Zugang bei OpenAI und löscht Schlüssel, Datei und Modellwahl. Zum Wechsel des OpenAI-Kontos zuerst abmelden.
+Kontokennung und Refresh-Token liegen getrennt vom Anthropic-Zugang in `noBackupFilesDir/openai.v1`, verschlüsselt mit einem eigenen AES-GCM-Schlüssel im Android Keystore. „Abmelden“ widerruft den Zugang bei OpenAI und löscht Schlüssel, Datei und Modellwahl. Zum Wechsel des OpenAI-Kontos zuerst abmelden.
 
 ### Spracherkennung mit OpenAI
 

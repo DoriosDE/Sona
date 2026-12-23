@@ -170,7 +170,7 @@ Für eine App `AnthropicSource::new(client_id, refresh_token, store)` erstellen 
 
 ### Android-Tokenverwaltung
 
-Die Android-Tastatur bietet einen temporären Zugang im Arbeitsspeicher oder einen verschlüsselten OAuth-Speicher mit Android Keystore. Der Rust-Provider meldet die Token-Rotation über `RefreshStore::issued` an Kotlin. Der Browser-Login ist auch in der Android-App verfügbar. Die Schlüsselbunde der Desktop-Systeme verwenden CLI und Desktop-App über `sona-credentials`. [Android-Einrichtung und Voraussetzungen](apps/android/README.md#spracherkennung-mit-anthropic-einrichten)
+Die Android-App speichert Anmeldungen verschlüsselt mit dem Android Keystore. `sona-android` setzt dafür `SecretStore` um und reicht nur Bytes an Kotlin weiter. Format und Erneuerung übernehmen `AnthropicLogin` und `OpenAiLogin`, wie auf dem Desktop. Der Browser-Login ist auch in der Android-App verfügbar. Die Schlüsselbunde der Desktop-Systeme verwenden CLI und Desktop-App über `sona-credentials`. [Android-Einrichtung und Voraussetzungen](apps/android/README.md#spracherkennung-mit-anthropic-einrichten)
 
 ### Optionaler lokaler Tokenlieferant für die CLI
 

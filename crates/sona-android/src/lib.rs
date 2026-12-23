@@ -2,6 +2,7 @@
 mod anthropic;
 mod correction;
 mod openai;
+mod store;
 use jni::{
     objects::{JObject, JShortArray, JString},
     sys::{jint, jstring},

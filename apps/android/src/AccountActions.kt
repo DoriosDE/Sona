@@ -250,7 +250,7 @@ internal class AccountActions(private val host:Activity,private val changed:()->
                     else ->"Zugang oder Schlüsselspeicher prüfen."
                 }
             }catch(_:LinkageError){"Native Bibliothek fehlt"}
-            val pending=try{Bridge.anthropicLoginClient().isNotEmpty()}catch(_:Exception){false}catch(_:LinkageError){false}
+            val pending=try{Bridge.anthropicLoginPending().isNotEmpty()}catch(_:Exception){false}catch(_:LinkageError){false}
             val signedIn=AnthropicAccount.signedIn(host)
             host.runOnUiThread {
                 if(host.isDestroyed)return@runOnUiThread

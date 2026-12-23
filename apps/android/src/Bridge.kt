@@ -4,16 +4,19 @@ package de.sona.ime
 internal object Bridge {
     init { System.loadLibrary("sona_android") }
     external fun start(model: String): String
-    external fun anthropicConfigure(client: String, token: ByteArray, rotation: Any?): String
+    /** `store` is a [CredentialGuard.Handle], here and below. */
+    external fun anthropicRestore(store: Any): String
+    /** Empty without a sign-in, else the last expiry in Unix seconds or 0. */
+    external fun anthropicStatus(store: Any): String
     external fun anthropicLoginStart(): String
-    external fun anthropicLoginClient(): String
+    external fun anthropicLoginPending(): String
     external fun anthropicLoginCancel(): String
-    external fun anthropicLoginFinish(code: ByteArray, rotation: Any): String
+    external fun anthropicLoginFinish(code: ByteArray, store: Any): String
     external fun anthropicWarmUp(): String
     external fun anthropicStart(diagnostic:Boolean, locale:String): String
     external fun anthropicReport(): String
     external fun ready(): String
-    external fun anthropicForget(): String
+    external fun anthropicSignOut(store: Any): String
     external fun push(pcm: ShortArray, count: Int): String
     external fun end(commit: Boolean): String
     external fun defaultPrompt(): String
@@ -24,15 +27,16 @@ internal object Bridge {
     external fun correctCancel(): String
     external fun correctParameters(): String
     external fun correctReport(): String
-    external fun openaiLoginStart(rotation: Any): String
+    external fun openaiLoginStart(store: Any): String
     external fun openaiLoginPoll(): String
     external fun openaiLoginCancel(): String
-    external fun openaiConfigure(account: String, refresh: ByteArray, rotation: Any): String
+    external fun openaiRestore(store: Any): String
     external fun openaiWarmUp(): String
     external fun openaiStart(locale: String): String
     external fun openaiVoiceFailure(): String
-    external fun openaiForget(): String
+    external fun openaiSignedIn(store: Any): String
+    /** "revoked", "unconfirmed" or empty without a sign-in. */
+    external fun openaiSignOut(store: Any): String
     external fun openaiModels(): String
-    external fun openaiRevoke(refresh: ByteArray): String
     external fun openaiReport(): String
 }
