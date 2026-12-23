@@ -10,6 +10,8 @@ if (Get-Process sona-desktop -ErrorAction Ignore) { throw 'Sona läuft bereits. 
 Add-Type -AssemblyName System.Speech, System.Windows.Forms
 Add-Type -Namespace Sona -Name Native -MemberDefinition @'
 [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
+[StructLayout(LayoutKind.Sequential)] public struct Rect { public int Left, Top, Right, Bottom; }
+[DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr window, out Rect rect);
 [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
 [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window);
 [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr window, int command);
@@ -53,25 +55,25 @@ function Set-Front([IntPtr]$Window) {
 function Assert-Dictated([string]$Name, [string]$Text) {
     $plain = ($Text -replace '[^\p{L}\p{N} ]' -replace '\s+', ' ').Trim().ToLowerInvariant()
     if ($Speech -eq 'vosk' -and -not $script:correcting) {
-        Assert-Equal $Name $Text.Trim() 'wir treffen uns am dienstag nein am mittwoch um vierzehn uhr'
+        Assert-Equal $Name $Text.Trim() 'wir treffen uns am dienstag nein am mittwoch um fünf uhr'
     } elseif ($plain -notmatch 'mittwoch' -or ($script:correcting -and $plain -match 'dienstag')) {
         throw "${Name}: unerwarteter Text '$Text'"
     } else { "Bestanden: $Name ($Text)" }
 }
 
 # Führt JavaScript im Fenster von Sona aus und gibt dessen Ergebnis zurück.
-function Invoke-Page([string]$Script) {
+function Invoke-Page([string]$Script, $On = $socket) {
     $id = ++$script:request
     $message = @{ id = $id; method = 'Runtime.evaluate'; params = @{
             expression = "(async () => { $Script })()"; awaitPromise = $true; returnByValue = $true
         } } | ConvertTo-Json -Depth 5
     $limit = [Threading.CancellationTokenSource]::new(20000)
-    [void]$socket.SendAsync([ArraySegment[byte]][Text.Encoding]::UTF8.GetBytes($message), 'Text', $true, $limit.Token).GetAwaiter().GetResult()
+    [void]$On.SendAsync([ArraySegment[byte]][Text.Encoding]::UTF8.GetBytes($message), 'Text', $true, $limit.Token).GetAwaiter().GetResult()
     $buffer = [byte[]]::new(65536)
     do {
         $bytes = [IO.MemoryStream]::new()
         do {
-            $part = $socket.ReceiveAsync([ArraySegment[byte]]$buffer, $limit.Token).GetAwaiter().GetResult()
+            $part = $On.ReceiveAsync([ArraySegment[byte]]$buffer, $limit.Token).GetAwaiter().GetResult()
             $bytes.Write($buffer, 0, $part.Count)
         } until ($part.EndOfMessage)
         $answer = [Text.Encoding]::UTF8.GetString($bytes.ToArray()) | ConvertFrom-Json
@@ -104,7 +106,13 @@ function Start-Sona {
     }
     'Sona bereit nach {0:n1} s' -f ((Get-Date) - $loading).TotalSeconds
 }
+function Connect-Overlay {
+    $page = (Invoke-RestMethod "http://127.0.0.1:$port/json" -TimeoutSec 2) | Where-Object title -EQ 'Sona Overlay'
+    $script:overlay = [Net.WebSockets.ClientWebSocket]::new()
+    [void]$overlay.ConnectAsync($page.webSocketDebuggerUrl, [Threading.CancellationToken]::None).GetAwaiter().GetResult()
+}
 function Stop-Sona {
+    if ($script:overlay) { $script:overlay.Dispose(); $script:overlay = $null }
     if ($script:socket) { $script:socket.Dispose(); $script:socket = $null }
     if ($script:app -and -not $app.HasExited) { $app.Kill(); $app.WaitForExit() }
 }
@@ -131,6 +139,26 @@ function Invoke-Dictation([string]$Field) {
     [void](Wait-Until 1 { $false })
     Assert-Dictated "Diktat in das Feld $Field" (Invoke-Page "return document.getElementById('$Field').value")
 }
+# Ändert etwas auf der Seite „Allgemein“.
+function Set-General([string]$Id, $Value) {
+    $json = ConvertTo-Json $Value
+    Invoke-Page "const e = document.getElementById('$Id'); e[e.type === 'checkbox' ? 'checked' : 'value'] = $json; e.dispatchEvent(new Event('change'))"
+    Wait-Page "$Id = $Value" "view.general['$Id'] === $json"
+    Assert-Equal "$Id gespeichert" (Read-Settings).general.$Id $Value
+}
+# Schaltet den Autostart um und vergleicht mit Windows.
+function Set-Autostart([bool]$On) {
+    Invoke-Page "const e = document.getElementById('autostart'); e.checked = $("$On".ToLower()); e.dispatchEvent(new Event('change'))"
+    if (-not (Wait-Until 5 { [bool](Get-ItemProperty $runKeys[0]).Sona -eq $On })) { throw "Autostart: $On kam nicht in Windows an." }
+    Assert-Equal "Autostart $On, im Fenster" (Invoke-Page "await readAutostart(); return document.getElementById('autostart').checked") $On
+}
+# Startet ein Diktat in das Testfenster.
+function Start-Dictation {
+    $box.Clear()
+    Set-Front $form.Handle
+    [void]$box.Focus()
+    Send-Tap $hotkey
+}
 # Nimmt im Fenster ein neues Kürzel auf.
 function Set-Hotkey([string]$Name, [byte[]]$Keys, [string]$Message, [string]$Saved) {
     Open-Window
@@ -155,7 +183,7 @@ $listener.Stop()
 $voice = [System.Speech.Synthesis.SpeechSynthesizer]::new()
 $voice.SelectVoice('Microsoft Hedda Desktop')
 $voice.SetOutputToWaveFile("$base.wav")
-$voice.Speak('Wir treffen uns am Dienstag, nein, am Mittwoch um vierzehn Uhr.')
+$voice.Speak('Wir treffen uns am Dienstag, nein, am Mittwoch um fünf Uhr.')
 $voice.Dispose()
 
 $environment = @{
@@ -169,6 +197,14 @@ $environment = @{
 }
 '{"hotkey":"f24"}' | Set-Content "$base.json"
 $hotkey = @($F24)
+# Autostart und Zwischenablage gehören dem Nutzer. Am Ende steht beides wieder wie vorher.
+$runKeys = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run', 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run'
+$runBefore = foreach ($key in $runKeys) { , (Get-ItemProperty $key -ErrorAction Ignore).Sona }
+$clipboard = [Windows.Forms.DataObject]::new()
+$current = [Windows.Forms.Clipboard]::GetDataObject()
+foreach ($format in $current.GetFormats($false)) {
+    try { if ($null -ne ($data = $current.GetData($format))) { $clipboard.SetData($format, $data) } } catch { "Zwischenablage: $format nicht gesichert" }
+}
 $form = [Windows.Forms.Form]@{ Text = 'Sona-Test'; Width = 700; Height = 120; TopMost = $true; StartPosition = 'CenterScreen' }
 $box = [Windows.Forms.TextBox]@{ Dock = 'Fill'; Multiline = $true }
 $form.Controls.Add($box)
@@ -199,12 +235,52 @@ try {
 
     # Diktat in ein fremdes Programm.
     $form.Show()
-    Set-Front $form.Handle
-    [void]$box.Focus()
-    Send-Tap $hotkey
+    Start-Dictation
     [void](Wait-Until 45 { $box.Text })
     [void](Wait-Until 1 { $false })
     Assert-Dictated 'Diktat in ein fremdes Fenster' $box.Text
+
+    # Die Seite „Allgemein“.
+    Set-Autostart $true
+    Assert-Equal 'Autostart nur für diesen Benutzer' (Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Run').Sona $null
+    Assert-Equal 'Autostart startet diese Datei' ((Get-ItemProperty $runKeys[0]).Sona.Trim() -replace '"') (Resolve-Path "$root/target/debug/sona-desktop.exe").Path
+    Set-Autostart $false
+    $dark = "matchMedia('(prefers-color-scheme: dark)').matches"
+    $system = Invoke-Page "return $dark"
+    Set-General 'theme' 'light'
+    Wait-Page 'Fenster hell' "!$dark"
+    Set-General 'theme' 'system'
+    Wait-Page 'Fenster wie das System' "$dark === $("$system".ToLower())"
+    Set-General 'theme' 'dark'
+    Wait-Page 'Fenster dunkel' $dark
+    Set-General 'position' 'top'
+    Set-General 'sounds' $true
+    Set-General 'still' $true
+
+    Set-General 'insertion' 'type'
+    Connect-Overlay
+    Invoke-Page 'window.tones = []; const Real = AudioContext; window.AudioContext = class extends Real { constructor() { super(); tones.push(this); } }' $overlay
+    [Windows.Forms.Clipboard]::SetText('vorher ä')
+    Start-Dictation
+    [void](Wait-Until 45 { $box.Text })
+    $rect = [Sona.Native+Rect]::new()
+    $window = [Sona.Native]::FindWindowEx([IntPtr]::Zero, [IntPtr]::Zero, [NullString]::Value, 'Sona Overlay')
+    [void][Sona.Native]::GetWindowRect($window, [ref]$rect)
+    $screen = [Windows.Forms.Screen]::FromHandle($form.Handle).WorkingArea
+    Assert-Equal 'Overlay oben' ($rect.Top -ge $screen.Top -and $rect.Top -lt $screen.Top + 60) $true
+    [void](Wait-Until 1 { $false })
+    Assert-Dictated 'Diktat per Tastatureingabe' $box.Text
+    Assert-Equal 'Zwischenablage unberührt' ([Windows.Forms.Clipboard]::GetText()) 'vorher ä'
+    Assert-Equal 'Overlay ohne Bewegung' (Invoke-Page "return document.documentElement.className + ' ' + getComputedStyle(document.getElementById('pill')).transitionProperty" $overlay) 'still none'
+    Assert-Equal 'Zwei Töne abgespielt' (Invoke-Page 'return tones.filter((a) => a.currentTime > 0.1).length + " von " + tones.length' $overlay) '2 von 2'
+
+    Set-General 'insertion' 'copy'
+    Start-Dictation
+    [void](Wait-Until 45 { [Windows.Forms.Clipboard]::GetText() -ne 'vorher ä' })
+    [void](Wait-Until 1 { $false })
+    Assert-Dictated 'Diktat nur in die Zwischenablage' ([Windows.Forms.Clipboard]::GetText())
+    Assert-Equal 'Nichts eingefügt' $box.Text ''
+    Set-General 'insertion' 'paste'
     $form.Hide()
 
     # Das Kürzel ändern. Alle folgenden Diktate nutzen das neue.
@@ -238,6 +314,8 @@ try {
     Stop-Sona
     Start-Sona
     Assert-Equal 'Auswahl nach Neustart' (Invoke-Page 'return `${view.speech} ${view.corrector ?? ""} ${view.style} ${view.hotkey_mode} ${view.keys.endsWith("F24")}`') "$Speech $Corrector $($saved.id) toggle true"
+    Assert-Equal 'Allgemein nach Neustart' (Invoke-Page 'return Object.values(view.general).join(" ")') 'paste dark top true true'
+    Wait-Page 'Fenster nach Neustart dunkel' $dark
     Invoke-Page "await go('correction'); editStyle(view.styles.find((s) => s.id === $($saved.id))); document.getElementById('styleDelete').click()"
     Wait-Page 'Rückfrage vor dem Löschen' "document.getElementById('dialog').open"
     Invoke-Page "document.getElementById('yes').click()"
@@ -249,6 +327,11 @@ try {
     throw
 } finally {
     Stop-Sona
+    for ($i = 0; $i -lt 2; $i++) {
+        if ($null -ne $runBefore[$i]) { Set-ItemProperty $runKeys[$i] Sona $runBefore[$i] }
+        else { Remove-ItemProperty $runKeys[$i] Sona -ErrorAction Ignore }
+    }
+    if ($clipboard.GetFormats().Count) { [Windows.Forms.Clipboard]::SetDataObject($clipboard, $true) } else { [Windows.Forms.Clipboard]::Clear() }
     $form.Dispose()
     # WebView2 gibt seinen Ordner erst kurz nach dem Ende von Sona frei.
     [void](Wait-Until 10 {
