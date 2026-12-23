@@ -142,11 +142,12 @@ fn preview(s: &Snapshot) -> String {
 async fn record(
     overlay: &Overlay,
     provider: Arc<dyn Transcriber>,
+    language: &str,
     actions: &mut UnboundedReceiver<Action>,
 ) -> Option<Result<String, Code>> {
     // The session queues the audio while the provider connects, so the first syllable is kept.
     let mut microphone = Microphone::open();
-    let session = match Session::start(provider, provider::LANGUAGE) {
+    let session = match Session::start(provider, language) {
         Ok(session) => session,
         Err(e) => return Some(Err(session_code(&e))),
     };
@@ -243,14 +244,11 @@ async fn correct(
     overlay: &Overlay,
     correcting: &Correcting,
     original: String,
+    language: &str,
     target: Window,
     actions: &mut UnboundedReceiver<Action>,
 ) -> Option<Text> {
-    let correction = Correction::start(
-        Some(correcting.corrector.clone()),
-        original,
-        provider::LANGUAGE,
-    );
+    let correction = Correction::start(Some(correcting.corrector.clone()), original, language);
     overlay.set(State::Correcting, &correcting.model);
     overlay.window.accept_clicks(true);
     CORRECTING.store(true, Ordering::SeqCst);
@@ -438,15 +436,28 @@ async fn run(overlay: Overlay, desk: Arc<Desk>, mut actions: UnboundedReceiver<A
         overlay.set(State::Connecting, "");
         overlay.window.show_near(target, overlay.general().position);
         let result = match &providers.transcriber {
-            Ok(provider) => record(&overlay, provider.clone(), &mut actions).await,
+            Ok(provider) => {
+                record(
+                    &overlay,
+                    provider.clone(),
+                    &providers.language,
+                    &mut actions,
+                )
+                .await
+            }
             Err(code) => Some(Err(*code)),
         };
         let result = match (result, &providers.correcting) {
-            (Some(Ok(text)), Some(Ok(correcting))) => {
-                correct(&overlay, correcting, text, target, &mut actions)
-                    .await
-                    .map(Ok)
-            }
+            (Some(Ok(text)), Some(Ok(correcting))) => correct(
+                &overlay,
+                correcting,
+                text,
+                &providers.language,
+                target,
+                &mut actions,
+            )
+            .await
+            .map(Ok),
             (Some(Ok(text)), Some(Err(code))) => Some(Ok((text, Some(*code)))),
             (result, _) => result.map(|text| text.map(|text| (text, None))),
         };

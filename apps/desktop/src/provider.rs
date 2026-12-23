@@ -12,7 +12,8 @@ use sona_texts::Texts;
 use sona_vosk::{LoadError, ModelSpec, VoskStt};
 use std::{sync::Arc, time::Duration};
 
-pub const LANGUAGE: &str = "de";
+/// Language of the Vosk model.
+const VOSK_LANGUAGE: &str = "de";
 
 pub struct Correcting {
     pub corrector: Arc<dyn Corrector>,
@@ -24,6 +25,8 @@ pub struct Providers {
     pub transcriber: Result<Arc<dyn Transcriber>, Code>,
     /// None if switched off. After an error Sona inserts the original and names the reason.
     pub correcting: Option<Result<Correcting, Code>>,
+    /// Two-letter code of the spoken language.
+    pub language: String,
     speech: Option<Speech>,
 }
 
@@ -38,6 +41,7 @@ impl Providers {
         Self {
             transcriber: Err(code),
             correcting: None,
+            language: VOSK_LANGUAGE.into(),
             speech: None,
         }
     }
@@ -46,6 +50,15 @@ impl Providers {
 /// Language of the window. The supplied instructions follow it.
 pub fn window_language() -> &'static str {
     Texts::new(platform::languages()).language
+}
+
+/// The cloud services get the system language, as on Android. Vosk only knows that of its model.
+fn dictation_language(speech: Speech, system: &str) -> String {
+    match speech {
+        Speech::OpenAi => OpenAiStt::dictation_language(system),
+        Speech::Anthropic => AnthropicStt::dictation_language(system).into(),
+        Speech::Vosk | Speech::Mock => VOSK_LANGUAGE.into(),
+    }
 }
 
 /// `loaded` is a Vosk model that is already in memory.
@@ -76,9 +89,12 @@ pub async fn load(
     } else {
         None
     };
+    let system = platform::languages();
+    let system = system.first().map_or("", String::as_str);
     Providers {
         transcriber,
         correcting,
+        language: dictation_language(settings.speech, system),
         speech: Some(settings.speech),
     }
 }
@@ -141,7 +157,7 @@ fn vosk() -> Result<Arc<dyn Transcriber>, Code> {
         eprintln!("Set SONA_VOSK_MODEL to an unpacked Vosk model.");
         "model"
     })?;
-    let vosk = ModelSpec::new(model, LANGUAGE)
+    let vosk = ModelSpec::new(model, VOSK_LANGUAGE)
         .and_then(VoskStt::load)
         .map_err(|e| {
             eprintln!("{e}");
@@ -151,4 +167,25 @@ fn vosk() -> Result<Arc<dyn Transcriber>, Code> {
             }
         })?;
     Ok(Arc::new(vosk))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_the_cloud_follows_the_system_language() {
+        for (speech, system, language) in [
+            (Speech::OpenAi, "fr-CA", "fr"),
+            (Speech::Anthropic, "fr-CA", "fr"),
+            (Speech::OpenAi, "de-DE", "de"),
+            (Speech::Anthropic, "de-DE", "de"),
+            (Speech::OpenAi, "", "en"),
+            (Speech::Anthropic, "", "en"),
+            (Speech::Vosk, "fr-CA", "de"),
+            (Speech::Mock, "fr-CA", "de"),
+        ] {
+            assert_eq!(dictation_language(speech, system), language);
+        }
+    }
 }

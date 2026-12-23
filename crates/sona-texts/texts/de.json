@@ -201,7 +201,6 @@
   "recognition.mock": "Der Testmodus ist an. Eine Auswahl hier beendet ihn.",
   "recognition.note": "Bei einem Fehler wechselt Sona nicht zu einem anderen Anbieter. In der Cloud gilt die Sprache deines Geräts.",
   "recognition.lead": "Unabhängig von der Korrektur wählbar.",
-  "recognition.note-window": "Bei einem Fehler wechselt Sona nicht zu einem anderen Anbieter. Diktiert wird auf Deutsch.",
   "recognition.ask": "{name} zur Spracherkennung verwenden?",
   "recognition.use": "Verwenden",
   "recognition.anthropic": "Nach Start sendet Sona deine Aufnahme zur Transkription an Anthropic. Der Dienst ist experimentell und erfordert eine ausdrückliche Berechtigung. Es erfolgt kein automatischer Wechsel zu einem anderen Anbieter.",
