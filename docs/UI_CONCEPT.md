@@ -205,7 +205,7 @@ Sona legt keine Aufnahme- oder Verlaufdatei an. Daran ändert die Desktop-Oberfl
 |---|---|
 | Vosk, Korrektur aus | „Alles bleibt auf diesem Gerät.“ |
 | Vosk, Korrektur an | „Der erkannte Text geht zur Korrektur an Anthropic.“ oder „… an OpenAI.“ je nach Korrekturanbieter |
-| OpenAI oder Anthropic, Korrektur aus | „Audio geht live an OpenAI.“ oder „… an Anthropic.“ |
+| OpenAI oder Anthropic, Korrektur aus | „Deine Aufnahme wird an OpenAI gesendet.“ oder „… an Anthropic gesendet.“ |
 | OpenAI oder Anthropic, Korrektur an | Zusätzlich der Satz zur Korrektur, mit dem gewählten Korrekturanbieter |
 
 Ein persistenter Verlauf wäre eine eigene Entscheidung (neuer ADR) und müsste standardmäßig aus sein.

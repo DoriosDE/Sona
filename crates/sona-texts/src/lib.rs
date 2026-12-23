@@ -81,7 +81,7 @@ mod tests {
     #[test]
     fn an_unknown_key_stays_visible() {
         let texts = Texts::new(["de"]);
-        assert_eq!(texts.get("state.ready"), "Bereit");
+        assert_eq!(texts.get("tray.quit"), "Sona beenden");
         assert_eq!(texts.get("no.such.key"), "no.such.key");
     }
 }

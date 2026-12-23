@@ -41,7 +41,7 @@ window.__TAURI__.event.listen('overlay', ({ payload }) => {
   const { state, text } = payload;
   let message = t(`overlay.${state}`);
   if (state === 'error') message = known(`error.${text}`) ?? message;
-  if (state === 'original') message += ` · ${known(`error.${text}`) ?? t('overlay.correction-failed')}`;
+  if (state === 'original') message = `${known(`error.${text}`) ?? t('overlay.correction-failed')} · ${message}`;
   if (state === 'clipboard' && text) message = t('overlay.clipboard-original');
   if (state === 'correcting') {
     message += ` ${text}`;
