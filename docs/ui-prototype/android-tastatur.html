@@ -93,7 +93,7 @@ button:disabled{opacity:.45;cursor:default}.go.busy:disabled{opacity:1}
  <label>Erscheinungsbild<select id="thm"><option value="auto">System</option><option value="light">Hell</option><option value="dark">Dunkel</option></select></label>
  <label>Zustand<select id="scene">
   <option value="idle">Bereit</option><option value="pick">Korrektur wählen</option><option value="load">Lädt</option><option value="conn">Aufnahme, verbindet noch</option><option value="wait">Aufnahme, noch kein Text</option><option value="rec">Aufnahme, langer Text</option>
-  <option value="finish">Abschluss</option><option value="corr">Korrigiert gerade</option><option value="done">Korrigiert eingefügt</option><option value="error">Korrektur fehlgeschlagen</option><option value="old">Anmeldung abgelaufen</option><option value="block">Passwortfeld</option><option value="perm">Mikrofon nicht freigegeben</option></select></label>
+  <option value="finish">Fertigstellen</option><option value="corr">Korrigiert gerade</option><option value="done">Korrigiert eingefügt</option><option value="error">Korrektur fehlgeschlagen</option><option value="old">Anmeldung abgelaufen</option><option value="block">Passwortfeld</option><option value="perm">Mikrofon nicht freigegeben</option></select></label>
  <label>Spracherkennung<select id="prov"><option value="openai">OpenAI</option><option value="cloud">Anthropic</option><option value="vosk">Vosk</option></select></label>
  <label>Enter-Taste im Feld<select id="ent"><option>Enter</option><option>Suchen</option><option>Senden</option></select></label>
  <label>Breite<select id="wid"><option value="">400 dp (dein Gerät)</option><option value="s360">360 dp</option></select></label>
@@ -142,8 +142,8 @@ function line(){
  return `${S.ver==='min'?'':chip()}<div class="msg" role="status">${m}</div>${S.undo!=null?original():''}`;
 }
 function go(){
- if(S.st==='rec')return `<button class="go live" data-act="mic" aria-label="Aufnahme stoppen"><span class="dot"></span>${bars(S.ver==='min'?17:21)}${S.link?'':'<span class="link" role="status">verbinde …</span>'}<span class="time">${time()}</span><span class="stop"></span></button>`;
- if(busy())return `<button class="go busy" disabled><span>${S.st==='load'?'Lädt …':S.st==='finish'?'Abschluss …':`<small>Korrigiere mit</small>${S.rev} …`}</span></button>`;
+ if(S.st==='rec')return `<button class="go live" data-act="mic" aria-label="Aufnahme stoppen"><span class="dot"></span>${bars(S.ver==='min'?17:21)}${S.link?'':'<span class="link" role="status">Verbinde …</span>'}<span class="time">${time()}</span><span class="stop"></span></button>`;
+ if(busy())return `<button class="go busy" disabled><span>${S.st==='load'?'Lädt …':S.st==='finish'?'Fertigstellen …':`<small>Korrigiere mit</small>${S.rev} …`}</span></button>`;
  return `<button class="go" data-act="mic" aria-label="Diktat starten" ${locked()?'disabled':''}>${svg(I.mic)}</button>`;
 }
 function neu(){
@@ -181,12 +181,12 @@ function level(){document.querySelectorAll('.bars i').forEach((b,i,a)=>{const c=
 function set(st,o={}){Object.assign(S,{st,msg:'',reason:'',undo:null,note:''},o);draw()}
 function idle(msg='',o={}){halt();S.said='';set('idle',{msg,...o});if(msg&&S.undo==null)later(()=>{S.msg=S.reason='';draw()},3000)}
 function record(){set('rec',{});level();every(()=>{S.sec++;const t=$('.time');if(t)t.textContent=time();},1000);every(level,90)}
-function start(){halt();if(S.deny)return idle('Zugang in Sona prüfen');S.said='';S.sec=0;set('load');later(()=>{S.link=S.prov==='vosk'||S.prov==='mock';record();const w=RAW.split(' ');let i=0;later(()=>{const l=$('.link');if(l){l.style.maxWidth=l.offsetWidth+'px';l.offsetWidth;l.style.maxWidth='';l.classList.add('off')}later(()=>{S.link=true},300)},S.link?0:1500);every(()=>{if(S.link&&i<w.length){S.said+=(i?' ':'')+w[i++];draw();level()}},260)},500)}
+function start(){halt();if(S.deny)return idle('Anmeldung prüfen');S.said='';S.sec=0;set('load');later(()=>{S.link=S.prov==='vosk'||S.prov==='mock';record();const w=RAW.split(' ');let i=0;later(()=>{const l=$('.link');if(l){l.style.maxWidth=l.offsetWidth+'px';l.offsetWidth;l.style.maxWidth='';l.classList.add('off')}later(()=>{S.link=true},300)},S.link?0:1500);every(()=>{if(S.link&&i<w.length){S.said+=(i?' ':'')+w[i++];draw();level()}},260)},500)}
 function insert(t){S.before=S.field;S.field+=(S.field&&!/\s$/.test(S.field)?' ':'')+t}
 function stop(){halt();if(!S.said)return idle('Keine Sprache erkannt');set('finish');later(()=>{if(!S.corr){insert(S.said);return idle('Eingefügt')}set('corr');later(()=>{const raw=S.said;insert(FIX);idle('Korrigiert eingefügt',{undo:raw})},2200)},600)}
 const A={mic:()=>S.st==='rec'?stop():start(),cancel:()=>idle('Abgebrochen'),
  original(){if(S.undo!=null){const r=S.undo;S.field=S.before;insert(r);idle('Original wiederhergestellt')}else{insert(S.said);idle('Original eingefügt')}},
- pick:()=>S.st==='pick'?idle():S.block?idle(S.block,{reason:'In der Sona-App'}):(halt(),set('pick')),
+ pick:()=>S.st==='pick'?idle():S.block?idle(S.block,{reason:'In der Sona-App.'}):(halt(),set('pick')),
  swap(){idle('');S.note='wechselt zur vorherigen Tastatur';draw();tell({toast:'Wechselt zur vorherigen Tastatur'})},
  space(){S.field+=' ';touch()},del(){S.field=[...S.field].slice(0,-1).join('');touch()},
  enter(){if(S.enter==='Enter'){S.field+='\n';touch()}else{touch();S.note='löst „'+S.enter+'“ aus';draw()}}};
@@ -202,7 +202,7 @@ function scene(v){halt();S.said='';S.sec=0;S.link=v!=='conn';S.warn=v==='old'?'O
  if(v==='rec'){S.said=RAW;S.sec=14;record()}else if(v==='wait'||v==='conn')record();
  else if(v==='finish'||v==='corr'){S.said=RAW;set(v)}
  else if(v==='done'){S.field='';insert(FIX);set('idle',{msg:'Korrigiert eingefügt',undo:RAW})}
- else if(v==='error'){S.field='';insert(RAW);set('idle',{msg:'Korrektur nicht verfügbar · Original eingefügt',reason:'Grund: rate_limit_exceeded'})}
+ else if(v==='error'){S.field='';insert(RAW);set('idle',{msg:'Nutzungslimit erreicht · Original eingefügt'})}
  else set(v)}
 $('#scene').onchange=e=>scene(e.target.value);
 $('#thm').onchange=e=>{S.theme=e.target.value;draw()};night.onchange=draw;
