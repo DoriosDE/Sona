@@ -90,7 +90,7 @@ Oberfläche und Bedienung: [UI-Konzept](docs/UI_CONCEPT.md).
 - [x] Mikrofonaufnahme
 - [x] Start, Stopp und Abbruch. Eine freihändige Aufnahme endet nach 60 Sekunden ohne Sprache von selbst.
 - [x] OpenAI- und Anthropic-Provider
-- [ ] Vosk-Provider (eingebaut, in der Desktop-App noch nicht von Hand getestet)
+- [x] Vosk-Provider
 
 ### v0.4.1 – Diktier-Overlay
 

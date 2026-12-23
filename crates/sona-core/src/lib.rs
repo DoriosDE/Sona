@@ -132,9 +132,14 @@ impl Stream {
         self.received |= block.is_some();
         block
     }
+    /// Providers may repeat the same text. Only a change wakes the UI.
     pub fn partial(&self, text: &str) {
         let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
-        self.state.send_modify(|s| s.pending = text);
+        self.state.send_if_modified(|s| {
+            let changed = s.pending != text;
+            s.pending = text;
+            changed
+        });
     }
     pub fn commit(&self) {
         self.state.send_modify(|s| {
@@ -309,6 +314,36 @@ mod tests {
         assert_eq!(updates.latest().phase, Phase::Failed(Error::Timeout));
     }
 
+    struct Repeating;
+    #[async_trait]
+    impl Transcriber for Repeating {
+        fn id(&self) -> &'static str {
+            "repeating"
+        }
+        async fn run(&self, io: &mut Stream) -> Result<()> {
+            io.ready();
+            while io.recv().await.is_some() {
+                io.partial("hallo");
+            }
+            io.commit();
+            Ok(())
+        }
+    }
+    #[tokio::test(start_paused = true)]
+    async fn repeated_partials_do_not_wake_the_ui() {
+        let s = Session::start(Arc::new(Repeating), "de").unwrap();
+        let mut ui = s.updates();
+        s.push(&[0; FRAME_SAMPLES]).await.unwrap();
+        while ui.latest().pending != "hallo" {
+            ui.next().await.unwrap();
+        }
+        // Marks the current revision as seen.
+        let _ = tokio::time::timeout(Duration::from_secs(1), ui.next()).await;
+        s.push(&[0; FRAME_SAMPLES]).await.unwrap();
+        let repeated = tokio::time::timeout(Duration::from_secs(1), ui.next()).await;
+        assert!(repeated.is_err());
+        assert_eq!(s.finish().await.unwrap(), "hallo");
+    }
     struct Early;
     #[async_trait]
     impl Transcriber for Early {
