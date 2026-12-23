@@ -134,7 +134,6 @@ impl Transcriber for VoskStt {
             handle,
         };
         io.ready();
-        let mut count = 0;
         while let Some(frame) = io.recv().await {
             // SAFETY: the slice holds exactly len signed PCM samples for this call.
             let result = unsafe {
@@ -144,17 +143,9 @@ impl Transcriber for VoskStt {
                     frame.len() as c_int,
                 )
             };
-            count += frame.len();
             match result {
-                1 => {
-                    decoder.update(io, self.api.result, true)?;
-                    count = 0;
-                }
-                0 if count >= SAMPLE_RATE / 10 => {
-                    decoder.update(io, self.api.partial, false)?;
-                    count = 0;
-                }
-                0 => (),
+                1 => decoder.update(io, self.api.result, true)?,
+                0 => decoder.update(io, self.api.partial, false)?,
                 _ => return Err(Error::Service),
             }
         }
