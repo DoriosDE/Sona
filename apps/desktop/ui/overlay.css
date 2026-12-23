@@ -1,20 +1,32 @@
 html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
 body { display: flex; align-items: flex-end; justify-content: center; font: 13px "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; user-select: none; }
-/* Always dark, so it stays readable on any background. */
-.pill { box-sizing: border-box; display: flex; align-items: center; gap: 12px; width: 400px; height: 48px; margin-bottom: 8px; padding: 0 16px; border-radius: 24px; color: #f3f1f6; background: rgb(24 22 28 / .94); box-shadow: 0 0 0 1px rgb(255 255 255 / .1) inset; }
-/* One line anchored on the right, so the newest words stay visible and older ones leave on the left. */
-.preview { flex: 1; min-width: 0; font-size: 14px; line-height: 1.4; color: #e6e2ee; display: flex; justify-content: flex-end; white-space: nowrap; overflow: hidden; mask-image: linear-gradient(to right, transparent, #000 32px); }
-.preview span { flex: none; }
-.preview:has(:empty) { display: none; }
-/* The words take the place of the message, which stays readable for screen readers. */
-.preview:not(:has(:empty)) + .msg { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-.mark { width: 10px; height: 10px; border-radius: 50%; flex: none; background: #8d8799; }
-.msg { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-[data-state=recording] .mark { background: #e5484d; animation: pulse 1.6s ease-out infinite; }
-[data-state=finishing] .mark { animation: wait 1s ease-in-out infinite alternate; }
-[data-state=inserted] .mark { background: #30a46c; }
-[data-state=clipboard] .mark { background: #7fb2ff; }
-[data-state=error] .mark { background: #f0b429; }
-@keyframes pulse { 0% { box-shadow: 0 0 0 0 rgb(229 72 77 / .6); } 70%, 100% { box-shadow: 0 0 0 8px rgb(229 72 77 / 0); } }
-@keyframes wait { to { opacity: .3; } }
-@media (prefers-reduced-motion: reduce) { .mark { animation: none !important; } }
+/* Always dark, so it stays readable on any background. A circle that grows to the left and right once there is text. */
+.pill { box-sizing: border-box; position: relative; width: 48px; height: 48px; margin-bottom: 8px; border-radius: 24px; overflow: hidden; color: #f3f1f6; background: rgb(24 22 28 / .94); box-shadow: 0 0 0 1px rgb(255 255 255 / .1) inset; }
+.pill:has(#preview:not(:empty)), [data-state=clipboard], [data-state=error] { width: 400px; }
+/* A new dictation starts as a circle at once, without shrinking from the end of the previous one. */
+.pill:has(#preview:not(:empty)), [data-state=inserted], [data-state=clipboard], [data-state=error] { transition: width .22s ease-out; }
+/* Starts on the left. The auto margin gives way once the line is full, then the newest words stay on the right. */
+.preview, .msg { position: absolute; left: 20px; width: 332px; line-height: 48px; font-size: 14px; white-space: nowrap; overflow: hidden; }
+.preview { box-sizing: border-box; padding-right: 24px; display: flex; justify-content: flex-end; }
+.preview > span { white-space: pre; flex: none; margin-right: auto; }
+.preview.full { mask-image: linear-gradient(to right, transparent, #000 32px, #000 calc(100% - 24px), transparent); }
+#preview span { animation: appear .3s ease-out; }
+/* Without a visible message it stays readable for screen readers. */
+.pill:not([data-state=clipboard], [data-state=error]) .msg { width: 1px; height: 1px; clip-path: inset(50%); }
+.badge { position: absolute; right: 8px; top: 8px; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: rgb(255 255 255 / .1); color: #a9a3b5; }
+[data-state=recording] .badge { color: #ff6369; }
+[data-state=inserted] .badge { color: #3dd68c; }
+[data-state=clipboard] .badge { color: #7fb2ff; }
+[data-state=error] .badge { color: #f0b429; }
+/* The bars replace the dot only while there is sound. Newest level on the right. */
+.dot { width: 10px; height: 10px; border-radius: 50%; background: currentColor; }
+[data-state=connecting] .dot, [data-state=finishing] .dot { animation: wait .8s ease-in-out infinite alternate; }
+.voice .dot, [data-state=inserted] .dot, [data-state=clipboard] .dot, [data-state=error] .dot { display: none; }
+.bars { display: none; height: 18px; align-items: center; gap: 2px; }
+.bars b { width: 2px; height: 3px; border-radius: 1px; background: currentColor; }
+.voice .bars { display: flex; }
+.icon { display: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+[data-state=inserted] [data-for=inserted], [data-state=clipboard] [data-for=clipboard], [data-state=error] [data-for=error] { display: block; }
+@keyframes wait { to { opacity: .35; } }
+@keyframes appear { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .pill { transition: none !important; } .dot, #preview span { animation: none !important; } }

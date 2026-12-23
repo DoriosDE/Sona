@@ -8,7 +8,7 @@ mod hotkey;
 mod platform;
 mod provider;
 
-use audio::Microphone;
+use audio::{level, Microphone};
 use hotkey::Action;
 use platform::{Inserted, Window, ACTIVE};
 use serde::Serialize;
@@ -38,6 +38,9 @@ struct View<'a> {
     text: &'a str,
 }
 
+/// Frames of 20 ms per bar of the level meter.
+const FRAMES_PER_BAR: u32 = 3;
+
 struct Overlay {
     app: AppHandle,
     window: Window,
@@ -49,6 +52,19 @@ impl Overlay {
             eprintln!("{state:?}");
         }
         let _ = self.app.emit("overlay", View { state, text });
+    }
+
+    /// Red as soon as the microphone delivers. Until the provider is connected the audio is queued.
+    fn show(&self, s: &Snapshot) {
+        if matches!(s.phase, Phase::Connecting | Phase::Listening) {
+            self.set(State::Recording, &preview(s));
+        }
+    }
+
+    fn hide(&self) {
+        self.window.hide();
+        // Clears the words while hidden, so the next dictation does not start with them.
+        self.set(State::Connecting, "");
     }
 }
 
@@ -94,12 +110,8 @@ async fn record(
         Err(e) => return Some(Err(session_code(&e))),
     };
     let mut updates = session.updates();
-    let mut recording = false;
-    let show = |s: &Snapshot| {
-        if s.phase == Phase::Listening {
-            overlay.set(State::Recording, &preview(s));
-        }
-    };
+    let mut frames = 0;
+    let mut loudest = 0.0_f32;
     loop {
         tokio::select! {
             action = actions.recv() => match action {
@@ -115,16 +127,21 @@ async fn record(
                     if let Err(e) = session.try_push(&frame) {
                         return Some(Err(session_code(&e)));
                     }
-                    if !recording {
-                        recording = true;
-                        show(&updates.latest());
+                    if frames == 0 {
+                        overlay.show(&updates.latest());
+                    }
+                    frames += 1;
+                    loudest = loudest.max(level(&frame));
+                    if frames % FRAMES_PER_BAR == 0 {
+                        let _ = overlay.app.emit("level", loudest);
+                        loudest = 0.0;
                     }
                 }
                 Some(Err(e)) => return Some(Err(microphone_code(&e))),
                 None => break,
             },
-            Some(s) = updates.next() => if recording {
-                show(&s);
+            Some(s) = updates.next() => if frames > 0 {
+                overlay.show(&s);
             },
         }
     }
@@ -166,7 +183,7 @@ async fn run(
             Err(code) => Some(Err(*code)),
         };
         let Some(result) = result else {
-            overlay.window.hide();
+            overlay.hide();
             ACTIVE.store(false, Ordering::SeqCst);
             continue;
         };
@@ -186,8 +203,8 @@ async fn run(
         };
         ACTIVE.store(false, Ordering::SeqCst);
         let (state, text, visible) = match done {
-            Ok(Inserted::Pasted) => (State::Inserted, "", 900),
-            Ok(Inserted::Clipboard) => (State::Clipboard, "", 4000),
+            Ok(Inserted::Pasted) => (State::Inserted, "", 1200),
+            Ok(Inserted::Clipboard) => (State::Clipboard, "", 3000),
             Err(code) => (State::Error, code, 4000),
         };
         overlay.set(state, text);
@@ -196,7 +213,7 @@ async fn run(
             _ = sleep(Duration::from_millis(visible)) => {}
             action = actions.recv() => next = action,
         }
-        overlay.window.hide();
+        overlay.hide();
     }
 }
 

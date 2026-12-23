@@ -42,13 +42,13 @@ Sona läuft nach dem Start im Tray. Das Schließen des Hauptfensters beendet die
 
 ### Aussehen
 
-Eine Pille, etwa 400 × 48 px, immer einzeilig. Sobald Text da ist, steht die Vorschau links neben Pegel, Laufzeit und Aufnahmemarke und ersetzt die Statusmeldung. Sie ist rechts verankert wie der Pegel auf Android: Neue Wörter erscheinen rechts, ältere laufen links hinaus. Sie sitzt unten mittig auf dem Bildschirm mit dem aktiven Fenster, 24 px über dem unteren Rand und über der Taskleiste. Hintergrund halbtransparent dunkel mit Unschärfe, wo das Betriebssystem es erlaubt, sonst deckend. Sie ist nicht verschiebbar und nicht klickbar, abgesehen von den beiden Schaltflächen in der Korrekturphase.
+Ein Kreis mit 48 px Durchmesser, der zur Pille von etwa 400 × 48 px wächst, sobald Text da ist, und nach dem Einfügen wieder zum Kreis schrumpft. Rechts sitzt das Zustandszeichen: ein farbiger Punkt, bei hörbarem Ton stattdessen der Pegel, am Ende ein Symbol. Der Text ist einzeilig und beginnt links. Ist die Zeile voll, laufen ältere Wörter links hinaus. Neue Wörter blenden weich ein, beide Ränder blenden weich aus. Das Overlay sitzt unten mittig auf dem Bildschirm mit dem aktiven Fenster, 24 px über dem unteren Rand und über der Taskleiste. Hintergrund halbtransparent dunkel mit Unschärfe, wo das Betriebssystem es erlaubt, sonst deckend. Es ist nicht verschiebbar und nicht klickbar, abgesehen von den beiden Schaltflächen in der Korrekturphase.
 
 ```text
-Aufnahme                          Aufnahme mit Vorschau
-┌──────────────────────────┐      ┌─────────────────────────────────────┐
-│ ▁▃▅▇▅▃▁▂▄▆▄▂▁   0:07  ● │      │ … Mittwoch um vierzehn ▃▅▇▅▃ 0:07 ● │
-└──────────────────────────┘      └─────────────────────────────────────┘
+Stille   Sprache   Aufnahme mit Vorschau                      Eingefügt
+╭───╮    ╭─────╮   ╭────────────────────────────────────╮     ╭───╮
+│ ● │    │ ▃▇▅ │   │ … am Mittwoch um vierzehn Uhr  ▃▇▅ │     │ ✓ │
+╰───╯    ╰─────╯   ╰────────────────────────────────────╯     ╰───╯
 Korrektur
 ┌──────────────────────────────────┐
 │ ✦ Korrigiere mit   [Original] ✕ │
@@ -62,7 +62,7 @@ Korrektur
 stateDiagram-v2
     [*] --> Verborgen
     Verborgen --> Verbinden: Hotkey
-    Verbinden --> Aufnahme: Provider bereit
+    Verbinden --> Aufnahme: Mikrofon nimmt auf
     Verbinden --> Fehler: Verbindung gescheitert
     Aufnahme --> Verarbeitung: Loslassen / zweiter Druck
     Aufnahme --> Verborgen: Esc (Abbruch)
@@ -78,11 +78,11 @@ stateDiagram-v2
 | Zustand | Anzeige | Text in der Pille | Bemerkung |
 |---|---|---|---|
 | Verborgen | Nichts | – | Tray zeigt Ruhezustand |
-| Verbinden | Ruhiger Puls statt Pegel | „Verbinde …“ | Erscheint erst nach 300 ms, damit Vosk nicht flackert |
-| Aufnahme | Pegelbalken, rote Aufnahmemarke, Laufzeit | – | Vorschau erscheint wortweise, sobald der Provider sie liefert |
-| Verarbeitung | Pegel friert ein, Fortschrittspunkte | „Fertigstellen …“ | Kurz, bis `Session::finish()` zurückkehrt |
+| Verbinden | Grauer, ruhig pulsierender Punkt | – | Erscheint sofort beim Drücken. Wird rot, sobald das Mikrofon aufnimmt, auch wenn die Verbindung noch aufgebaut wird. Der Ton wird bis dahin gepuffert |
+| Aufnahme | Roter Punkt bei Stille, roter Pegel bei hörbarem Ton | – | Vorschau erscheint wortweise, sobald der Provider sie liefert |
+| Verarbeitung | Grauer, ruhig pulsierender Punkt, Text bleibt stehen | – | Kurz, bis `Session::finish()` zurückkehrt |
 | Korrektur | Funkel-Symbol, Schaltflächen „Original“ und „Abbruch“ | Zweizeilig „Korrigiere mit“ und darunter der volle Modellname, z. B. „Claude Haiku 4.5 …“ | Nur mit aktivierter Korrektur, Zeitlimit zehn Sekunden. Bei Fehler, abgelehnter Anmeldung oder erschöpftem OpenAI-Kontingent wird das Original eingefügt und der Grund kurz genannt |
-| Eingefügt | Häkchen | „Eingefügt“ | Ersetzt sich nach 1,2 s durch Ausblenden |
+| Eingefügt | Grünes Häkchen im Kreis | – | Ersetzt sich nach 1,2 s durch Ausblenden |
 | In Zwischenablage | Zwischenablage-Symbol | „In Zwischenablage · Strg + V“ | Rückfall nach [ADR-008](DECISIONS.md#entscheidung-3--zwischenablage), etwa nach Fensterwechsel. Bleibt 3 s sichtbar, Grund in der Diagnose |
 | Fehler | Warnsymbol, Kurztext | z. B. „Kein Mikrofon“ | Details im Hauptfenster unter Diagnose |
 
@@ -229,7 +229,7 @@ Die Werte sind Startpunkte für den Prototyp und werden am Bildschirm geprüft.
 
 - Das Hauptfenster ist vollständig per Tastatur bedienbar und hat sichtbaren Fokus.
 - Zustandswechsel des Overlays gehen zusätzlich an die Bedienungshilfen des Systems (Live-Region), damit Screenreader „Aufnahme läuft“ und „Eingefügt“ melden.
-- Farbe ist nie der einzige Hinweis: Aufnahme hat Marke und Laufzeit, Fehler haben Symbol und Text.
+- Farbe ist nie der einzige Hinweis: Die Aufnahme zeigt beim Sprechen den Pegel, Warten pulsiert, Ergebnisse und Fehler haben ein Symbol.
 
 ### Sprache der Oberfläche
 

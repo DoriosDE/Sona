@@ -117,6 +117,13 @@ where
     )
 }
 
+/// Loudness from 0 to 1. Speech without gain control lies roughly between -55 and -15 dBFS.
+pub fn level(samples: &[i16]) -> f32 {
+    let sum: f64 = samples.iter().map(|s| f64::from(*s).powi(2)).sum();
+    let rms = (sum / samples.len().max(1) as f64).sqrt() / 32768.0;
+    ((20.0 * rms.log10() + 55.0) / 40.0).clamp(0.0, 1.0) as f32
+}
+
 /// Zero crossings of the filter on each side. More means a steeper edge.
 const CROSSINGS: f64 = 16.0;
 
@@ -282,6 +289,14 @@ mod tests {
         converter.finish(&mut |f| frames.push(f));
         let sizes: Vec<_> = frames.iter().map(Vec::len).collect();
         assert_eq!(sizes, [320, 320, 160]);
+    }
+
+    #[test]
+    fn level_spans_silence_to_loud_speech() {
+        assert_eq!(level(&[]), 0.0);
+        assert_eq!(level(&[0; FRAME_SAMPLES]), 0.0);
+        assert!((level(&[583; FRAME_SAMPLES]) - 0.5).abs() < 0.01); // -35 dBFS
+        assert_eq!(level(&[i16::MIN; FRAME_SAMPLES]), 1.0);
     }
 
     #[test]
