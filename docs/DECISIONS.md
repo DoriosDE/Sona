@@ -96,7 +96,7 @@ Der Standard ist eine reine Modifier-Kombination, die gehalten wird. Sie liegt a
 | Linux X11 | `Strg + Super` | Eigener Hook über X11 |
 | Linux Wayland | Vorschlag `Strg + Super + Leertaste`, Festlegung durch den Desktop | Portal `GlobalShortcuts`, siehe Entscheidung 2 |
 
-- **Halten und Tippen** wie im UI-Konzept: Ab 250 ms gilt der Druck als Halten, kürzer als Tippen (Freihand). Die Aufnahme beginnt sofort beim Drücken, damit die erste Silbe nicht verloren geht.
+- **Halten und Tippen** wie im UI-Konzept: Ab 500 ms gilt der Druck als Halten, kürzer als Tippen (Freihand). Die Aufnahme beginnt sofort beim Drücken, damit die erste Silbe nicht verloren geht.
 - **Andere Taste während des Haltens.** Drückt der Nutzer zusätzlich eine weitere Taste, etwa `Strg + Win + D` für einen virtuellen Desktop, verwirft Sona das begonnene Diktat ohne Anzeige und ohne Einfügen. Die Kombination bleibt für das System nutzbar.
 - **Startmenü unter Windows.** Das Loslassen der Win-Taste darf das Startmenü nicht öffnen. Der Hook unterdrückt das (unter Windows bestätigt am 23.12.2026).
 - **Der Hook wertet nur aus, ob die Kombination gehalten wird und ob eine weitere Taste dazukommt.** Er speichert und überträgt keine Tastencodes.

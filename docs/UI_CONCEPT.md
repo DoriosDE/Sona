@@ -97,7 +97,7 @@ Das Verhalten in der Korrekturphase folgt [Ablauf und Fehlerfälle](DICTATION_CO
 | Abbruch | `Esc` | Verwirft das Diktat in jeder Phase |
 | Original | `Tab` oder Klick | Nur in der Korrekturphase |
 
-Ob ein Druck „halten“ oder „tippen“ ist, entscheidet eine Schwelle von etwa 250 ms. Der Standard-Hotkey ist eine gehaltene Modifier-Kombination: `Strg + Win` unter Windows, `Ctrl + Option` unter macOS und `Strg + Super` unter Linux X11. Unter Wayland legt der Desktop das Kürzel fest. Kommt während des Haltens eine weitere Taste dazu, verwirft Sona das Diktat still, damit Systemkürzel wie `Strg + Win + D` weiter funktionieren. Begründung und Umsetzung stehen in [ADR-008](DECISIONS.md#entscheidung-1--standard-hotkey). Ab v0.4.3 ist das Kürzel konfigurierbar.
+Ob ein Druck „halten“ oder „tippen“ ist, entscheidet eine Schwelle von 500 ms. Der Standard-Hotkey ist eine gehaltene Modifier-Kombination: `Strg + Win` unter Windows, `Ctrl + Option` unter macOS und `Strg + Super` unter Linux X11. Unter Wayland legt der Desktop das Kürzel fest. Kommt während des Haltens eine weitere Taste dazu, verwirft Sona das Diktat still, damit Systemkürzel wie `Strg + Win + D` weiter funktionieren. Begründung und Umsetzung stehen in [ADR-008](DECISIONS.md#entscheidung-1--standard-hotkey). Ab v0.4.3 ist das Kürzel konfigurierbar.
 
 ### Fokus und Plattformen
 

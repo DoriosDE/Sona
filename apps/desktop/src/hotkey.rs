@@ -3,7 +3,9 @@ use sona_texts::Texts;
 use std::str::FromStr;
 use std::time::{Duration, Instant};
 
-pub const HOLD: Duration = Duration::from_millis(250);
+/// A press this long means holding. Anything shorter would be too short to say something, because the
+/// microphone needs a moment to open.
+pub const HOLD: Duration = Duration::from_millis(500);
 
 pub const CTRL_LEFT: u8 = 1;
 pub const CTRL_RIGHT: u8 = 2;
@@ -412,8 +414,8 @@ mod tests {
             let start = k.send(second, true, 10);
             assert_eq!((start.action, start.mask_menu), (Some(Action::Start), true));
             assert_eq!(k.act(second, true, 200), None, "auto repeat");
-            assert_eq!(k.act(second, false, 260), Some(Action::Stop));
-            assert_eq!(k.act(first, false, 270), None);
+            assert_eq!(k.act(second, false, 510), Some(Action::Stop));
+            assert_eq!(k.act(first, false, 520), None);
         }
     }
 
@@ -422,8 +424,8 @@ mod tests {
         let mut k = Keys::new();
         k.act(CTRL, true, 0);
         assert_eq!(k.act(WIN, true, 0), Some(Action::Start));
-        assert_eq!(k.act(WIN, false, 249), Some(Action::HandsFree));
-        assert_eq!(k.act(CTRL, false, 250), None);
+        assert_eq!(k.act(WIN, false, 499), Some(Action::HandsFree));
+        assert_eq!(k.act(CTRL, false, 500), None);
         assert_eq!(
             k.act(Key::Other, true, 900),
             None,
@@ -466,8 +468,8 @@ mod tests {
         let mut k = Keys::new();
         k.act(CTRL, true, 0);
         k.act(WIN, true, 0);
-        assert_eq!(k.act(WIN, false, 300), Some(Action::Stop));
-        assert_eq!(k.act(WIN, true, 350), None);
+        assert_eq!(k.act(WIN, false, 600), Some(Action::Stop));
+        assert_eq!(k.act(WIN, true, 650), None);
         assert_eq!(k.act(WIN, false, 900), None);
         k.active = false;
         assert_eq!(k.act(WIN, true, 1000), Some(Action::Start));
@@ -489,7 +491,7 @@ mod tests {
         assert_eq!(k.act(CTRL, true, 0), None);
         assert_eq!(k.act(CTRL, false, 10), None);
         assert_eq!(k.act(right, true, 20), Some(Action::Start));
-        assert_eq!(k.act(right, false, 400), Some(Action::Stop));
+        assert_eq!(k.act(right, false, 600), Some(Action::Stop));
         k.active = false;
         assert_eq!(k.act(right, true, 1000), Some(Action::Start));
         assert_eq!(k.act(right, false, 1050), Some(Action::HandsFree));
@@ -519,10 +521,10 @@ mod tests {
         assert_eq!((start.action, start.swallow), (Some(Action::Start), true));
         assert!(start.mask_menu);
         assert_eq!(k.act(Key::Other, true, 100), None, "typing goes on");
-        assert_eq!(k.act(CTRL, false, 400), Some(Action::Stop));
-        let repeat = k.send(Key::Main, true, 410);
+        assert_eq!(k.act(CTRL, false, 600), Some(Action::Stop));
+        let repeat = k.send(Key::Main, true, 610);
         assert_eq!((repeat.action, repeat.swallow), (None, true));
-        let up = k.send(Key::Main, false, 420);
+        let up = k.send(Key::Main, false, 620);
         assert_eq!((up.action, up.swallow), (None, true));
     }
 
@@ -560,7 +562,7 @@ mod tests {
         assert_eq!(k.act(Key::Main, true, 0), Some(Action::Start));
         assert_eq!(k.act(Key::Main, false, 100), Some(Action::Cancel));
         assert_eq!(k.act(Key::Main, true, 1000), Some(Action::Start));
-        assert_eq!(k.act(Key::Main, false, 1300), Some(Action::Stop));
+        assert_eq!(k.act(Key::Main, false, 1500), Some(Action::Stop));
     }
 
     #[test]
