@@ -98,7 +98,7 @@ Der Standard ist eine reine Modifier-Kombination, die gehalten wird. Sie liegt a
 
 - **Halten und Tippen** wie im UI-Konzept: Ab 250 ms gilt der Druck als Halten, kürzer als Tippen (Freihand). Die Aufnahme beginnt sofort beim Drücken, damit die erste Silbe nicht verloren geht.
 - **Andere Taste während des Haltens.** Drückt der Nutzer zusätzlich eine weitere Taste, etwa `Strg + Win + D` für einen virtuellen Desktop, verwirft Sona das begonnene Diktat ohne Anzeige und ohne Einfügen. Die Kombination bleibt für das System nutzbar.
-- **Startmenü unter Windows.** Das Loslassen der Win-Taste darf das Startmenü nicht öffnen. Der Hook unterdrückt das (im PoC prüfen).
+- **Startmenü unter Windows.** Das Loslassen der Win-Taste darf das Startmenü nicht öffnen. Der Hook unterdrückt das (unter Windows bestätigt am 23.12.2026).
 - **Der Hook wertet nur aus, ob die Kombination gehalten wird und ob eine weitere Taste dazukommt.** Er speichert und überträgt keine Tastencodes.
 - **Eigene Kürzel** (ab v0.4.3) können eine reine Modifier-Kombination sein oder eine Kombination mit genau einer Haupttaste. Letztere nutzen das Tauri-Plugin `global-shortcut`, das Drücken und Loslassen meldet. Eine Haupttaste ohne Modifier ist nicht erlaubt. Unter macOS ist zusätzlich `Fn` (🌐) wählbar. Dafür muss in den Systemeinstellungen „🌐-Taste drücken: Keine Aktion“ gesetzt sein, was die Seite „Kürzel“ erklärt.
 

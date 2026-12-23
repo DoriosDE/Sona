@@ -281,4 +281,4 @@ Festgehalten in [ADR-008](DECISIONS.md#adr-008--hotkey-wayland-und-zwischenablag
 
 1. Den [klickbaren Prototyp](ui-prototype/index.html) (Overlay und Hauptfenster, simuliert) im Browser durchspielen und Look and Feel mit dem Konzept abgleichen. Die Ersteinrichtung ist darin noch nicht enthalten.
 2. Tauri-Gerüst mit nicht fokussierendem Overlay auf Windows, macOS, X11 und Wayland (GNOME und KDE) testen. Das ist das größte technische Risiko der Oberfläche.
-3. Im selben Gerüst die mit „im PoC prüfen“ markierten Punkte aus ADR-008 bestätigen: Startmenü-Unterdrückung unter Windows und Overlay über XWayland unter GNOME.
+3. Im selben Gerüst die mit „im PoC prüfen“ markierten Punkte aus ADR-008 bestätigen: Overlay über XWayland unter GNOME. Die Startmenü-Unterdrückung unter Windows ist bestätigt.

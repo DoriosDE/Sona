@@ -80,38 +80,42 @@ Der [offizielle Abo-Zugang für Apps](https://developers.openai.com/siwc/token-s
 
 Oberfläche und Bedienung: [UI-Konzept](docs/UI_CONCEPT.md).
 
-- [ ] Plattformübergreifende Desktop-Anwendung
-- [ ] Integration der KI-gestützten Diktatkorrektur aus v0.2.0
-- [ ] Wiederverwendung des bestehenden Rust-Kerns
-- [ ] System-Tray
-- [ ] Globaler Tastatur-Hotkey nach [ADR-008](docs/DECISIONS.md#adr-008--hotkey-wayland-und-zwischenablage-auf-dem-desktop)
-- [ ] Mikrofonaufnahme
-- [ ] Start, Stopp und Abbruch
-- [ ] Vosk-, OpenAI- und Anthropic-Provider
+**Stand 23.12.2026:** Die [Desktop-App](apps/desktop/README.md) läuft bisher nur unter Windows. Haken in v0.4.0 bis v0.4.2 bedeuten: unter Windows umgesetzt und von Hand getestet. macOS und Linux stehen als eigene offene Punkte in der Liste.
+
+- [ ] Plattformübergreifende Desktop-Anwendung (macOS und Linux fehlen)
+- [ ] Integration der KI-gestützten Diktatkorrektur aus v0.2.0, samt Korrekturphase im Overlay
+- [x] Wiederverwendung des bestehenden Rust-Kerns
+- [x] System-Tray
+- [x] Globaler Tastatur-Hotkey nach [ADR-008](docs/DECISIONS.md#adr-008--hotkey-wayland-und-zwischenablage-auf-dem-desktop)
+- [x] Mikrofonaufnahme
+- [x] Start, Stopp und Abbruch. Eine freihändige Aufnahme endet nach 60 Sekunden ohne Sprache von selbst.
+- [x] OpenAI- und Anthropic-Provider
+- [ ] Vosk-Provider (eingebaut, in der Desktop-App noch nicht von Hand getestet)
 
 ### v0.4.1 – Diktier-Overlay
 
-- [ ] Schwebendes, kompaktes Vorschaufenster
-- [ ] Wortweise Live-Transkription
-- [ ] Mikrofon-Pegelanzeige
-- [ ] Aufnahme- und Verbindungsstatus
-- [ ] Kein Fokusverlust der aktiven Anwendung
+- [x] Schwebendes, kompaktes Vorschaufenster
+- [x] Wortweise Live-Transkription
+- [x] Mikrofon-Pegelanzeige
+- [x] Aufnahme- und Verbindungsstatus
+- [x] Kein Fokusverlust der aktiven Anwendung
 
 ### v0.4.2 – Systemweite Texteingabe
 
-- [ ] Einfügen in das aktive Eingabefeld
-- [ ] Unterstützung von Windows, macOS und Linux
-- [ ] Schutz vor versehentlichem Einfügen nach Fensterwechsel
-- [ ] Konfigurierbare Einfügemethode, Zwischenablage als Rückfall nach ADR-008
+- [x] Einfügen in das aktive Eingabefeld
+- [ ] Unterstützung von macOS und Linux (Windows ist umgesetzt)
+- [x] Schutz vor versehentlichem Einfügen nach Fensterwechsel
+- [x] Zwischenablage als Rückfall nach ADR-008
+- [ ] Konfigurierbare Einfügemethode
 - [ ] Wayland über die Portale `GlobalShortcuts` und `RemoteDesktop` mit Rückfällen nach ADR-008
 
 ### v0.4.3 – Einstellungen und Providerverwaltung
 
-- [ ] Grafische Providerauswahl
-- [ ] OAuth-Anmeldung und sichere Tokenverwaltung
+- [ ] Grafische Providerauswahl (bisher über `SONA_PROVIDER`)
+- [ ] OAuth-Anmeldung in der Oberfläche (bisher über die CLI, die Zugänge liegen bereits in der Windows-Anmeldeinformationsverwaltung)
 - [ ] Mikrofon- und Sprachauswahl
 - [ ] Vosk-Modellverwaltung: Sprachmodelle für weitere Sprachen zur Laufzeit herunterladen, für Android und Desktop. Umsetzung in Rust in `sona-vosk`. Bisher ist nur das deutsche Modell in der APK enthalten.
-- [ ] Konfigurierbare Hotkeys
+- [ ] Konfigurierbare Hotkeys in der Oberfläche (bisher über `SONA_HOTKEY` und `SONA_HOTKEY_MODE`)
 - [ ] Autostart
 
 ### v0.5.0 – Distribution
@@ -123,6 +127,8 @@ Oberfläche und Bedienung: [UI-Konzept](docs/UI_CONCEPT.md).
 
 ## Übergreifende technische Aufgaben
 
-- [ ] Audioaufnahme und Streaming-Schnittstellen definieren
-- [ ] Provider-Abstraktion und Diagnosemodus entwickeln
-- [ ] Desktop-PoC testen
+- [x] Audioaufnahme und Streaming-Schnittstellen definieren
+- [x] Provider-Abstraktion entwickeln
+- [ ] Diagnosemodus in der Desktop-App (unter Android vorhanden)
+- [x] Desktop-PoC unter Windows testen
+- [ ] Desktop-PoC unter macOS und Linux testen
