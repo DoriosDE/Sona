@@ -13,7 +13,7 @@
             </intent-filter>
         </activity>
         <service android:name=".SignInService" android:exported="false" android:foregroundServiceType="shortService"/>
-        <service android:name=".Keyboard" android:label="Sona Diktat" android:exported="true" android:permission="android.permission.BIND_INPUT_METHOD">
+        <service android:name=".Keyboard" android:label="@string/keyboard" android:exported="true" android:permission="android.permission.BIND_INPUT_METHOD">
             <intent-filter><action android:name="android.view.InputMethod"/></intent-filter>
             <meta-data android:name="android.view.im" android:resource="@xml/ime"/>
         </service>

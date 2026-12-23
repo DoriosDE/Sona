@@ -62,10 +62,6 @@ internal object OpenAiAccount {
         c.noteAccess(CloudProvider.OPENAI,null)
         val result=Bridge.openaiSignOut(guard.current(entry(c)))
         c.prefs.edit().remove(MODEL).remove(MODEL_NAME).remove(SETTINGS).apply()
-        return when(result){
-            "revoked"->"Von OpenAI abgemeldet. Zugang widerrufen und gelöscht."
-            "unconfirmed"->"Lokal abgemeldet. OpenAI hat den Widerruf nicht bestätigt. Sona lässt sich auch in den ChatGPT-Einstellungen trennen."
-            else->"Abgemeldet."
-        }
+        return t("sign-out."+result.ifEmpty{"local"})
     }
 }

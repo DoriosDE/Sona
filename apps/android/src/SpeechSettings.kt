@@ -3,6 +3,8 @@ package de.sona.ime
 import android.content.Context
 
 internal val Context.mode: SpeechMode get()=SpeechMode.stored(prefs.getString("provider",null)) ?: SpeechMode.VOSK
+/** Provider and where it runs. */
+internal val SpeechMode.badge get()=t("speech."+name.lowercase())
 internal fun Context.useMode(mode:SpeechMode)=prefs.edit().putString("provider",mode.name).apply()
 
 /** The mock replaces the provider for tests and gives it back afterwards. */

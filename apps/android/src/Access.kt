@@ -23,27 +23,35 @@ internal fun Context.noteAccess(r:CloudProvider,error:String?){
 /** Cheap enough for the main thread. An unreadable file only shows up on use. */
 internal fun Context.saved(r:CloudProvider)=if(r==CloudProvider.OPENAI)OpenAiAccount.saved(this) else AnthropicAccount.saved(this)
 
-/** Why the account cannot be used, or null. */
+/** Why an account cannot be used. [sentence] is the text key that names the account. */
+internal enum class Fault(val key:String,private val sentence:String) {
+    MISSING("account.none","account.missing"), EXPIRED("account.expired","account.was-expired");
+    fun of(r:CloudProvider)=t(sentence,"name" to r.company)
+}
+/** Null while the account can be used. */
 internal fun Context.fault(r:CloudProvider,signedIn:Boolean=saved(r))=when {
-    !signedIn -> "Anmeldung fehlt"
-    prefs.getBoolean(r.flag,false) -> "Anmeldung abgelaufen"
+    !signedIn -> Fault.MISSING
+    prefs.getBoolean(r.flag,false) -> Fault.EXPIRED
     else -> null
 }
 
-/** Accounts that the settings need but that cannot be used, for example "OpenAI: Anmeldung fehlt". */
-internal fun Context.accessWarning(faultOf:(CloudProvider)->String?={fault(it)}):String? {
-    val bad=CloudProvider.entries.filter{mode==it.mode || Corrections.uses(this,it)}
-        .mapNotNull{r->faultOf(r)?.let{r.company to it}}
+/** Accounts that the settings need but that cannot be used. */
+internal fun Context.faults(faultOf:(CloudProvider)->Fault?={fault(it)})=
+    CloudProvider.entries.filter{mode==it.mode || Corrections.uses(this,it)}.mapNotNull{r->faultOf(r)?.let{r to it}}
+/** All [faults] in one short line, for example "OpenAI: Anmeldung fehlt", or null. */
+internal fun Context.accessWarning(faultOf:(CloudProvider)->Fault?={fault(it)}):String? {
+    val bad=faults(faultOf)
     if(bad.isEmpty())return null
-    return bad.joinToString(" und "){it.first}+": "+(bad.map{it.second}.distinct().singleOrNull() ?: "Anmeldung fehlt")
+    return names(bad.map{it.first})+": "+t((bad.map{it.second}.distinct().singleOrNull() ?: Fault.MISSING).key)
 }
+internal fun names(all:List<CloudProvider>)=all.map{it.company}.reduce{first,second->t("list.two","first" to first,"second" to second)}
 
 /** What keeps the correction from being switched on, or null. */
-internal fun Context.correctionBlock(faultOf:(CloudProvider)->String?={fault(it)}):String? {
+internal fun Context.correctionBlock(faultOf:(CloudProvider)->Fault?={fault(it)}):String? {
     val provider=Corrections.provider(this)
     return when {
-        CloudProvider.entries.all{faultOf(it)!=null} -> "Dafür ist eine Anmeldung nötig."
-        faultOf(provider)!=null || Corrections.modelName(this)==null -> "Wähle zuerst ein Modell."
+        CloudProvider.entries.all{faultOf(it)!=null} -> t("correction.needs-account")
+        faultOf(provider)!=null || Corrections.modelName(this)==null -> t("correction.needs-model")
         else -> null
     }
 }

@@ -9,6 +9,7 @@ use jni::{
     JNIEnv,
 };
 use sona_core::{Error, Phase, Result, Session, Transcriber, Updates, FRAME_SAMPLES};
+use sona_texts::Texts;
 use sona_vosk::{ModelSpec, VoskStt};
 use std::{
     cell::RefCell,
@@ -143,6 +144,19 @@ fn call(
             std::ptr::null_mut()
         }
     }
+}
+/// The texts as JSON, for the first known language in a comma-separated list such as `de-AT,en-US`.
+/// Runs on the main thread, so it stays away from the engine, which every calling thread would get anew.
+#[no_mangle]
+pub extern "system" fn Java_de_sona_ime_Bridge_texts(
+    mut env: JNIEnv,
+    _: JObject,
+    tags: JString,
+) -> jstring {
+    let tags: String = env.get_string(&tags).map(Into::into).unwrap_or_default();
+    env.new_string(Texts::new(tags.split(',')).json)
+        .map(|s| s.into_raw())
+        .unwrap_or(std::ptr::null_mut())
 }
 #[no_mangle]
 pub extern "system" fn Java_de_sona_ime_Bridge_start(

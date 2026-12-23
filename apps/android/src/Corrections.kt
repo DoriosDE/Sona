@@ -102,16 +102,20 @@ internal object Corrections {
         }
     }
 
-    /** Worker thread. Combines the error with the server's reason from Rust. */
-    fun reason(message:String?,started:Boolean):String {
-        val detail=if(!started)"" else try{Bridge.correctReport()}catch(_:Exception){""}catch(_:LinkageError){""}
-        return detail.ifEmpty{when(message){
-            "operation timed out"->"Zeitlimit von 10 Sekunden überschritten"
-            "missing or invalid authorization","login"->"Anmeldung fehlt oder wurde abgelehnt"
-            "model"->"Kein OpenAI-Modell gewählt"
-            "secure credential storage unavailable, locked or invalid","storage"->"Schlüsselspeicher nicht lesbar"
-            else->message ?: "unbekannt"
-        }}
+    /** Why the keyboard inserted the original. */
+    fun reason(message:String)=t(when(message){
+        "operation timed out"->"error.timeout"
+        "login",DENIED,"server refused the request (HTTP 401)","server refused the request (HTTP 403)"->"error.login"
+        "server refused the request (HTTP 429)"->"error.quota"
+        "transport failed"->"error.network"
+        "storage","secure credential storage unavailable, locked or invalid"->"error.storage"
+        "model"->"correction.no-model"
+        unavailable->"error.correction-model"
+        else->"overlay.correction-failed"
+    })
+    /** Worker thread. The server's reason from Rust, or else the error itself. For the diagnostics page. */
+    fun detail(message:String,started:Boolean):String {
+        val report=if(!started)"" else try{Bridge.correctReport()}catch(_:Exception){""}catch(_:LinkageError){""}
+        return report.ifEmpty{message}
     }
-
 }

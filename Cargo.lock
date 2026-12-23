@@ -1803,6 +1803,7 @@ dependencies = [
  "sona-core",
  "sona-mock",
  "sona-openai",
+ "sona-texts",
  "sona-vosk",
  "tokio",
  "zeroize",

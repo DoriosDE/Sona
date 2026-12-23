@@ -6,7 +6,7 @@ Ausführbare Anwendungen liegen unter `apps/`, gemeinsame Rust-Bibliotheken unte
 
 ## Gemeinsamer Rust-Kern
 
-`crates/sona-core` definiert Sitzungen und die Provider-Schnittstelle. `sona-mock`, `sona-vosk` und `sona-anthropic` liefern Testdaten, lokale Spracherkennung und experimentelle Cloud-Transkription. `sona-openai` ergänzt Textkorrektur und eine experimentelle Live-Transkription. `sona-texts` enthält die Oberflächentexte, eine JSON-Datei je Sprache mit denselben Schlüsseln. Bisher nutzt sie nur die Desktop-App, Android folgt. `sona-cli` dient als Testwerkzeug. Der gemeinsame Audiopfad verarbeitet einkanaliges PCM mit 16 Bit und 16 kHz.
+`crates/sona-core` definiert Sitzungen und die Provider-Schnittstelle. `sona-mock`, `sona-vosk` und `sona-anthropic` liefern Testdaten, lokale Spracherkennung und experimentelle Cloud-Transkription. `sona-openai` ergänzt Textkorrektur und eine experimentelle Live-Transkription. `sona-texts` enthält die Oberflächentexte, eine JSON-Datei je Sprache mit denselben Schlüsseln. Desktop- und Android-App zeigen dieselben Texte in der ersten bekannten Systemsprache, sonst Englisch. Android holt sie über `Bridge.texts` und `t()`. Nur den Namen der Tastatur zeigt Android selbst aus `res/values*/strings.xml` an. `sona-cli` dient als Testwerkzeug. Der gemeinsame Audiopfad verarbeitet einkanaliges PCM mit 16 Bit und 16 kHz.
 
 ## Zielstruktur der Anbieter-Crates
 

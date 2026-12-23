@@ -3,6 +3,8 @@ package de.sona.ime
 /** All operations are serialized by the Android worker, or by the JVM smoke test. */
 internal object Bridge {
     init { System.loadLibrary("sona_android") }
+    /** The texts as JSON. tags: preferred languages, separated by commas. */
+    external fun texts(tags: String): String
     external fun start(model: String): String
     /** `store` is a [CredentialGuard.Handle], here and below. */
     external fun anthropicRestore(store: Any): String

@@ -41,11 +41,15 @@ Beide Darstellungen haben dieselben Funktionen. Der Standard ist „Kompakt“.
 - **Kompakt:** Über den Tasten steht dauerhaft eine Zeile mit Korrektur und Anbieter. Beim Diktat zeigt sie die Vorschau.
 - **Minimal:** Im Ruhezustand gibt es nur die Tastenzeile. Der Stift öffnet die Korrekturauswahl und ist grün, wenn die Korrektur an ist. Vorschau und Meldungen erscheinen bei Bedarf darüber. Anbieter und Sprachcode zeigt „Minimal“ nicht.
 
-Solange die Verbindung zum Anbieter fehlt, steht „verbinde …“ in der Aufnahmetaste neben der Zeit. Sona nimmt dabei schon auf.
+Solange die Verbindung zum Anbieter fehlt, steht „Verbinde …“ in der Aufnahmetaste neben der Zeit. Sona nimmt dabei schon auf.
 
 Während eines Diktats sind Leerzeichen, Löschen und Enter ausgeblendet. Meldungen verschwinden nach drei Sekunden. Fehler und „Original“ bleiben stehen.
 
-Fehlt eine benötigte Anmeldung oder ist sie abgelaufen, steht statt des Anbieters z. B. „OpenAI: Anmeldung abgelaufen“, auch bei „Minimal“. Betrifft das die Spracherkennung, startet kein Diktat. Betrifft es nur die Korrektur, fügt Sona das Original ein.
+Fehlt eine benötigte Anmeldung oder ist sie abgelaufen, steht statt des Anbieters z. B. „OpenAI: Anmeldung abgelaufen“, auch bei „Minimal“. Betrifft das die Spracherkennung, startet kein Diktat und die Tastatur meldet „Anmeldung prüfen“. Betrifft es nur die Korrektur, fügt Sona das Original ein.
+
+## Sprache der Oberfläche
+
+App und Tastatur gibt es auf Deutsch und Englisch. Es gilt die erste passende Sprache aus der Android-Sprachliste, sonst Englisch. Diese Anleitung nennt die deutschen Texte. Die Anweisungen „Standard“ und „Caveman“ sind immer deutsch.
 
 ## Diktiersprache für Anthropic
 
@@ -81,7 +85,7 @@ Die Korrektur ist standardmäßig aus und unabhängig von der Spracherkennung. S
 3. Nach „Stopp“ zeigt die Tastatur den erkannten Text und „Korrigiere mit“ samt Modell, z. B. „Claude Haiku 4.5“. „Original“ fügt sofort den erkannten Text ein, „Abbruch“ verwirft das Diktat. Danach wird eine spätere Antwort verworfen.
 4. Der korrigierte Text wird direkt eingefügt. Solange der Cursor direkt hinter dem eingefügten Text steht, ersetzt „Original“ ihn durch den erkannten Text. Sona verfolgt dafür nur die Cursorposition und liest keinen Feldinhalt. Nach einer Cursorbewegung, einem Feldwechsel oder dem nächsten Diktat ist das Original nicht mehr wiederherstellbar.
 
-Nach Stopp gehen der bestätigte Text und die Anweisung an den Anbieter des gewählten Modells. Bei Fehlern oder nach zehn Sekunden wird das Original eingefügt. Ein nicht mehr verfügbares Modell deaktiviert die Korrektur. Auf der Seite „Diagnose“ stehen die Laufzeit und, soweit gemeldet, die Tokenzahlen. Siehe [Diktatkorrektur](../../docs/DICTATION_CORRECTION.md).
+Nach Stopp gehen der bestätigte Text und die Anweisung an den Anbieter des gewählten Modells. Bei Fehlern oder nach zehn Sekunden wird das Original eingefügt, z. B. mit „Zeitlimit erreicht · Original eingefügt“. Die technische Meldung des Anbieters steht auf der Seite „Diagnose“. Ein nicht mehr verfügbares Modell deaktiviert die Korrektur. Auf der Seite „Diagnose“ stehen die Laufzeit und, soweit gemeldet, die Tokenzahlen. Siehe [Diktatkorrektur](../../docs/DICTATION_CORRECTION.md).
 
 ### Korrektur mit OpenAI
 
@@ -146,13 +150,13 @@ Nach erfolgreichem Einfügen hält Sona die Zeiten des letzten Diktats bis zum P
 | Abbruch, dann Neustart | Kein alter Text im neuen Diktat |
 | Während der Aufnahme Feld oder Tastatur wechseln | Kein nachträgliches Einfügen, Mikrofon wird freigegeben |
 | Keine Freigabe oder Passwortfeld | Start gesperrt |
-| Systemsprache wechseln, dann diktieren | Tastatur und Verbindungstest verwenden den neuen Sprachcode |
+| Systemsprache wechseln, dann diktieren | App und Tastatur zeigen die neue Sprache, sonst Englisch. Tastatur und Verbindungstest verwenden den neuen Sprachcode |
 | Mehrere Diktate | Zeiten für Vorschau und Abschluss vergleichen |
 | Korrektur einschalten, App neu starten | Korrektur bleibt aktiv, keine Modellauswahl |
 | Mit Korrektur „wir treffen uns äh am dienstag nein am mittwoch um 14 uhr“ diktieren | Mittwoch, 14 Uhr bleibt erhalten. Nur eine Einfügung |
 | Während „Korrigiere …“ „Original“ oder „Abbruch“ wählen | Original sofort eingefügt beziehungsweise nichts eingefügt, keine spätere Einfügung |
 | Nach der Korrektur „Original“ wählen | Korrigierter Text durch das Original ersetzt |
-| Korrektur im Flugmodus mit Vosk | Original eingefügt, Meldung „Korrektur nicht verfügbar“ |
+| Korrektur im Flugmodus mit Vosk | Meldung „Verbindung fehlgeschlagen · Original eingefügt“ |
 
 Die JVM-Tests prüfen AES-GCM mit einem Testschlüssel, den JNI-Rückruf, das Ablehnen von Schreibfehlern und die lokale Abmeldung. Der Android Keystore erfordert einen separaten Gerätetest. Die JNI-Prüfung auf Linux ersetzt ihn nicht. Das kleine Sprachmodell kann Erkennungsfehler machen. Der JVM-Test prüft den JNI-Ablauf der Korrektur mit einem deterministischen Test-Korrektor. Der Gerätetest der Korrektur und ihre Live-Prüfung bei Claude stehen aus.
 
