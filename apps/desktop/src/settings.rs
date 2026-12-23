@@ -1,4 +1,5 @@
 //! What the user has chosen, kept in one file without secrets. The defaults send nothing anywhere.
+use crate::hotkey::{Combination, Mode};
 use serde::{Deserialize, Serialize};
 use sona_core::{correction_prompt, CAVEMAN_CORRECTION_PROMPT, DEFAULT_CORRECTION_PROMPT};
 use std::{fs, io, path::Path};
@@ -55,6 +56,8 @@ pub struct Settings {
     pub styles: Vec<Style>,
     /// Id of the style in use.
     pub style: u32,
+    pub hotkey: Combination,
+    pub hotkey_mode: Mode,
 }
 
 impl Default for Settings {
@@ -74,6 +77,8 @@ impl Default for Settings {
                 style(1, "Caveman", CAVEMAN_CORRECTION_PROMPT),
             ],
             style: STANDARD,
+            hotkey: Combination::default(),
+            hotkey_mode: Mode::default(),
         }
     }
 }
@@ -242,6 +247,8 @@ pub mod tests {
                 name: "GPT X".into(),
                 settings: "low|1".into(),
             }),
+            hotkey: "ctrl+shift+space".parse().unwrap(),
+            hotkey_mode: Mode::Toggle,
             ..Settings::default()
         }
     }
@@ -265,7 +272,7 @@ pub mod tests {
     #[test]
     fn a_damaged_file_is_reported_and_kept() {
         let dir = Dir::new("damaged");
-        for text in ["", "{", r#"{"speech":"unknown"}"#] {
+        for text in ["", "{", r#"{"speech":"unknown"}"#, r#"{"hotkey":"win+l"}"#] {
             fs::write(dir.file(), text).unwrap();
             assert!(Settings::load(&dir.file()).is_err(), "{text}");
             assert_eq!(fs::read_to_string(dir.file()).unwrap(), text);

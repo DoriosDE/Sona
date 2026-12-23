@@ -115,7 +115,7 @@ Oberfläche und Bedienung: [UI-Konzept](docs/UI_CONCEPT.md).
 - [x] OAuth-Anmeldung in der Oberfläche, ohne CLI. Die Zugänge liegen in der Windows-Anmeldeinformationsverwaltung.
 - [ ] Mikrofon- und Sprachauswahl
 - [ ] Vosk-Modellverwaltung: Sprachmodelle für weitere Sprachen zur Laufzeit herunterladen, für Android und Desktop. Umsetzung in Rust in `sona-vosk`. Bisher ist nur das deutsche Modell in der APK enthalten.
-- [ ] Konfigurierbare Hotkeys in der Oberfläche (bisher über `SONA_HOTKEY` und `SONA_HOTKEY_MODE`)
+- [x] Konfigurierbare Hotkeys in der Oberfläche
 - [ ] Autostart
 
 ### v0.5.0 – Distribution

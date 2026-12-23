@@ -12,6 +12,7 @@ const cards = {};
 /** The style being edited: its id (null for a new one) and the name and text it started with. */
 let draft = null;
 let stylesShown = '';
+let recording = false;
 
 const reason = (name, code) => known(`sign-in.${code}`) ?? known(`${name}.${code}`) ?? t(`${name}.other`);
 const problemText = (code) => known(`error.${code}`) ?? t('state.not-ready');
@@ -45,6 +46,8 @@ async function go(page) {
   const changed = draft && ($('styleName').value !== draft.name || $('styleText').value !== draft.text);
   if (changed && !await ask(t('style.discard-ask'), t('style.discard-text'), t('dialog.discard'), t('style.discard-back'))) return;
   draft = null;
+  if (recording) invoke('cancel_recording');
+  $('recordNote').textContent = '';
   show(page);
 }
 
@@ -157,6 +160,32 @@ function renderCorrection() {
   for (const radio of $('styles').querySelectorAll('input')) radio.checked = Number(radio.value) === view.style;
 }
 
+function renderShortcut() {
+  $('keys').textContent = recording ? t('hotkey.recording') : view.keys;
+  $('record').textContent = t(recording ? 'hotkey.stop' : 'hotkey.change');
+  if (recording) $('record').removeAttribute('aria-label');
+  else $('record').setAttribute('aria-label', t('hotkey.change-label'));
+  for (const [name, option] of Object.entries(modes)) option.radio.checked = view.hotkey_mode === name;
+}
+
+/** Sona itself takes the keys, because a page never sees some of them. */
+async function record() {
+  if (recording) return invoke('cancel_recording');
+  recording = true;
+  $('recordNote').textContent = '';
+  renderShortcut();
+  let note;
+  try {
+    await invoke('record_hotkey');
+    note = t('hotkey.saved');
+  } catch (code) {
+    note = known(`hotkey.${code}`) ?? '';
+  }
+  recording = false;
+  await refresh();
+  if (!$('shortcut').hidden) $('recordNote').textContent = note;
+}
+
 function renderAccount(name) {
   const { card, find, busy } = cards[name];
   const state = view[name];
@@ -183,6 +212,7 @@ function render() {
   renderStart();
   renderSpeech();
   renderCorrection();
+  renderShortcut();
   Object.keys(ACCOUNTS).forEach(renderAccount);
 }
 
@@ -358,6 +388,14 @@ correctors.openai.more.textContent = t('model.change');
 correctors.openai.more.setAttribute('aria-label', t('model.change-label'));
 correctors.openai.more.addEventListener('click', chooseModel);
 $('correct').addEventListener('change', () => change('use_correction', { on: $('correct').checked }));
+const modes = {};
+for (const [mode, key] of [['both', 'both'], ['hold', 'hold-only'], ['toggle', 'toggle']]) {
+  modes[mode] = addOption('modes', 'mode', () => change('use_hotkey_mode', { mode }));
+  modes[mode].name.textContent = t(`hotkey.${key}`);
+  modes[mode].detail.textContent = t(`hotkey.${key}-detail`);
+}
+$('record').addEventListener('click', record);
+window.addEventListener('blur', () => recording && invoke('cancel_recording'));
 $('newStyle').addEventListener('click', () => editStyle());
 $('styleForm').addEventListener('submit', saveStyle);
 $('styleBack').addEventListener('click', () => go('correction'));

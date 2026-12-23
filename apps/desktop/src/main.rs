@@ -14,7 +14,7 @@ mod settings;
 use accounts::Accounts;
 use audio::{level, Microphone, Silence};
 use desk::{Desk, View as DeskView};
-use hotkey::{Action, Combination, Mode};
+use hotkey::{Action, Mode};
 use platform::{Inserted, Window, ACTIVE, CORRECTING};
 use provider::Correcting;
 use serde::Serialize;
@@ -22,13 +22,12 @@ use settings::{Corrector, Model, Service, Speech};
 use sona_core::{Correction, Error, Outcome, Phase, Session, Snapshot, Transcriber, FRAME_SAMPLES};
 use sona_texts::Texts;
 use std::path::PathBuf;
-use std::str::FromStr;
 use std::sync::{atomic::Ordering, Arc};
 use std::time::Duration;
 use tauri::menu::{Menu, MenuItem};
 use tauri::plugin::TauriPlugin;
 use tauri::tray::{MouseButton, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, DeviceEventFilter, Emitter, Manager, WindowEvent};
+use tauri::{AppHandle, DeviceEventFilter, Emitter, Manager, WebviewWindow, WindowEvent};
 use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver};
 use tokio::time::sleep;
 
@@ -340,6 +339,33 @@ async fn delete_style(desk: Shared<'_>, id: u32) -> Result<(), Code> {
     desk.delete_style(id).await
 }
 
+/// The tray repeats what to press.
+fn show_hotkey(app: &AppHandle, desk: &Desk) {
+    if let Some(tray) = app.tray_by_id("main") {
+        let _ = tray.set_tooltip(Some(format!("Sona · {}", desk.hotkey())));
+    }
+}
+
+#[tauri::command]
+async fn record_hotkey(window: WebviewWindow, desk: Shared<'_>) -> Result<(), Code> {
+    let own = window.hwnd().map_err(|_| "cancelled")?;
+    desk.record_hotkey(Window(own.0 as isize)).await?;
+    show_hotkey(window.app_handle(), &desk);
+    Ok(())
+}
+
+#[tauri::command]
+fn cancel_recording() {
+    platform::cancel_recording();
+}
+
+#[tauri::command]
+async fn use_hotkey_mode(app: AppHandle, desk: Shared<'_>, mode: Mode) -> Result<(), Code> {
+    desk.use_hotkey_mode(mode)?;
+    show_hotkey(&app, &desk);
+    Ok(())
+}
+
 #[tauri::command]
 fn discard_last(desk: Shared<'_>) {
     desk.discard();
@@ -427,20 +453,6 @@ async fn run(overlay: Overlay, desk: Arc<Desk>, mut actions: UnboundedReceiver<A
     }
 }
 
-/// Reads a choice from the environment until the settings exist.
-fn choice<T: Default + FromStr<Err = String>>(name: &str) -> Result<T, String> {
-    match std::env::var(name) {
-        Ok(text) => text.parse().map_err(|e| format!("{name}: {e}")),
-        Err(std::env::VarError::NotPresent) => Ok(T::default()),
-        Err(e) => Err(format!("{name}: {e}")),
-    }
-}
-
-/// The keys and what they do.
-fn hotkey_choice() -> Result<(Combination, Mode), String> {
-    Ok((choice("SONA_HOTKEY")?, choice("SONA_HOTKEY_MODE")?))
-}
-
 /// Hands the texts to both pages before their own scripts run.
 fn pages<R: tauri::Runtime>(texts: &Texts) -> TauriPlugin<R> {
     let (language, json) = (texts.language, texts.json);
@@ -494,6 +506,9 @@ fn main() {
             use_style,
             save_style,
             delete_style,
+            record_hotkey,
+            cancel_recording,
+            use_hotkey_mode,
             discard_last
         ])
         .on_window_event(|window, event| {
@@ -511,26 +526,9 @@ fn main() {
             let overlay = Window(window.hwnd()?.0 as isize);
             overlay.never_activate();
 
-            // The default keys still react to a wrong choice, so that the overlay can name it.
-            let ((combination, mode), valid) = match hotkey_choice() {
-                Ok(chosen) => (chosen, true),
-                Err(e) => {
-                    eprintln!("{e}");
-                    (Default::default(), false)
-                }
-            };
-            let hold = if mode == Mode::Toggle {
-                "hotkey.press"
-            } else {
-                "hotkey.hold"
-            };
             let quit = MenuItem::with_id(app, "quit", texts.get("tray.quit"), true, None::<&str>)?;
             let open = MenuItem::with_id(app, "open", texts.get("tray.open"), true, None::<&str>)?;
-            let hotkey = texts
-                .get(hold)
-                .replace("{keys}", &combination.label(&texts));
-            let mut tray = TrayIconBuilder::new()
-                .tooltip(format!("Sona · {hotkey}"))
+            let mut tray = TrayIconBuilder::with_id("main")
                 .menu(&Menu::with_items(app, &[&open, &quit])?)
                 // Otherwise the menu would cover the first half of a double click.
                 .show_menu_on_left_click(false)
@@ -565,19 +563,20 @@ fn main() {
             let handle = app.handle().clone();
             let desk = Arc::new(Desk::new(
                 Accounts::new(&profiles),
-                hotkey,
-                (!valid).then_some("hotkey"),
+                texts,
                 file,
                 move || {
                     let _ = handle.emit_to("main", "changed", ());
                 },
             ));
             app.manage(desk.clone());
+            desk.apply_hotkey();
+            show_hotkey(app.handle(), &desk);
             // Until the providers are ready, the overlay says so.
             let loading = desk.clone();
             tauri::async_runtime::spawn(async move { loading.reload().await });
             tauri::async_runtime::spawn(async move {
-                if let Err(e) = platform::listen(combination, mode, sender) {
+                if let Err(e) = platform::listen(sender) {
                     eprintln!("{e}");
                     overlay.app.exit(1);
                     return;
