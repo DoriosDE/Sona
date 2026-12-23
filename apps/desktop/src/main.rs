@@ -3,11 +3,14 @@
 #[cfg(not(windows))]
 compile_error!("The desktop scaffold supports only Windows so far.");
 
+mod accounts;
 mod audio;
 mod hotkey;
 mod platform;
 mod provider;
+mod settings;
 
+use accounts::Accounts;
 use audio::{level, Microphone, Silence};
 use hotkey::{Action, Combination, Mode};
 use platform::{Inserted, Window, ACTIVE, CORRECTING};
@@ -383,15 +386,16 @@ fn main() {
                 app: app.handle().clone(),
                 window: overlay,
             };
-            // The CLI signs in here until the settings exist. It creates only the last directory.
+            // Holds one directory per account. The accounts create only that last directory.
             let profiles = app.path().app_config_dir()?;
             std::fs::create_dir_all(&profiles)?;
             tauri::async_runtime::spawn(async move {
                 // The hotkey works once the model is loaded.
                 let providers = if valid {
-                    tauri::async_runtime::spawn_blocking(move || provider::load(&profiles))
-                        .await
-                        .unwrap_or_else(|_| Providers::failed("failed"))
+                    match provider::from_env() {
+                        Ok(settings) => provider::load(&settings, &Accounts::new(&profiles)).await,
+                        Err(code) => Providers::failed(code),
+                    }
                 } else {
                     Providers::failed("hotkey")
                 };

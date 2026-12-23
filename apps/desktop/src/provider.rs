@@ -1,13 +1,15 @@
 //! Creates the speech provider and the optional corrector once at startup. The choice comes from the
 //! environment until the settings exist. A failure never switches to another provider.
+use crate::accounts::Accounts;
+use crate::settings::{self, Model, Settings, Speech};
 use crate::{session_code, Code};
-use sona_anthropic::{AnthropicClient, AnthropicCorrector, AnthropicLogin, AnthropicStt};
+use serde::de::{value::Error as Unknown, DeserializeOwned, IntoDeserializer};
+use sona_anthropic::{AnthropicClient, AnthropicCorrector, AnthropicStt};
 use sona_core::{Corrector, Transcriber};
-use sona_credentials::Profile;
 use sona_mock::{MockStt, ScriptedCorrector};
-use sona_openai::{OpenAiClient, OpenAiCorrector, OpenAiLogin, OpenAiStt};
+use sona_openai::{OpenAiClient, OpenAiCorrector, OpenAiStt};
 use sona_vosk::{LoadError, ModelSpec, VoskStt};
-use std::{cell::LazyCell, path::Path, sync::Arc, time::Duration};
+use std::{sync::Arc, time::Duration};
 
 pub const LANGUAGE: &str = "de";
 
@@ -32,59 +34,58 @@ impl Providers {
     }
 }
 
-fn openai(profiles: &Path) -> Result<Arc<OpenAiClient>, Code> {
-    Profile::open(&profiles.join("openai"), OpenAiLogin::SERVICE, false)
-        .and_then(|profile| OpenAiLogin::new(profile).client())
-        .map(Arc::new)
-        .map_err(|e| session_code(&e))
+fn choice<T: DeserializeOwned>(name: &str) -> Result<T, Unknown> {
+    T::deserialize(name.into_deserializer())
 }
 
-fn anthropic(profiles: &Path) -> Result<Arc<AnthropicClient>, Code> {
-    Profile::open(&profiles.join("anthropic"), AnthropicLogin::SERVICE, false)
-        .and_then(|profile| AnthropicLogin::new(profile).client())
-        .map(Arc::new)
-        .map_err(|e| session_code(&e))
-}
-
-/// Blocks while Vosk reads its model. `profiles` holds one directory per account, and a loaded
-/// account stays locked until Sona ends. Speech and correction therefore share its client.
-pub fn load(profiles: &Path) -> Providers {
-    let openai = LazyCell::new(|| openai(profiles));
-    let anthropic = LazyCell::new(|| anthropic(profiles));
-
-    let name = std::env::var("SONA_PROVIDER").unwrap_or_else(|_| "vosk".into());
-    let transcriber = match name.as_str() {
-        "vosk" => vosk(),
-        "openai" => (*openai)
-            .clone()
-            .map(|client| Arc::new(OpenAiStt::with_client(client)) as _),
-        "anthropic" => (*anthropic)
-            .clone()
-            .map(|client| Arc::new(AnthropicStt::with_client(client)) as _),
-        "mock" => Ok(Arc::new(MockStt::default()) as _),
-        _ => {
-            eprintln!("SONA_PROVIDER must be vosk, openai, anthropic or mock.");
-            Err("provider")
+/// The choice from the environment.
+pub fn from_env() -> Result<Settings, Code> {
+    let mut settings = Settings::default();
+    if let Ok(name) = std::env::var("SONA_PROVIDER") {
+        settings.speech = choice(&name).map_err(|e| {
+            eprintln!("SONA_PROVIDER: {e}");
+            "provider"
+        })?;
+    }
+    match std::env::var("SONA_CORRECTION").as_deref() {
+        Err(std::env::VarError::NotPresent) | Ok("off") => {}
+        name => {
+            settings.corrector = choice(name.unwrap_or_default()).map_err(|e| {
+                eprintln!("SONA_CORRECTION: {e}");
+                "correction"
+            })?;
+            settings.correct = true;
         }
+    }
+    settings.openai_model = std::env::var("SONA_CORRECTION_MODEL")
+        .ok()
+        .map(|slug| Model {
+            name: slug.clone(),
+            slug,
+            settings: String::new(),
+        });
+    Ok(settings)
+}
+
+pub async fn load(settings: &Settings, accounts: &Accounts) -> Providers {
+    let transcriber: Result<Arc<dyn Transcriber>, Code> = match settings.speech {
+        Speech::Vosk => tauri::async_runtime::spawn_blocking(vosk)
+            .await
+            .unwrap_or(Err("failed")),
+        Speech::OpenAi => match accounts.openai().await {
+            Ok(client) => Ok(Arc::new(OpenAiStt::with_client(client))),
+            Err(e) => Err(session_code(&e)),
+        },
+        Speech::Anthropic => match accounts.anthropic().await {
+            Ok(client) => Ok(Arc::new(AnthropicStt::with_client(client))),
+            Err(e) => Err(session_code(&e)),
+        },
+        Speech::Mock => Ok(Arc::new(MockStt::default())),
     };
-
-    let correcting = match std::env::var("SONA_CORRECTION").as_deref() {
-        Err(std::env::VarError::NotPresent) | Ok("off") => None,
-        Ok("openai") => Some((*openai).clone().and_then(openai_corrector)),
-        Ok("anthropic") => Some((*anthropic).clone().and_then(anthropic_corrector)),
-        Ok("mock") => Some(Ok(Correcting {
-            // Slow enough to try the buttons.
-            corrector: Arc::new(
-                ScriptedCorrector::new()
-                    .reply("Hallo von Sona.", "Hallo von Sona, korrigiert.")
-                    .delay(Duration::from_secs(4)),
-            ),
-            model: "Testkorrektur".into(),
-        })),
-        _ => {
-            eprintln!("SONA_CORRECTION must be off, openai, anthropic or mock.");
-            Some(Err("correction"))
-        }
+    let correcting = if settings.correct {
+        Some(correcting(settings, accounts).await)
+    } else {
+        None
     };
     Providers {
         transcriber,
@@ -92,26 +93,59 @@ pub fn load(profiles: &Path) -> Providers {
     }
 }
 
-fn openai_corrector(client: Arc<OpenAiClient>) -> Result<Correcting, Code> {
-    let model = std::env::var("SONA_CORRECTION_MODEL").unwrap_or_default();
-    let corrector = OpenAiCorrector::new(client, model.clone(), String::new()).map_err(|e| {
-        eprintln!("Set SONA_CORRECTION_MODEL to a model of your plan: {e}");
-        "correction-model"
-    })?;
+async fn correcting(settings: &Settings, accounts: &Accounts) -> Result<Correcting, Code> {
+    let instruction = settings.instruction().to_owned();
+    match settings.corrector {
+        settings::Corrector::OpenAi => {
+            let client = accounts.openai().await.map_err(|e| session_code(&e))?;
+            let model = settings.openai_model.clone().unwrap_or_default();
+            openai_corrector(client, model, instruction)
+        }
+        settings::Corrector::Anthropic => {
+            let client = accounts.anthropic().await.map_err(|e| session_code(&e))?;
+            anthropic_corrector(client, instruction)
+        }
+        settings::Corrector::Mock => Ok(Correcting {
+            // Slow enough to try the buttons.
+            corrector: Arc::new(
+                ScriptedCorrector::new()
+                    .reply("Hallo von Sona.", "Hallo von Sona, korrigiert.")
+                    .delay(Duration::from_secs(4)),
+            ),
+            model: "Testkorrektur".into(),
+        }),
+    }
+}
+
+fn openai_corrector(
+    client: Arc<OpenAiClient>,
+    model: Model,
+    instruction: String,
+) -> Result<Correcting, Code> {
+    let corrector = OpenAiCorrector::new(client, model.slug, instruction)
+        .map_err(|e| {
+            eprintln!("OpenAI correction: {e}");
+            "correction-model"
+        })?
+        .with_settings(&model.settings);
     Ok(Correcting {
         corrector: Arc::new(corrector),
-        model,
+        model: model.name,
     })
 }
 
-fn anthropic_corrector(client: Arc<AnthropicClient>) -> Result<Correcting, Code> {
-    let corrector = AnthropicCorrector::new(client, String::new()).map_err(|e| session_code(&e))?;
+fn anthropic_corrector(
+    client: Arc<AnthropicClient>,
+    instruction: String,
+) -> Result<Correcting, Code> {
+    let corrector = AnthropicCorrector::new(client, instruction).map_err(|e| session_code(&e))?;
     Ok(Correcting {
         corrector: Arc::new(corrector),
         model: "Claude Haiku 4.5".into(),
     })
 }
 
+/// Blocks while Vosk reads its model.
 fn vosk() -> Result<Arc<dyn Transcriber>, Code> {
     let model = std::env::var_os("SONA_VOSK_MODEL").ok_or_else(|| {
         eprintln!("Set SONA_VOSK_MODEL to an unpacked Vosk model.");

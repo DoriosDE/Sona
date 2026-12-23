@@ -3732,6 +3732,7 @@ version = "0.4.0-dev"
 dependencies = [
  "cpal",
  "serde",
+ "serde_json",
  "sona-anthropic",
  "sona-core",
  "sona-credentials",
