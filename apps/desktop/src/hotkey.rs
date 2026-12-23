@@ -18,6 +18,8 @@ pub enum Key {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
     Start,
+    /// The keys were only tapped, so the dictation continues without them.
+    HandsFree,
     Stop,
     /// Drops the dictation. Sent for Esc and when the keys turn out to be a system shortcut.
     Cancel,
@@ -81,6 +83,8 @@ impl Hotkey {
                         if long && self.listening {
                             self.listening = false;
                             out.action = Some(Action::Stop);
+                        } else if self.listening {
+                            out.action = Some(Action::HandsFree);
                         }
                     }
                     _ => {}
@@ -173,7 +177,7 @@ mod tests {
         let mut k = Keys::new();
         k.act(CTRL, true, 0);
         assert_eq!(k.act(WIN, true, 0), Some(Action::Start));
-        assert_eq!(k.act(WIN, false, 249), None);
+        assert_eq!(k.act(WIN, false, 249), Some(Action::HandsFree));
         assert_eq!(k.act(CTRL, false, 250), None);
         assert_eq!(
             k.act(Key::Other, true, 900),

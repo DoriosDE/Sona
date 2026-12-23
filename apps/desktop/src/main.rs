@@ -8,11 +8,11 @@ mod hotkey;
 mod platform;
 mod provider;
 
-use audio::Microphone;
+use audio::{level, Microphone, Silence};
 use hotkey::Action;
 use platform::{Inserted, Window, ACTIVE};
 use serde::Serialize;
-use sona_core::{Error, Phase, Session, Snapshot, Transcriber};
+use sona_core::{Error, Phase, Session, Snapshot, Transcriber, FRAME_SAMPLES};
 use std::sync::{atomic::Ordering, Arc};
 use std::time::Duration;
 use tauri::menu::{Menu, MenuItem};
@@ -38,6 +38,15 @@ struct View<'a> {
     text: &'a str,
 }
 
+/// Frames of 20 ms per bar of the level meter.
+const FRAMES_PER_BAR: usize = 3;
+
+#[derive(Clone, Serialize)]
+struct Bar {
+    level: f32,
+    voice: bool,
+}
+
 struct Overlay {
     app: AppHandle,
     window: Window,
@@ -49,6 +58,19 @@ impl Overlay {
             eprintln!("{state:?}");
         }
         let _ = self.app.emit("overlay", View { state, text });
+    }
+
+    /// Red as soon as the microphone delivers. Until the provider is connected the audio is queued.
+    fn show(&self, s: &Snapshot) {
+        if matches!(s.phase, Phase::Connecting | Phase::Listening) {
+            self.set(State::Recording, &preview(s));
+        }
+    }
+
+    fn hide(&self) {
+        self.window.hide();
+        // Clears the words while hidden, so the next dictation does not start with them.
+        self.set(State::Connecting, "");
     }
 }
 
@@ -81,7 +103,8 @@ fn preview(s: &Snapshot) -> String {
     format!("{} {}", s.committed, s.pending).trim().to_owned()
 }
 
-/// Records until stop. None if the dictation was dropped.
+/// Records until stop, or hands-free until nobody has spoken for a while. None if the dictation was
+/// dropped.
 async fn record(
     overlay: &Overlay,
     provider: Arc<dyn Transcriber>,
@@ -94,16 +117,16 @@ async fn record(
         Err(e) => return Some(Err(session_code(&e))),
     };
     let mut updates = session.updates();
-    let mut recording = false;
-    let show = |s: &Snapshot| {
-        if s.phase == Phase::Listening {
-            overlay.set(State::Recording, &preview(s));
-        }
-    };
+    let mut frames = 0;
+    let mut loudest = 0.0_f32;
+    let mut hands_free = false;
+    let mut silence = Silence::default();
+    let mut heard = String::new();
     loop {
         tokio::select! {
             action = actions.recv() => match action {
                 Some(Action::Stop) => microphone.stop(),
+                Some(Action::HandsFree) => hands_free = true,
                 Some(Action::Start) => {}
                 Some(Action::Cancel) | None => {
                     session.cancel().await;
@@ -115,17 +138,33 @@ async fn record(
                     if let Err(e) = session.try_push(&frame) {
                         return Some(Err(session_code(&e)));
                     }
-                    if !recording {
-                        recording = true;
-                        show(&updates.latest());
+                    if frames == 0 {
+                        overlay.show(&updates.latest());
+                    }
+                    frames += 1;
+                    loudest = loudest.max(level(&frame));
+                    if frames % FRAMES_PER_BAR == 0 {
+                        let voice = silence.push(loudest, FRAMES_PER_BAR * FRAME_SAMPLES);
+                        let _ = overlay.app.emit("level", Bar { level: loudest, voice });
+                        loudest = 0.0;
+                        if hands_free && silence.too_long() {
+                            microphone.stop();
+                        }
                     }
                 }
                 Some(Err(e)) => return Some(Err(microphone_code(&e))),
                 None => break,
             },
-            Some(s) = updates.next() => if recording {
-                show(&s);
-            },
+            Some(s) = updates.next() => {
+                let text = preview(&s);
+                if text != heard {
+                    heard = text;
+                    silence.reset();
+                }
+                if frames > 0 {
+                    overlay.show(&s);
+                }
+            }
         }
     }
     overlay.set(State::Finishing, &preview(&updates.latest()));
@@ -141,23 +180,24 @@ async fn record(
     }
 }
 
+/// Waits for the next dictation. False once the app ends.
+async fn started(actions: &mut UnboundedReceiver<Action>) -> bool {
+    while let Some(action) = actions.recv().await {
+        if action == Action::Start {
+            return true;
+        }
+    }
+    false
+}
+
 async fn run(
     overlay: Overlay,
     provider: Result<Arc<dyn Transcriber>, Code>,
     mut actions: UnboundedReceiver<Action>,
 ) {
-    let mut next = None;
-    loop {
-        let action = match next.take() {
-            Some(action) => action,
-            None => match actions.recv().await {
-                Some(action) => action,
-                None => return,
-            },
-        };
-        if action != Action::Start {
-            continue;
-        }
+    let mut again = false;
+    while again || started(&mut actions).await {
+        again = false;
         let target = Window::foreground();
         overlay.set(State::Connecting, "");
         overlay.window.show_near(target);
@@ -166,7 +206,7 @@ async fn run(
             Err(code) => Some(Err(*code)),
         };
         let Some(result) = result else {
-            overlay.window.hide();
+            overlay.hide();
             ACTIVE.store(false, Ordering::SeqCst);
             continue;
         };
@@ -186,17 +226,17 @@ async fn run(
         };
         ACTIVE.store(false, Ordering::SeqCst);
         let (state, text, visible) = match done {
-            Ok(Inserted::Pasted) => (State::Inserted, "", 900),
-            Ok(Inserted::Clipboard) => (State::Clipboard, "", 4000),
+            Ok(Inserted::Pasted) => (State::Inserted, "", 1200),
+            Ok(Inserted::Clipboard) => (State::Clipboard, "", 3000),
             Err(code) => (State::Error, code, 4000),
         };
         overlay.set(state, text);
         // A new dictation does not wait for the message to disappear.
-        tokio::select! {
-            _ = sleep(Duration::from_millis(visible)) => {}
-            action = actions.recv() => next = action,
-        }
-        overlay.window.hide();
+        again = tokio::select! {
+            _ = sleep(Duration::from_millis(visible)) => false,
+            start = started(&mut actions) => start,
+        };
+        overlay.hide();
     }
 }
 

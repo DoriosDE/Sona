@@ -1,6 +1,6 @@
 # Sona für den Desktop
 
-Entwicklungsstand von v0.4.0, bisher nur für Windows. `Strg + Win` halten und sprechen, beim Loslassen fügt Sona den Text ein. Kurz tippen startet die freihändige Aufnahme, erneutes Drücken beendet sie. `Esc` bricht ab.
+Entwicklungsstand von v0.4.0, bisher nur für Windows. `Strg + Win` halten und sprechen, beim Loslassen fügt Sona den Text ein. Kurz tippen startet die freihändige Aufnahme, erneutes Drücken beendet sie. Nach 60 Sekunden ohne Sprache endet sie von selbst und fügt den bisherigen Text ein. `Esc` bricht ab.
 
 Sona nimmt das Standardmikrofon von Windows auf und speichert keine Aufnahme.
 
