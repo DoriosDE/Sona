@@ -451,6 +451,23 @@ fn pages<R: tauri::Runtime>(texts: &Texts) -> TauriPlugin<R> {
         .build()
 }
 
+/// The app's configuration. In a debug build, `SONA_DEBUG_PORT` lets a test control the windows.
+fn context() -> tauri::Context {
+    let mut context = tauri::generate_context!();
+    let port = cfg!(debug_assertions)
+        .then(|| std::env::var("SONA_DEBUG_PORT").ok())
+        .flatten()
+        .and_then(|port| port.parse::<u16>().ok());
+    if let Some(port) = port {
+        // Replaces the defaults of wry, so they are repeated. Windows sharing a data directory need the same arguments.
+        let arguments = format!("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required --remote-debugging-port={port}");
+        for window in &mut context.config_mut().app.windows {
+            window.additional_browser_args = Some(arguments.clone());
+        }
+    }
+    context
+}
+
 fn main() {
     if !platform::first_instance() {
         eprintln!("Sona is already running.");
@@ -569,7 +586,7 @@ fn main() {
             });
             Ok(())
         })
-        .run(tauri::generate_context!())
+        .run(context())
         .expect("Sona could not start");
 }
 

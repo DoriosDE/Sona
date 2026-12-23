@@ -106,13 +106,21 @@ cargo run --manifest-path apps/desktop/Cargo.toml
 
 Kürzel kurz antippen: Sona spielt die Datei in Echtzeit ab und beendet die Aufnahme an ihrem Ende selbst. Wer das Kürzel hält und früher loslässt, schneidet die Datei ab. Eine neue Datei unter demselben Pfad gilt ab dem nächsten Diktat. Zurück zum Mikrofon: `Remove-Item Env:SONA_AUDIO_FILE` und Sona neu starten.
 
-Der ganze Ablauf mit Vosk läuft auch automatisch, von der simulierten Taste bis zum eingefügten Text:
+Der ganze Ablauf läuft auch automatisch, von der simulierten Taste bis zum eingefügten Text. Der Test diktiert in ein fremdes Fenster und in Sona selbst, legt im Fenster von Sona eine Anweisung an, wählt sie, startet Sona neu und löscht sie wieder:
 
 ```powershell
 pwsh apps/desktop/test-diktat.ps1
 ```
 
-Der Test braucht PowerShell 7, die Stimme „Hedda“ und einen entsperrten Desktop. Sona darf nicht schon laufen. Für etwa 15 Sekunden erscheint ein Testfenster, in dieser Zeit nicht tippen oder klicken. Es geht nichts an einen Anbieter.
+Der Test braucht PowerShell 7, die Stimme „Hedda“ und einen entsperrten Desktop. Sona darf nicht schon laufen. Etwa 30 Sekunden lang nicht tippen oder klicken. Die eigenen Einstellungen bleiben unberührt. Ohne Parameter geht nichts an einen Anbieter.
+
+Mit einem Anbieter laufen Testsatz und Text über das in Sona angemeldete Konto:
+
+```powershell
+pwsh apps/desktop/test-diktat.ps1 -Speech openai -Corrector anthropic
+```
+
+Dafür öffnet der Debug-Build mit `SONA_DEBUG_PORT` einen lokalen Port, über den der Test das Fenster steuert. Solange er offen ist, kann jedes Programm auf dem Rechner das Fenster bedienen. Release-Builds ignorieren die Variable.
 
 ## Fehlersuche
 
