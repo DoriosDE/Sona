@@ -1,55 +1,18 @@
 //! JNI entry points for Anthropic: sign-in and experimental live transcription.
 //! Never expose a credential to the UI.
-use super::{call, Engine};
+use super::{call, store::JavaStore, Engine};
 use jni::{
-    objects::{GlobalRef, JByteArray, JObject, JString, JValue},
+    objects::{JByteArray, JObject, JString},
     sys::jstring,
-    JNIEnv, JavaVM,
+    JNIEnv,
 };
-use sona_anthropic::{
-    AnthropicClient, AnthropicOAuth, AnthropicSource, AnthropicStt, RefreshStore,
-};
+use sona_anthropic::{AnthropicClient, AnthropicLogin, AnthropicOAuth, AnthropicStt};
 use sona_core::{Error, Result};
-use std::{
-    sync::Arc,
-    time::{SystemTime, UNIX_EPOCH},
-};
+use std::{sync::Arc, time::UNIX_EPOCH};
 use zeroize::Zeroizing;
 
-/// Java holds the Keystore key. A refresh may execute on a Tokio worker.
-struct Rotation {
-    vm: JavaVM,
-    target: GlobalRef,
-}
-impl RefreshStore for Rotation {
-    fn save(&self, token: &str) -> Result<()> {
-        self.issued(token, None, true)
-    }
-    fn issued(&self, token: &str, expires: Option<SystemTime>, _: bool) -> Result<()> {
-        let expiry = expires
-            .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-            .and_then(|d| i64::try_from(d.as_millis()).ok())
-            .unwrap_or(0);
-        let mut env = self
-            .vm
-            .attach_current_thread()
-            .map_err(|_| Error::Storage)?;
-        let saved = env.with_local_frame(4, |env| -> jni::errors::Result<bool> {
-            let secret = env.byte_array_from_slice(token.as_bytes())?;
-            env.call_method(
-                &self.target,
-                "save",
-                "([BJ)Z",
-                &[JValue::Object(&secret), JValue::Long(expiry)],
-            )?
-            .z()
-        });
-        if !matches!(saved, Ok(true)) {
-            let _ = env.exception_clear();
-            return Err(Error::Storage);
-        }
-        Ok(())
-    }
+fn stored(env: &mut JNIEnv, store: JObject) -> Result<AnthropicLogin> {
+    JavaStore::new(env, store).map(AnthropicLogin::new)
 }
 
 impl Engine {
@@ -72,39 +35,38 @@ impl Engine {
     }
 }
 
+/// Uses the saved sign-in unless it is already in use. Tokens renew on demand.
 #[no_mangle]
-pub extern "system" fn Java_de_sona_ime_Bridge_anthropicConfigure(
+pub extern "system" fn Java_de_sona_ime_Bridge_anthropicRestore(
     env: JNIEnv,
     _: JObject,
-    client: JString,
-    bytes: JByteArray,
-    target: JObject,
+    store: JObject,
 ) -> jstring {
     call(env, |engine, env| {
-        if engine.active.is_some() || engine.correcting.is_some() {
-            return Err(Error::Busy);
+        if engine.anthropic.is_none() {
+            let client = stored(env, store)?.on_demand_client()?;
+            engine.anthropic_sign_in(client);
         }
-        let client: String = env.get_string(&client).map_err(|_| Error::Protocol)?.into();
-        let token = Zeroizing::new(env.convert_byte_array(&bytes).map_err(|_| Error::Storage)?);
-        if token.len() > 16384 || token.is_empty() || !token.iter().all(u8::is_ascii_graphic) {
-            return Err(Error::Unauthorized);
-        }
-        let value = std::str::from_utf8(&token).map_err(|_| Error::Unauthorized)?;
-        let account = if client.is_empty() {
-            AnthropicClient::new(value)?
-        } else {
-            if target.is_null() {
-                return Err(Error::Storage);
-            }
-            let store = Rotation {
-                vm: env.get_java_vm().map_err(|_| Error::Storage)?,
-                target: env.new_global_ref(target).map_err(|_| Error::Storage)?,
-            };
-            let source = AnthropicSource::new(client, value.to_owned(), store)?;
-            AnthropicClient::with_on_demand_source(Arc::new(source))
-        };
-        engine.anthropic_sign_in(account);
         Ok(String::new())
+    })
+}
+
+/// Empty without a sign-in, else the last known expiry in Unix seconds or 0.
+#[no_mangle]
+pub extern "system" fn Java_de_sona_ime_Bridge_anthropicStatus(
+    env: JNIEnv,
+    _: JObject,
+    store: JObject,
+) -> jstring {
+    call(env, |_, env| {
+        let login = stored(env, store)?;
+        if !login.is_signed_in()? {
+            return Ok(String::new());
+        }
+        let expiry = login
+            .access_expires_at()?
+            .and_then(|t| t.duration_since(UNIX_EPOCH).ok());
+        Ok(expiry.map_or(0, |d| d.as_secs()).to_string())
     })
 }
 
@@ -155,26 +117,30 @@ pub extern "system" fn Java_de_sona_ime_Bridge_anthropicReport(env: JNIEnv, _: J
             .unwrap_or_default())
     })
 }
+/// Forgets the account and deletes the saved sign-in. Anthropic offers no revocation.
 #[no_mangle]
-pub extern "system" fn Java_de_sona_ime_Bridge_anthropicForget(env: JNIEnv, _: JObject) -> jstring {
-    call(env, |engine, _| {
+pub extern "system" fn Java_de_sona_ime_Bridge_anthropicSignOut(
+    env: JNIEnv,
+    _: JObject,
+    store: JObject,
+) -> jstring {
+    call(env, |engine, env| {
         engine.anthropic_sign_out();
+        stored(env, store)?.delete()?;
         Ok(String::new())
     })
 }
 
-// Host-only callback contract test. No test hooks in Android builds.
+// Host-only store contract test: a rotation arrives on a Tokio worker. No test hooks in Android builds.
 #[cfg(all(debug_assertions, not(target_os = "android")))]
 #[no_mangle]
 pub extern "system" fn Java_de_sona_ime_Probe_rotate(env: JNIEnv, target: JObject) -> jstring {
     call(env, |engine, env| {
-        let store = Rotation {
-            vm: env.get_java_vm().map_err(|_| Error::Storage)?,
-            target: env.new_global_ref(target).map_err(|_| Error::Storage)?,
-        };
+        let store = stored(env, target)?;
         engine
             .rt
             .block_on(engine.rt.spawn(async move {
+                use sona_anthropic::RefreshStore;
                 store.issued(
                     "synthetic-rotation",
                     Some(UNIX_EPOCH + std::time::Duration::from_secs(123)),
@@ -211,14 +177,14 @@ pub extern "system" fn Java_de_sona_ime_Bridge_anthropicLoginStart(
     })
 }
 #[no_mangle]
-pub extern "system" fn Java_de_sona_ime_Bridge_anthropicLoginClient(
+pub extern "system" fn Java_de_sona_ime_Bridge_anthropicLoginPending(
     env: JNIEnv,
     _: JObject,
 ) -> jstring {
     call(env, |engine, _| {
         engine.expire_anthropic_login();
         Ok(if engine.anthropic_login.is_some() {
-            AnthropicOAuth::CLIENT_ID.into()
+            "pending".into()
         } else {
             String::new()
         })
@@ -239,7 +205,7 @@ pub extern "system" fn Java_de_sona_ime_Bridge_anthropicLoginFinish(
     env: JNIEnv,
     _: JObject,
     bytes: JByteArray,
-    target: JObject,
+    store: JObject,
 ) -> jstring {
     call(env, |engine, env| {
         if engine.active.is_some() {
@@ -247,18 +213,12 @@ pub extern "system" fn Java_de_sona_ime_Bridge_anthropicLoginFinish(
         }
         engine.expire_anthropic_login();
         let (login, _) = engine.anthropic_login.take().ok_or(Error::Unauthorized)?;
-        if target.is_null() {
-            return Err(Error::Storage);
-        }
         let raw = Zeroizing::new(env.convert_byte_array(&bytes).map_err(|_| Error::Storage)?);
         if raw.len() > 16428 {
             return Err(Error::Unauthorized);
         }
         let code = std::str::from_utf8(&raw).map_err(|_| Error::Unauthorized)?;
-        let store = Rotation {
-            vm: env.get_java_vm().map_err(|_| Error::Storage)?,
-            target: env.new_global_ref(target).map_err(|_| Error::Storage)?,
-        };
+        let store = stored(env, store)?;
         let source = engine.rt.block_on(login.finish_source(code, store))?;
         engine.anthropic_sign_in(AnthropicClient::with_on_demand_source(Arc::new(source)));
         Ok(String::new())

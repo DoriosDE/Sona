@@ -1,5 +1,6 @@
 use super::*;
 use crate::testserver::{json as reply, serve, Seen};
+use serde_json::json;
 use std::sync::{Arc, Mutex as StdMutex};
 use tokio::{io::AsyncReadExt, io::AsyncWriteExt, net::TcpStream};
 
@@ -279,25 +280,4 @@ async fn refresh_sends_no_scope_and_keeps_or_updates_the_account_id() {
         assert_eq!(keys, ["grant_type", "refresh_token", "client_id"]);
         assert_eq!(request.form("refresh_token").unwrap(), refresh);
     }
-}
-
-#[test]
-fn account_json_round_trips_and_rejects_old_registrations() {
-    for account in [
-        OpenAiAccount::default(),
-        OpenAiAccount {
-            account_id: Some("acc-1".into()),
-        },
-    ] {
-        assert_eq!(
-            OpenAiAccount::from_json(&account.to_json()).unwrap(),
-            account
-        );
-    }
-    let old = r#"{"client_id":"app_x","subject":"user-1"}"#;
-    assert_eq!(
-        OpenAiAccount::from_json(old).unwrap_err(),
-        Error::Unauthorized
-    );
-    assert_eq!(OpenAiAccount::from_json("{").unwrap_err(), Error::Storage);
 }

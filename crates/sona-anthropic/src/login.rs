@@ -55,14 +55,24 @@ impl AnthropicLogin {
             .and_then(|s| UNIX_EPOCH.checked_add(Duration::from_secs(s))))
     }
 
-    pub fn client(&self) -> Result<AnthropicClient> {
+    fn source(&self) -> Result<Arc<AnthropicSource>> {
         let record = self.load()?.ok_or(Error::Unauthorized)?;
-        let source = AnthropicSource::new(
+        AnthropicSource::new(
             AnthropicOAuth::CLIENT_ID.into(),
             record.refresh_token.clone(),
             self.clone(),
-        )?;
-        Ok(AnthropicClient::with_source(Arc::new(source)))
+        )
+        .map(Arc::new)
+    }
+
+    pub fn client(&self) -> Result<AnthropicClient> {
+        self.source().map(|s| AnthropicClient::with_source(s))
+    }
+
+    /// For mobile hosts: renews only on demand.
+    pub fn on_demand_client(&self) -> Result<AnthropicClient> {
+        self.source()
+            .map(|s| AnthropicClient::with_on_demand_source(s))
     }
 
     pub fn delete(&self) -> Result<()> {

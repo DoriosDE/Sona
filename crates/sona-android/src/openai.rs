@@ -2,19 +2,17 @@
 //! and experimental live transcription.
 //! Sign-in waits for the browser on localhost:1455 (or 1457) inside the app process. Kotlin polls the
 //! result, so the serial worker that the keyboard shares is never blocked.
-use super::{call, Engine};
+use super::{call, store::JavaStore, Engine};
 use jni::{
-    objects::{GlobalRef, JByteArray, JObject, JString, JValue},
+    objects::{JObject, JString},
     sys::jstring,
-    JNIEnv, JavaVM,
+    JNIEnv,
 };
 use sona_core::{Error, Result};
 use sona_openai::{
-    revoke, OpenAiAccount, OpenAiClient, OpenAiCorrector, OpenAiOAuth, OpenAiSource, OpenAiStt,
-    RefreshStore,
+    OpenAiAccount, OpenAiClient, OpenAiCorrector, OpenAiLogin, OpenAiOAuth, OpenAiSource, OpenAiStt,
 };
 use std::{sync::Arc, time::Duration};
-use zeroize::Zeroizing;
 
 /// The browser has five minutes. Afterwards the listener closes.
 const SIGN_IN_TIMEOUT: Duration = Duration::from_secs(300);
@@ -22,57 +20,8 @@ const MODELS_TIMEOUT: Duration = Duration::from_secs(10);
 
 pub(crate) type Login = tokio::task::JoinHandle<Result<(OpenAiAccount, OpenAiSource)>>;
 
-/// Java holds the Keystore key. Called on a Tokio worker for every new refresh token:
-/// `save(account, token)` with the account JSON after a sign-in or a changed account id,
-/// and an empty account for a plain rotation.
-struct Rotation {
-    vm: JavaVM,
-    target: GlobalRef,
-}
-
-impl RefreshStore for Rotation {
-    fn save(&self, token: &str) -> Result<()> {
-        self.write("", token)
-    }
-
-    fn save_login(&self, account: &OpenAiAccount, token: &str) -> Result<()> {
-        self.write(&account.to_json(), token)
-    }
-}
-
-impl Rotation {
-    fn write(&self, account: &str, token: &str) -> Result<()> {
-        let mut env = self
-            .vm
-            .attach_current_thread()
-            .map_err(|_| Error::Storage)?;
-        let saved = env.with_local_frame(4, |env| -> jni::errors::Result<bool> {
-            let secret = env.byte_array_from_slice(token.as_bytes())?;
-            let account = env.new_string(account)?;
-            env.call_method(
-                &self.target,
-                "save",
-                "(Ljava/lang/String;[B)Z",
-                &[JValue::Object(&account), JValue::Object(&secret)],
-            )?
-            .z()
-        });
-        if !matches!(saved, Ok(true)) {
-            let _ = env.exception_clear();
-            return Err(Error::Storage);
-        }
-        Ok(())
-    }
-}
-
-fn rotation(env: &mut JNIEnv, target: JObject) -> Result<Rotation> {
-    if target.is_null() {
-        return Err(Error::Storage);
-    }
-    Ok(Rotation {
-        vm: env.get_java_vm().map_err(|_| Error::Storage)?,
-        target: env.new_global_ref(target).map_err(|_| Error::Storage)?,
-    })
+fn stored(env: &mut JNIEnv, store: JObject) -> Result<OpenAiLogin> {
+    JavaStore::new(env, store).map(OpenAiLogin::new)
 }
 
 fn string(env: &mut JNIEnv, value: &JString) -> Result<String> {
@@ -84,10 +33,17 @@ impl Engine {
         self.openai.clone().ok_or(Error::Unauthorized)
     }
 
-    pub(crate) fn openai_sign_out(&mut self) {
+    /// The task may already have replaced the saved sign-in, so the client is restored
+    /// from the store on its next use.
+    fn openai_cancel_login(&mut self) {
         if let Some(login) = self.openai_login.take() {
             login.abort();
+            self.openai = None;
         }
+    }
+
+    pub(crate) fn openai_sign_out(&mut self) {
+        self.openai_cancel_login();
         self.cancel_correction();
         self.openai = None;
         self.last_corrector = None;
@@ -99,9 +55,10 @@ impl Engine {
             return Ok(String::new());
         }
         let task = self.openai_login.take().ok_or(Error::Closed)?;
-        let (account, source) = self.rt.block_on(task).map_err(|_| Error::Cancelled)??;
+        self.openai = None;
+        let (_, source) = self.rt.block_on(task).map_err(|_| Error::Cancelled)??;
         self.openai = Some(Arc::new(OpenAiClient::with_source(Arc::new(source))));
-        Ok(account.to_json())
+        Ok("done".into())
     }
 }
 
@@ -110,13 +67,11 @@ impl Engine {
 pub extern "system" fn Java_de_sona_ime_Bridge_openaiLoginStart(
     env: JNIEnv,
     _: JObject,
-    target: JObject,
+    store: JObject,
 ) -> jstring {
     call(env, |engine, env| {
-        if let Some(old) = engine.openai_login.take() {
-            old.abort();
-        }
-        let store = rotation(env, target)?;
+        engine.openai_cancel_login();
+        let store = stored(env, store)?;
         let oauth = match engine.rt.block_on(OpenAiOAuth::start()) {
             Ok(oauth) => oauth,
             Err((error, detail)) => {
@@ -136,8 +91,7 @@ pub extern "system" fn Java_de_sona_ime_Bridge_openaiLoginStart(
     })
 }
 
-/// Empty while waiting, then the account JSON exactly once. The refresh token was
-/// already handed to the store. Errors are thrown with the reason.
+/// Empty while waiting, then "done" exactly once. The sign-in was already saved. Errors are thrown with the reason.
 #[no_mangle]
 pub extern "system" fn Java_de_sona_ime_Bridge_openaiLoginPoll(env: JNIEnv, _: JObject) -> jstring {
     call(env, |engine, _| engine.openai_poll())
@@ -149,36 +103,36 @@ pub extern "system" fn Java_de_sona_ime_Bridge_openaiLoginCancel(
     _: JObject,
 ) -> jstring {
     call(env, |engine, _| {
-        if let Some(login) = engine.openai_login.take() {
-            login.abort();
+        engine.openai_cancel_login();
+        Ok(String::new())
+    })
+}
+
+/// Uses the saved sign-in unless it is already in use. Tokens renew on demand.
+#[no_mangle]
+pub extern "system" fn Java_de_sona_ime_Bridge_openaiRestore(
+    env: JNIEnv,
+    _: JObject,
+    store: JObject,
+) -> jstring {
+    call(env, |engine, env| {
+        if engine.openai.is_none() {
+            engine.openai = Some(Arc::new(stored(env, store)?.client()?));
         }
         Ok(String::new())
     })
 }
 
-/// Restores a saved sign-in. Tokens renew on demand and every rotation is saved.
+/// Empty without a saved sign-in.
 #[no_mangle]
-pub extern "system" fn Java_de_sona_ime_Bridge_openaiConfigure(
+pub extern "system" fn Java_de_sona_ime_Bridge_openaiSignedIn(
     env: JNIEnv,
     _: JObject,
-    account: JString,
-    refresh: JByteArray,
-    target: JObject,
+    store: JObject,
 ) -> jstring {
-    call(env, |engine, env| {
-        if engine.correcting.is_some() {
-            return Err(Error::Busy);
-        }
-        let account = OpenAiAccount::from_json(&string(env, &account)?)?;
-        let token = Zeroizing::new(
-            env.convert_byte_array(&refresh)
-                .map_err(|_| Error::Storage)?,
-        );
-        let token = std::str::from_utf8(&token).map_err(|_| Error::Storage)?;
-        let store = rotation(env, target)?;
-        let source = OpenAiSource::new(&account, token.to_owned(), store)?;
-        engine.openai = Some(Arc::new(OpenAiClient::with_source(Arc::new(source))));
-        Ok(String::new())
+    call(env, |_, env| {
+        let account = stored(env, store)?.account()?;
+        Ok(account.map_or("", |_| "saved").into())
     })
 }
 
@@ -222,11 +176,22 @@ pub extern "system" fn Java_de_sona_ime_Bridge_openaiVoiceFailure(
     })
 }
 
+/// Forgets the account, revokes at OpenAI if possible and always deletes the saved sign-in.
 #[no_mangle]
-pub extern "system" fn Java_de_sona_ime_Bridge_openaiForget(env: JNIEnv, _: JObject) -> jstring {
-    call(env, |engine, _| {
+pub extern "system" fn Java_de_sona_ime_Bridge_openaiSignOut(
+    env: JNIEnv,
+    _: JObject,
+    store: JObject,
+) -> jstring {
+    call(env, |engine, env| {
         engine.openai_sign_out();
-        Ok(String::new())
+        let login = stored(env, store)?;
+        Ok(match engine.rt.block_on(login.sign_out())? {
+            Some(Ok(())) => "revoked",
+            Some(Err(_)) => "unconfirmed",
+            None => "",
+        }
+        .into())
     })
 }
 
@@ -255,24 +220,6 @@ pub extern "system" fn Java_de_sona_ime_Bridge_openaiModels(env: JNIEnv, _: JObj
             })
             .collect::<Vec<_>>()
             .join("\n"))
-    })
-}
-
-/// Revokes the refresh token at OpenAI. Kotlin removes local data in any case.
-#[no_mangle]
-pub extern "system" fn Java_de_sona_ime_Bridge_openaiRevoke(
-    env: JNIEnv,
-    _: JObject,
-    refresh: JByteArray,
-) -> jstring {
-    call(env, |engine, env| {
-        let token = Zeroizing::new(
-            env.convert_byte_array(&refresh)
-                .map_err(|_| Error::Storage)?,
-        );
-        let token = std::str::from_utf8(&token).map_err(|_| Error::Storage)?;
-        engine.rt.block_on(revoke(token))?;
-        Ok(String::new())
     })
 }
 
