@@ -2,6 +2,19 @@
 
 Die Einträge beschreiben den Entwicklungsverlauf. Die Zuordnung früherer Beobachtungen zu veröffentlichten Builds ist offen.
 
+## v0.4.2 – Desktop-App für Windows
+
+- Desktop: Neue App für Windows. Sona läuft im Tray, nimmt per Kürzel auf und fügt den Text in das aktive Feld ein. macOS und Linux werden noch nicht unterstützt. Ein Installationspaket gibt es noch nicht.
+- Desktop: Ein kleines Overlay zeigt Pegel, Live-Vorschau, Korrektur und Fehler, ohne den Fokus zu nehmen.
+- Desktop: Spracherkennung mit Vosk (lokal, Standard), OpenAI oder Anthropic. Die Korrektur ist standardmäßig aus und läuft über Anthropic oder ein wählbares OpenAI-Modell.
+- Desktop: Wechselt während des Diktats das Fenster, fügt Sona nichts ein und legt den Text in die Zwischenablage.
+- Desktop: Eine freihändige Aufnahme endet nach 60 Sekunden ohne Sprache.
+- Desktop: Im Fenster lassen sich Konten, Spracherkennung, Korrektur samt eigenen Anweisungen, Kürzel, Autostart, Einfügemethode und Darstellung einstellen.
+- Desktop: Für Vosk müssen Modell und Bibliothek noch über `SONA_VOSK_MODEL` und `SONA_VOSK_LIBRARY` angegeben werden.
+- Android und Desktop: Oberfläche auf Deutsch und Englisch, passend zur Systemsprache. Ohne deutsches System ist sie jetzt englisch.
+- Android: Anmeldungen liegen in einem neuen Format. Nach dem Update ist bei OpenAI und Anthropic einmal eine neue Anmeldung nötig.
+- Android-VersionCode 48.
+
 ## v0.3.4 – Tastaturwechsel repariert
 
 - Android: Die Taste zur vorherigen Tastatur reagiert jetzt immer. Bisher konnte sie ins Leere laufen, wenn Android Sona selbst als vorherige Tastatur führte.
