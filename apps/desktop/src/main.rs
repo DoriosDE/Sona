@@ -9,10 +9,11 @@ mod platform;
 mod provider;
 
 use audio::{level, Microphone, Silence};
-use hotkey::Action;
+use hotkey::{Action, Combination, Mode};
 use platform::{Inserted, Window, ACTIVE};
 use serde::Serialize;
 use sona_core::{Error, Phase, Session, Snapshot, Transcriber, FRAME_SAMPLES};
+use std::str::FromStr;
 use std::sync::{atomic::Ordering, Arc};
 use std::time::Duration;
 use tauri::menu::{Menu, MenuItem};
@@ -240,6 +241,20 @@ async fn run(
     }
 }
 
+/// Reads a choice from the environment until the settings exist.
+fn choice<T: Default + FromStr<Err = String>>(name: &str) -> Result<T, String> {
+    match std::env::var(name) {
+        Ok(text) => text.parse().map_err(|e| format!("{name}: {e}")),
+        Err(std::env::VarError::NotPresent) => Ok(T::default()),
+        Err(e) => Err(format!("{name}: {e}")),
+    }
+}
+
+/// The keys and what they do.
+fn hotkey_choice() -> Result<(Combination, Mode), String> {
+    Ok((choice("SONA_HOTKEY")?, choice("SONA_HOTKEY_MODE")?))
+}
+
 fn main() {
     if !platform::first_instance() {
         eprintln!("Sona is already running.");
@@ -254,9 +269,22 @@ fn main() {
             let overlay = Window(window.hwnd()?.0 as isize);
             overlay.never_activate();
 
+            // The default keys still react to a wrong choice, so that the overlay can name it.
+            let ((combination, mode), valid) = match hotkey_choice() {
+                Ok(chosen) => (chosen, true),
+                Err(e) => {
+                    eprintln!("{e}");
+                    (Default::default(), false)
+                }
+            };
+            let verb = if mode == Mode::Toggle {
+                "drücken"
+            } else {
+                "halten"
+            };
             let quit = MenuItem::with_id(app, "quit", "Sona beenden", true, None::<&str>)?;
             let mut tray = TrayIconBuilder::new()
-                .tooltip("Sona · Strg + Win halten")
+                .tooltip(format!("Sona · {combination} {verb}"))
                 .menu(&Menu::with_items(app, &[&quit])?)
                 .on_menu_event(|app, event| {
                     if event.id() == "quit" {
@@ -278,11 +306,14 @@ fn main() {
             std::fs::create_dir_all(&profiles)?;
             tauri::async_runtime::spawn(async move {
                 // The hotkey works once the model is loaded.
-                let provider =
+                let provider = if valid {
                     tauri::async_runtime::spawn_blocking(move || provider::load(&profiles))
                         .await
-                        .unwrap_or(Err("failed"));
-                if let Err(e) = platform::listen(sender) {
+                        .unwrap_or(Err("failed"))
+                } else {
+                    Err("hotkey")
+                };
+                if let Err(e) = platform::listen(combination, mode, sender) {
                     eprintln!("{e}");
                     overlay.app.exit(1);
                     return;

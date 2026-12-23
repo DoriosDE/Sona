@@ -1,6 +1,6 @@
 # Sona für den Desktop
 
-Entwicklungsstand von v0.4.0, bisher nur für Windows. `Strg + Win` halten und sprechen, beim Loslassen fügt Sona den Text ein. Kurz tippen startet die freihändige Aufnahme, erneutes Drücken beendet sie. Nach 60 Sekunden ohne Sprache endet sie von selbst und fügt den bisherigen Text ein. `Esc` bricht ab.
+Entwicklungsstand von v0.4.0, bisher nur für Windows. Das Kürzel (Standard `Strg + Win`) halten und sprechen, beim Loslassen fügt Sona den Text ein. Kurz tippen startet die freihändige Aufnahme, erneutes Drücken beendet sie. Nach 60 Sekunden ohne Sprache endet sie von selbst und fügt den bisherigen Text ein. `Esc` bricht ab.
 
 Sona nimmt das Standardmikrofon von Windows auf und speichert keine Aufnahme.
 
@@ -22,6 +22,43 @@ $env:SONA_VOSK_LIBRARY = 'C:\Sona\Vosk\libvosk.dll'
 $env:SONA_VOSK_MODEL = 'C:\Sona\Modelle\vosk-model-small-de-0.15'
 cargo run --manifest-path apps/desktop/Cargo.toml
 ```
+
+## Kürzel wählen
+
+`SONA_HOTKEY` legt die Tasten zum Diktieren fest, verbunden mit `+`. Es gilt immer genau ein Kürzel. Auch hier gilt: nach einer Änderung Sona neu starten.
+
+| Zusatztaste | Beide Seiten | Nur links | Nur rechts |
+|---|---|---|---|
+| Strg | `ctrl` | `left-ctrl` | `right-ctrl` |
+| Win | `win` | `left-win` | `right-win` |
+| Umschalt | `shift` | `left-shift` | `right-shift` |
+| Alt | – | `alt` | – (AltGr) |
+
+Dazu kann höchstens eine Haupttaste kommen:
+
+| Haupttaste | Werte | Bedingung |
+|---|---|---|
+| Funktionstasten | `f1` bis `f24` | auch allein |
+| Einfg, Menü | `insert`, `menu` | auch allein |
+| Pause, Rollen | `pause`, `scroll` | auch allein, nicht mit Strg |
+| Leertaste, Buchstaben, Ziffern | `space`, `a` bis `z`, `0` bis `9` | nur mit Strg, Win oder Alt, `win+l` ist gesperrt |
+
+Sona fängt die Haupttaste ab. Das Kürzel hat dann in keinem anderen Programm mehr seine bisherige Funktion, solange Sona läuft. Mit weiteren Zusatztasten gedrückt gilt es als anderes Kürzel und bleibt unberührt.
+
+`SONA_HOTKEY_MODE` legt die Bedienung fest:
+
+| Wert | Halten | Kurz tippen |
+|---|---|---|
+| nicht gesetzt oder `both` | nimmt bis zum Loslassen auf | startet freihändig, erneutes Drücken beendet |
+| `hold` | nimmt bis zum Loslassen auf | wird verworfen |
+| `toggle` | wie Tippen | startet freihändig, erneutes Drücken beendet |
+
+```powershell
+$env:SONA_HOTKEY = 'ctrl+shift+space'   # nicht gesetzt: 'ctrl+win'
+$env:SONA_HOTKEY_MODE = 'toggle'
+```
+
+Bei einem ungültigen Wert reagiert Sona auf `Strg + Win`, zeigt aber nur „Kürzel ungültig“ und nimmt nichts auf.
 
 ## Anmelden
 

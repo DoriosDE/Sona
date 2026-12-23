@@ -1,5 +1,5 @@
 //! Windows: keyboard hook, foreground window, clipboard and paste.
-use crate::hotkey::{self, Action, Hotkey, Key};
+use crate::hotkey::{self, Action, Combination, Hotkey, Key, Mode};
 use std::cell::RefCell;
 use std::ptr::{null, null_mut};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -34,11 +34,15 @@ const OWN: usize = 0x534f_4e41;
 /// Unassigned key. Pressing it keeps Windows from opening the start menu on release.
 const MASK_KEY: u16 = 0xE8;
 
-const MODIFIERS: [(u16, u8); 4] = [
+const MODIFIERS: [(u16, u8); 8] = [
     (VK_LCONTROL, hotkey::CTRL_LEFT),
     (VK_RCONTROL, hotkey::CTRL_RIGHT),
     (VK_LWIN, hotkey::WIN_LEFT),
     (VK_RWIN, hotkey::WIN_RIGHT),
+    (VK_LSHIFT, hotkey::SHIFT_LEFT),
+    (VK_RSHIFT, hotkey::SHIFT_RIGHT),
+    (VK_LMENU, hotkey::ALT),
+    (VK_RMENU, hotkey::ALT_GR),
 ];
 
 /// Set by the hook on start and cleared by the app when a dictation is over.
@@ -71,6 +75,7 @@ unsafe extern "system" fn on_key(code: i32, wparam: WPARAM, lparam: LPARAM) -> L
             let key = match MODIFIERS.iter().find(|(code, _)| *code == vk) {
                 Some((_, bit)) => Key::Modifier(*bit),
                 None if vk == VK_ESCAPE => Key::Escape,
+                None if HOTKEY.with_borrow(|hotkey| hotkey.main() == Some(vk)) => Key::Main,
                 None => Key::Other,
             };
             let down = matches!(wparam as u32, WM_KEYDOWN | WM_SYSKEYDOWN);
@@ -101,10 +106,15 @@ unsafe extern "system" fn on_key(code: i32, wparam: WPARAM, lparam: LPARAM) -> L
 }
 
 /// Windows drops hooks that answer slowly, so the hook gets a thread of its own.
-pub fn listen(actions: UnboundedSender<Action>) -> Result<(), String> {
+pub fn listen(
+    combination: Combination,
+    mode: Mode,
+    actions: UnboundedSender<Action>,
+) -> Result<(), String> {
     ACTIONS.set(actions).map_err(|_| "hook already installed")?;
     let (ready, installed) = std::sync::mpsc::channel();
     std::thread::spawn(move || unsafe {
+        HOTKEY.set(Hotkey::new(combination, mode));
         let hook = SetWindowsHookExW(WH_KEYBOARD_LL, Some(on_key), GetModuleHandleW(null()), 0);
         let error = GetLastError();
         let _ = ready.send(if hook.is_null() { Err(error) } else { Ok(()) });

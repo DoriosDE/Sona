@@ -1,4 +1,6 @@
-//! Decides what the held modifier combination means. Knows no other key codes and stores none.
+//! Decides what the chosen keys mean. Learns of any other key only that it was pressed.
+use std::fmt;
+use std::str::FromStr;
 use std::time::{Duration, Instant};
 
 pub const HOLD: Duration = Duration::from_millis(250);
@@ -7,10 +9,167 @@ pub const CTRL_LEFT: u8 = 1;
 pub const CTRL_RIGHT: u8 = 2;
 pub const WIN_LEFT: u8 = 4;
 pub const WIN_RIGHT: u8 = 8;
+pub const SHIFT_LEFT: u8 = 16;
+pub const SHIFT_RIGHT: u8 = 32;
+/// Only the left key. Windows reports AltGr as Ctrl and right Alt, so typing @ would dictate.
+pub const ALT: u8 = 64;
+/// Never part of a combination, but tells AltGr + E from Ctrl + E.
+pub const ALT_GR: u8 = 128;
+
+/// Name in the configuration, accepted keys and label.
+const NAMES: [(&str, u8, &str); 10] = [
+    ("ctrl", CTRL_LEFT | CTRL_RIGHT, "Strg"),
+    ("left-ctrl", CTRL_LEFT, "Strg links"),
+    ("right-ctrl", CTRL_RIGHT, "Strg rechts"),
+    ("win", WIN_LEFT | WIN_RIGHT, "Win"),
+    ("left-win", WIN_LEFT, "Win links"),
+    ("right-win", WIN_RIGHT, "Win rechts"),
+    ("shift", SHIFT_LEFT | SHIFT_RIGHT, "Umschalt"),
+    ("left-shift", SHIFT_LEFT, "Umschalt links"),
+    ("right-shift", SHIFT_RIGHT, "Umschalt rechts"),
+    ("alt", ALT, "Alt"),
+];
+
+/// Virtual key code and label of a key that is not a modifier.
+fn main_key(name: &str) -> Option<(u16, String)> {
+    let named = |code, label: &str| Some((code, label.to_owned()));
+    match name {
+        "space" => return named(0x20, "Leertaste"),
+        "pause" => return named(PAUSE, "Pause"),
+        "scroll" => return named(SCROLL, "Rollen"),
+        "insert" => return named(0x2D, "Einfg"),
+        "menu" => return named(0x5D, "Menü"),
+        _ => {}
+    }
+    let upper = name.to_ascii_uppercase();
+    if let [c] = *upper.as_bytes() {
+        return c.is_ascii_alphanumeric().then(|| (u16::from(c), upper));
+    }
+    (1..=24)
+        .find(|n| upper == format!("F{n}"))
+        .map(|n| (0x6F + n, upper))
+}
+
+const PAUSE: u16 = 0x13;
+const SCROLL: u16 = 0x91;
+
+/// Keys that write text or a space. Alone or with Shift they must keep doing so.
+fn types_text(code: u16) -> bool {
+    code == 0x20 || (0x30..=0x5A).contains(&code)
+}
+
+/// The keys to press: modifiers, each as its accepted keys and its label, and at most one other key.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Combination {
+    modifiers: Vec<(u8, &'static str)>,
+    main: Option<(u16, String)>,
+}
+
+impl Combination {
+    /// Code of the key that is not a modifier.
+    pub fn main(&self) -> Option<u16> {
+        self.main.as_ref().map(|(code, _)| *code)
+    }
+    fn uses(&self, bits: u8) -> bool {
+        self.modifiers.iter().any(|(keys, _)| keys & bits != 0)
+    }
+    fn complete(&self, held: u8) -> bool {
+        self.modifiers.iter().all(|(keys, _)| keys & held != 0)
+    }
+    /// Complete and without further modifiers, which would make it another shortcut.
+    fn exact(&self, held: u8) -> bool {
+        let used = self.modifiers.iter().fold(0, |all, (keys, _)| all | keys);
+        self.complete(held) && held & !used == 0
+    }
+    fn check(self) -> Result<Self, String> {
+        let ctrl = self.uses(CTRL_LEFT | CTRL_RIGHT);
+        let win = self.uses(WIN_LEFT | WIN_RIGHT);
+        match self.main() {
+            Some(code) if types_text(code) && !(ctrl || win || self.uses(ALT)) => {
+                Err("this key needs ctrl, win or alt".into())
+            }
+            Some(PAUSE | SCROLL) if ctrl => Err("Windows turns this into Ctrl + Break".into()),
+            Some(0x4C) if win => Err("Windows reserves Win + L".into()),
+            _ => Ok(self),
+        }
+    }
+}
+
+/// What holding and tapping do.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Mode {
+    /// Holding records until release, tapping until the next press.
+    #[default]
+    Both,
+    /// Records only while the keys are held. A tap is dropped as a slip.
+    Hold,
+    /// Every press starts or stops, however long it lasts.
+    Toggle,
+}
+
+impl FromStr for Mode {
+    type Err = String;
+    fn from_str(s: &str) -> Result<Self, String> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "both" => Ok(Self::Both),
+            "hold" => Ok(Self::Hold),
+            "toggle" => Ok(Self::Toggle),
+            _ => Err("must be both, hold or toggle".into()),
+        }
+    }
+}
+
+impl Default for Combination {
+    fn default() -> Self {
+        Self {
+            modifiers: vec![
+                (CTRL_LEFT | CTRL_RIGHT, "Strg"),
+                (WIN_LEFT | WIN_RIGHT, "Win"),
+            ],
+            main: None,
+        }
+    }
+}
+
+impl FromStr for Combination {
+    type Err = String;
+    fn from_str(s: &str) -> Result<Self, String> {
+        let mut chosen = Self {
+            modifiers: Vec::new(),
+            main: None,
+        };
+        for part in s.split('+') {
+            let part = part.trim().to_ascii_lowercase();
+            if let Some((_, keys, label)) = NAMES.iter().find(|(name, ..)| *name == part) {
+                if chosen.uses(*keys) {
+                    return Err(format!("key \"{part}\" is given twice"));
+                }
+                chosen.modifiers.push((*keys, *label));
+            } else {
+                let key = main_key(&part).ok_or_else(|| format!("unknown key \"{part}\""))?;
+                if chosen.main.replace(key).is_some() {
+                    return Err("only one key besides the modifiers is possible".into());
+                }
+            }
+        }
+        chosen.check()
+    }
+}
+
+impl fmt::Display for Combination {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        let modifiers = self.modifiers.iter().map(|(_, label)| *label);
+        let main = self.main.iter().map(|(_, label)| label.as_str());
+        let labels: Vec<_> = modifiers.chain(main).collect();
+        f.write_str(&labels.join(" + "))
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Key {
     Modifier(u8),
+    /// The key of the combination that is not a modifier.
+    Main,
     Escape,
     Other,
 }
@@ -36,58 +195,77 @@ pub struct Outcome {
 
 #[derive(Default)]
 pub struct Hotkey {
+    combination: Combination,
+    mode: Mode,
     held: u8,
+    /// Set while the main key is down: whether the press was ours and is kept from applications.
+    main: Option<bool>,
     pressed: Option<Instant>,
     listening: bool,
     escape: bool,
 }
 
-fn complete(held: u8) -> bool {
-    held & (CTRL_LEFT | CTRL_RIGHT) != 0 && held & (WIN_LEFT | WIN_RIGHT) != 0
-}
-
 impl Hotkey {
+    pub fn new(combination: Combination, mode: Mode) -> Self {
+        Self {
+            combination,
+            mode,
+            ..Self::default()
+        }
+    }
+
+    /// Code of the key to report as `Key::Main`.
+    pub fn main(&self) -> Option<u16> {
+        self.combination.main()
+    }
+
     /// `held` is what the system reports for the modifiers before this event. Key releases can get
     /// lost, for example on the lock screen. `active` stays true until the text is inserted.
     pub fn event(&mut self, held: u8, key: Key, down: bool, now: Instant, active: bool) -> Outcome {
+        let key = match key {
+            Key::Modifier(bit) if !self.combination.uses(bit) => Key::Other,
+            key => key,
+        };
         let mut out = Outcome::default();
         self.listening &= active;
-        if self.pressed.is_some() && !complete(held) {
+        if self.pressed.is_some() && !self.combination.complete(held) {
             self.pressed = None;
             out.action = self.drop_dictation();
         }
         self.held = held;
         match key {
             Key::Modifier(bit) => {
-                let before = complete(self.held);
+                let before = self.combination.complete(self.held);
                 self.held = if down {
                     self.held | bit
                 } else {
                     self.held & !bit
                 };
-                match (before, complete(self.held)) {
-                    (false, true) => {
+                match (before, self.combination.complete(self.held)) {
+                    (false, true) if self.main().is_none() => {
                         out.mask_menu = true;
-                        if self.listening {
-                            self.listening = false;
-                            out.action = Some(Action::Stop);
-                        } else if !active {
-                            self.listening = true;
-                            self.pressed = Some(now);
-                            out.action = Some(Action::Start);
-                        }
+                        out.action = self.press(now, active);
                     }
-                    (true, false) => {
-                        // A short tap keeps listening until the next press.
-                        let long = self.pressed.take().is_some_and(|at| now - at >= HOLD);
-                        if long && self.listening {
-                            self.listening = false;
-                            out.action = Some(Action::Stop);
-                        } else if self.listening {
-                            out.action = Some(Action::HandsFree);
-                        }
-                    }
+                    (true, false) => out.action = self.release(now).or(out.action),
                     _ => {}
+                }
+            }
+            Key::Main if down => {
+                // Auto repeat keeps the first decision, even if the modifiers are gone by now.
+                if self.main.is_none() {
+                    let ours = self.combination.exact(held);
+                    self.main = Some(ours);
+                    if ours {
+                        out.mask_menu = true;
+                        out.action = self.press(now, active);
+                    }
+                }
+                out.swallow = self.main == Some(true);
+            }
+            Key::Main => {
+                out.swallow = self.main.take() == Some(true);
+                if out.swallow {
+                    out.action = self.release(now).or(out.action);
                 }
             }
             Key::Escape if down && (active || self.escape) => {
@@ -100,12 +278,41 @@ impl Hotkey {
                 self.escape = true;
             }
             Key::Escape => out.swallow = std::mem::take(&mut self.escape),
-            Key::Other if down && self.pressed.take().is_some() => {
+            // A main key already tells the combination from a system shortcut.
+            Key::Other if down && self.main().is_none() && self.pressed.take().is_some() => {
                 out.action = self.drop_dictation();
             }
             Key::Other => {}
         }
         out
+    }
+
+    fn press(&mut self, now: Instant, active: bool) -> Option<Action> {
+        if self.listening {
+            self.listening = false;
+            return Some(Action::Stop);
+        }
+        if active {
+            return None;
+        }
+        self.listening = true;
+        self.pressed = Some(now);
+        Some(Action::Start)
+    }
+
+    fn release(&mut self, now: Instant) -> Option<Action> {
+        let long = now - self.pressed.take()? >= HOLD;
+        if !self.listening {
+            return None;
+        }
+        match self.mode {
+            Mode::Hold if !long => self.drop_dictation(),
+            Mode::Both | Mode::Hold if long => {
+                self.listening = false;
+                Some(Action::Stop)
+            }
+            _ => Some(Action::HandsFree),
+        }
     }
 
     fn drop_dictation(&mut self) -> Option<Action> {
@@ -127,8 +334,14 @@ mod tests {
 
     impl Keys {
         fn new() -> Self {
+            Self::with("ctrl+win")
+        }
+        fn with(combination: &str) -> Self {
+            Self::in_mode(combination, Mode::Both)
+        }
+        fn in_mode(combination: &str, mode: Mode) -> Self {
             Self {
-                hotkey: Hotkey::default(),
+                hotkey: Hotkey::new(combination.parse().unwrap(), mode),
                 held: 0,
                 active: false,
                 zero: Instant::now(),
@@ -235,6 +448,139 @@ mod tests {
         k.act(WIN, true, 0);
         k.held = 0;
         assert_eq!(k.act(Key::Other, true, 5000), Some(Action::Cancel));
+    }
+
+    #[test]
+    fn a_single_key_works_only_on_its_side() {
+        let right = Key::Modifier(CTRL_RIGHT);
+        let mut k = Keys::with("right-ctrl");
+        assert_eq!(k.act(CTRL, true, 0), None);
+        assert_eq!(k.act(CTRL, false, 10), None);
+        assert_eq!(k.act(right, true, 20), Some(Action::Start));
+        assert_eq!(k.act(right, false, 400), Some(Action::Stop));
+        k.active = false;
+        assert_eq!(k.act(right, true, 1000), Some(Action::Start));
+        assert_eq!(k.act(right, false, 1050), Some(Action::HandsFree));
+        assert_eq!(k.act(right, true, 2000), Some(Action::Stop));
+        k.act(right, false, 2050);
+        k.active = false;
+        assert_eq!(k.act(right, true, 3000), Some(Action::Start));
+        assert_eq!(k.act(Key::Other, true, 3050), Some(Action::Cancel));
+    }
+
+    #[test]
+    fn a_modifier_outside_the_combination_is_a_system_shortcut() {
+        let mut k = Keys::new();
+        k.act(CTRL, true, 0);
+        k.act(WIN, true, 0);
+        let shift = Key::Modifier(SHIFT_LEFT);
+        assert_eq!(k.act(shift, true, 100), Some(Action::Cancel));
+    }
+
+    #[test]
+    fn a_main_key_is_kept_from_applications_until_released() {
+        let mut k = Keys::with("ctrl+space");
+        assert_eq!(k.send(Key::Main, true, 0), Outcome::default());
+        k.send(Key::Main, false, 10);
+        assert_eq!(k.act(CTRL, true, 20), None);
+        let start = k.send(Key::Main, true, 30);
+        assert_eq!((start.action, start.swallow), (Some(Action::Start), true));
+        assert!(start.mask_menu);
+        assert_eq!(k.act(Key::Other, true, 100), None, "typing goes on");
+        assert_eq!(k.act(CTRL, false, 400), Some(Action::Stop));
+        let repeat = k.send(Key::Main, true, 410);
+        assert_eq!((repeat.action, repeat.swallow), (None, true));
+        let up = k.send(Key::Main, false, 420);
+        assert_eq!((up.action, up.swallow), (None, true));
+    }
+
+    #[test]
+    fn a_main_key_works_alone_but_not_with_further_modifiers() {
+        let mut k = Keys::with("f9");
+        k.act(CTRL, true, 0);
+        assert_eq!(k.send(Key::Main, true, 10), Outcome::default());
+        assert!(!k.send(Key::Main, false, 20).swallow);
+        k.act(CTRL, false, 30);
+        assert_eq!(k.act(Key::Main, true, 40), Some(Action::Start));
+        assert_eq!(k.act(Key::Main, false, 90), Some(Action::HandsFree));
+        assert_eq!(k.act(Key::Main, true, 2000), Some(Action::Stop));
+    }
+
+    #[test]
+    fn alt_gr_is_not_ctrl_and_modifiers_alone_change_nothing() {
+        let mut k = Keys::with("ctrl+e");
+        let alt_gr = Key::Modifier(ALT_GR);
+        k.act(CTRL, true, 0);
+        k.act(alt_gr, true, 0);
+        assert_eq!(k.send(Key::Main, true, 10), Outcome::default());
+        k.act(Key::Main, false, 20);
+        k.act(alt_gr, false, 30);
+        assert_eq!(k.act(Key::Main, true, 40), Some(Action::Start));
+        assert_eq!(k.act(Key::Main, false, 50), Some(Action::HandsFree));
+        assert_eq!(k.act(CTRL, false, 60), None);
+        assert_eq!(k.act(CTRL, true, 70), None);
+        assert_eq!(k.act(CTRL, false, 900), None);
+    }
+
+    #[test]
+    fn hold_mode_drops_a_tap() {
+        let mut k = Keys::in_mode("f9", Mode::Hold);
+        assert_eq!(k.act(Key::Main, true, 0), Some(Action::Start));
+        assert_eq!(k.act(Key::Main, false, 100), Some(Action::Cancel));
+        assert_eq!(k.act(Key::Main, true, 1000), Some(Action::Start));
+        assert_eq!(k.act(Key::Main, false, 1300), Some(Action::Stop));
+    }
+
+    #[test]
+    fn toggle_mode_ignores_how_long_a_press_lasts() {
+        let mut k = Keys::in_mode("ctrl+win", Mode::Toggle);
+        k.act(CTRL, true, 0);
+        assert_eq!(k.act(WIN, true, 0), Some(Action::Start));
+        assert_eq!(k.act(WIN, false, 900), Some(Action::HandsFree));
+        assert_eq!(k.act(WIN, true, 3000), Some(Action::Stop));
+        assert_eq!(k.act(WIN, false, 3900), None);
+    }
+
+    #[test]
+    fn modes_are_read_from_text() {
+        assert_eq!("Toggle ".parse(), Ok(Mode::Toggle));
+        assert_eq!("hold".parse(), Ok(Mode::Hold));
+        assert!("".parse::<Mode>().is_err());
+    }
+
+    #[test]
+    fn combinations_are_read_from_text() {
+        let label = |s: &str| s.parse::<Combination>().map(|c| c.to_string());
+        assert_eq!("ctrl+win".parse(), Ok(Combination::default()));
+        assert_eq!(label(" Win + ALT "), Ok("Win + Alt".into()));
+        assert_eq!(label("right-ctrl"), Ok("Strg rechts".into()));
+        assert_eq!(
+            label("ctrl+shift+space"),
+            Ok("Strg + Umschalt + Leertaste".into())
+        );
+        assert_eq!(label("win+y"), Ok("Win + Y".into()));
+        let code = |s: &str| s.parse::<Combination>().unwrap().main();
+        assert_eq!((code("f1"), code("F24")), (Some(0x70), Some(0x87)));
+        assert_eq!((code("pause"), code("alt+7")), (Some(0x13), Some(0x37)));
+        for wrong in [
+            "",
+            "ctrl+",
+            "space",
+            "shift+a",
+            "f0",
+            "f25",
+            "f01",
+            "ctrl+a+b",
+            "ctrl+ä",
+            "win+l",
+            "ctrl+pause",
+            "escape",
+            "right-alt",
+            "ctrl+ctrl",
+            "ctrl+left-ctrl",
+        ] {
+            assert!(label(wrong).is_err(), "{wrong}");
+        }
     }
 
     #[test]
