@@ -93,7 +93,7 @@ Das Verhalten in der Korrekturphase folgt [Ablauf und Fehlerfälle](DICTATION_CO
 | Aktion | Standard | Wirkung |
 |---|---|---|
 | Halten | Hotkey halten | Aufnahme, Loslassen beendet sie |
-| Freihand | Hotkey kurz tippen | Aufnahme bleibt an, erneutes Tippen beendet sie |
+| Freihand | Hotkey kurz tippen | Aufnahme bleibt an, erneutes Tippen beendet sie. Nach 60 Sekunden ohne Sprache endet sie von selbst, der bisherige Text wird eingefügt |
 | Abbruch | `Esc` | Verwirft das Diktat in jeder Phase |
 | Original | `Tab` oder Klick | Nur in der Korrekturphase |
 

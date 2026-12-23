@@ -34,17 +34,16 @@ function setPreview(text) {
 const bars = document.getElementById('bars');
 for (let i = 0; i < 5; i++) bars.append(document.createElement('b'));
 
-// Room noise stays below this level. Short gaps between words keep the bars, a pause brings the dot back.
-const VOICE = 0.15;
+// Short gaps between words keep the bars, a pause brings the dot back.
 const PAUSE_BARS = 8;
 const badge = document.getElementById('badge');
 let quiet = PAUSE_BARS;
 
 window.__TAURI__.event.listen('level', ({ payload }) => {
-  quiet = payload > VOICE ? 0 : quiet + 1;
+  quiet = payload.voice ? 0 : quiet + 1;
   badge.classList.toggle('voice', quiet < PAUSE_BARS);
   const bar = bars.firstElementChild;
-  bar.style.height = `${3 + payload * 15}px`;
+  bar.style.height = `${3 + payload.level * 15}px`;
   bars.append(bar);
 });
 

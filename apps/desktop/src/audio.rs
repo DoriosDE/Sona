@@ -124,6 +124,33 @@ pub fn level(samples: &[i16]) -> f32 {
     ((20.0 * rms.log10() + 55.0) / 40.0).clamp(0.0, 1.0) as f32
 }
 
+/// Room noise stays below this level.
+const VOICE: f32 = 0.15;
+
+/// Measures how long nobody has spoken, in recorded samples.
+#[derive(Default)]
+pub struct Silence(usize);
+
+impl Silence {
+    pub const LIMIT_SECONDS: usize = 60;
+
+    /// True if the frames contain speech.
+    pub fn push(&mut self, level: f32, samples: usize) -> bool {
+        let voice = level > VOICE;
+        self.0 = if voice { 0 } else { self.0 + samples };
+        voice
+    }
+
+    /// Recognized words count as speech, however quiet they were.
+    pub fn reset(&mut self) {
+        self.0 = 0;
+    }
+
+    pub fn too_long(&self) -> bool {
+        self.0 >= Self::LIMIT_SECONDS * SAMPLE_RATE
+    }
+}
+
 /// Zero crossings of the filter on each side. More means a steeper edge.
 const CROSSINGS: f64 = 16.0;
 
@@ -297,6 +324,21 @@ mod tests {
         assert_eq!(level(&[0; FRAME_SAMPLES]), 0.0);
         assert!((level(&[583; FRAME_SAMPLES]) - 0.5).abs() < 0.01); // -35 dBFS
         assert_eq!(level(&[i16::MIN; FRAME_SAMPLES]), 1.0);
+    }
+
+    #[test]
+    fn silence_counts_only_without_speech() {
+        let mut silence = Silence::default();
+        let almost = Silence::LIMIT_SECONDS * SAMPLE_RATE - 1;
+        assert!(!silence.push(0.1, almost));
+        assert!(!silence.too_long());
+        assert!(silence.push(0.5, 1), "speech starts over");
+        silence.push(0.0, almost);
+        silence.reset();
+        silence.push(0.0, almost);
+        assert!(!silence.too_long());
+        silence.push(0.0, 1);
+        assert!(silence.too_long());
     }
 
     #[test]
