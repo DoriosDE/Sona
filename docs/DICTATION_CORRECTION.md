@@ -6,7 +6,7 @@ Die [Android-Tastatur](../apps/android/README.md#diktatkorrektur) kann den best�
 
 ### Anweisung und Datenschutz
 
-Der Rust-Kern setzt die feste englische Sicherheitsanweisung vor die lokal editierbare Korrekturanweisung. Standard ist eine deutsche Anweisung, die Fehler, Füllwörter und Selbstkorrekturen bereinigt und den Wortlaut behält. Android bietet zusätzlich „Caveman“ für knappe Texte an. Eigene Anweisungen bleiben bei Updates erhalten. Eine leere Eingabe stellt den Standard wieder her.
+Der Rust-Kern setzt die feste englische Sicherheitsanweisung vor die lokal editierbare Korrekturanweisung. Standard ist eine deutsche Anweisung, die Fehler, Füllwörter und Selbstkorrekturen bereinigt und den Wortlaut behält. Android bietet zusätzlich „Caveman“ für knappe Texte und eigene benannte Anweisungen an. Für die Desktop-App ist dasselbe vorgesehen. Eigene Anweisungen bleiben bei Updates erhalten. Eine leere Eingabe stellt den Standard wieder her.
 
 Das Diktat steht als reiner Text in einer eigenen Benutzernachricht. Die Korrekturanfrage enthält keine Audiodaten und bietet keine Werkzeuge an. Diktierte Befehle und Fragen sollen als Text erhalten bleiben. Die Sicherheitsanweisung kann Fehlinterpretationen durch das Modell nicht ausschließen. Vor der Weitergabe an andere Assistenten sollten Nutzer insbesondere Namen, Zahlen, Bedingungen und Verneinungen prüfen.
 

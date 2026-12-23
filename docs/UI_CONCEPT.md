@@ -136,7 +136,7 @@ Ein schmales Fenster (etwa 880 × 600 px) mit Seitenleiste links und Inhalt rech
 | Start | Status, Probierfeld, Datenschutzhinweis zum gewählten Anbieter | v0.4.0 |
 | Konten | OpenAI und Anthropic mit Status, möglichen Funktionen und genau einer Taste je Konto | v0.4.3 |
 | Spracherkennung | Vosk, OpenAI, Anthropic, Mock | v0.4.3 |
-| Korrektur | Schalter, Modell (Claude Haiku 4.5 oder ein OpenAI-Modell), editierbare Anweisung mit „Standard wiederherstellen“ | v0.4.3 |
+| Korrektur | Schalter, Modell (Claude Haiku 4.5 oder ein OpenAI-Modell), mehrere benannte Anweisungen wie in Android: „Standard“ (bearbeitbar, nicht löschbar), „Caveman“ und eigene, genau eine ist aktiv | v0.4.3 |
 | Mikrofon | Geräteauswahl, Pegeltest, Sprache | v0.4.3 |
 | Kürzel | Hotkey aufnehmen und prüfen, Konflikte anzeigen | v0.4.3 |
 | Allgemein | Autostart, Einfügemethode (Standard nach [ADR-008](DECISIONS.md#entscheidung-3--zwischenablage)), Erscheinungsbild, Overlay-Position | v0.4.2 / v0.4.3 |
