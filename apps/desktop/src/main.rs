@@ -10,9 +10,10 @@ mod provider;
 
 use audio::{level, Microphone, Silence};
 use hotkey::{Action, Combination, Mode};
-use platform::{Inserted, Window, ACTIVE};
+use platform::{Inserted, Window, ACTIVE, CORRECTING};
+use provider::{Correcting, Providers};
 use serde::Serialize;
-use sona_core::{Error, Phase, Session, Snapshot, Transcriber, FRAME_SAMPLES};
+use sona_core::{Correction, Error, Outcome, Phase, Session, Snapshot, Transcriber, FRAME_SAMPLES};
 use std::str::FromStr;
 use std::sync::{atomic::Ordering, Arc};
 use std::time::Duration;
@@ -28,7 +29,10 @@ enum State {
     Connecting,
     Recording,
     Finishing,
+    Correcting,
     Inserted,
+    /// Inserted without the wanted correction.
+    Original,
     Clipboard,
     Error,
 }
@@ -91,6 +95,15 @@ fn session_code(e: &Error) -> Code {
     }
 }
 
+fn correction_code(e: &Error) -> Code {
+    let code = session_code(e);
+    match e {
+        Error::Timeout => "timeout",
+        Error::ModelUnavailable => "correction-model",
+        _ => code,
+    }
+}
+
 fn microphone_code(e: &cpal::Error) -> Code {
     eprintln!("{e}");
     match e.kind() {
@@ -128,7 +141,7 @@ async fn record(
             action = actions.recv() => match action {
                 Some(Action::Stop) => microphone.stop(),
                 Some(Action::HandsFree) => hands_free = true,
-                Some(Action::Start) => {}
+                Some(Action::Start | Action::Original) => {}
                 Some(Action::Cancel) | None => {
                     session.cancel().await;
                     return None;
@@ -181,6 +194,65 @@ async fn record(
     }
 }
 
+/// The text to insert, and why it is not corrected although it should be.
+type Text = (String, Option<Code>);
+
+/// Waits for the correction or the user. None if the dictation was dropped.
+async fn decide(correction: Correction, actions: &mut UnboundedReceiver<Action>) -> Option<Text> {
+    let original = correction.original().to_owned();
+    // Leaving drops the correction, which aborts the request and discards a late answer.
+    let finish = correction.finish();
+    tokio::pin!(finish);
+    loop {
+        tokio::select! {
+            biased;
+            action = actions.recv() => match action {
+                Some(Action::Original) => return Some((original, None)),
+                Some(Action::Cancel) | None => return None,
+                Some(_) => {}
+            },
+            outcome = &mut finish => return Some(match outcome {
+                Outcome::Unavailable { original, error } => (original, Some(correction_code(&error))),
+                outcome => (outcome.text().to_owned(), None),
+            }),
+        }
+    }
+}
+
+async fn correct(
+    overlay: &Overlay,
+    correcting: &Correcting,
+    original: String,
+    target: Window,
+    actions: &mut UnboundedReceiver<Action>,
+) -> Option<Text> {
+    let correction = Correction::start(
+        Some(correcting.corrector.clone()),
+        original,
+        provider::LANGUAGE,
+    );
+    overlay.set(State::Correcting, &correcting.model);
+    overlay.window.accept_clicks(true);
+    CORRECTING.store(true, Ordering::SeqCst);
+    let text = decide(correction, actions).await;
+    CORRECTING.store(false, Ordering::SeqCst);
+    overlay.window.accept_clicks(false);
+    // The web view may take the focus on a click. Any other window was the user's choice.
+    if Window::foreground() == overlay.window {
+        target.activate();
+    }
+    text
+}
+
+#[tauri::command]
+fn choose(original: bool) {
+    platform::click(if original {
+        Action::Original
+    } else {
+        Action::Cancel
+    });
+}
+
 /// Waits for the next dictation. False once the app ends.
 async fn started(actions: &mut UnboundedReceiver<Action>) -> bool {
     while let Some(action) = actions.recv().await {
@@ -191,20 +263,25 @@ async fn started(actions: &mut UnboundedReceiver<Action>) -> bool {
     false
 }
 
-async fn run(
-    overlay: Overlay,
-    provider: Result<Arc<dyn Transcriber>, Code>,
-    mut actions: UnboundedReceiver<Action>,
-) {
+async fn run(overlay: Overlay, providers: Providers, mut actions: UnboundedReceiver<Action>) {
     let mut again = false;
     while again || started(&mut actions).await {
         again = false;
         let target = Window::foreground();
         overlay.set(State::Connecting, "");
         overlay.window.show_near(target);
-        let result = match &provider {
+        let result = match &providers.transcriber {
             Ok(provider) => record(&overlay, provider.clone(), &mut actions).await,
             Err(code) => Some(Err(*code)),
+        };
+        let result = match (result, &providers.correcting) {
+            (Some(Ok(text)), Some(Ok(correcting))) => {
+                correct(&overlay, correcting, text, target, &mut actions)
+                    .await
+                    .map(Ok)
+            }
+            (Some(Ok(text)), Some(Err(code))) => Some(Ok((text, Some(*code)))),
+            (result, _) => result.map(|text| text.map(|text| (text, None))),
         };
         let Some(result) = result else {
             overlay.hide();
@@ -213,7 +290,7 @@ async fn run(
         };
         let owner = overlay.window;
         let done = match result {
-            Ok(text) => {
+            Ok((text, uncorrected)) => {
                 let insert = move || platform::insert(&text, target, owner);
                 tauri::async_runtime::spawn_blocking(insert)
                     .await
@@ -222,13 +299,17 @@ async fn run(
                         eprintln!("{e}");
                         "failed"
                     })
+                    .map(|inserted| (inserted, uncorrected))
             }
             Err(code) => Err(code),
         };
         ACTIVE.store(false, Ordering::SeqCst);
         let (state, text, visible) = match done {
-            Ok(Inserted::Pasted) => (State::Inserted, "", 1200),
-            Ok(Inserted::Clipboard) => (State::Clipboard, "", 3000),
+            Ok((Inserted::Pasted, None)) => (State::Inserted, "", 1200),
+            Ok((Inserted::Pasted, Some(code))) => (State::Original, code, 3000),
+            Ok((Inserted::Clipboard, uncorrected)) => {
+                (State::Clipboard, uncorrected.unwrap_or(""), 3000)
+            }
             Err(code) => (State::Error, code, 4000),
         };
         overlay.set(state, text);
@@ -261,6 +342,7 @@ fn main() {
         return;
     }
     tauri::Builder::default()
+        .invoke_handler(tauri::generate_handler![choose])
         .setup(|app| {
             let window = app
                 .get_webview_window("overlay")
@@ -306,22 +388,68 @@ fn main() {
             std::fs::create_dir_all(&profiles)?;
             tauri::async_runtime::spawn(async move {
                 // The hotkey works once the model is loaded.
-                let provider = if valid {
+                let providers = if valid {
                     tauri::async_runtime::spawn_blocking(move || provider::load(&profiles))
                         .await
-                        .unwrap_or(Err("failed"))
+                        .unwrap_or_else(|_| Providers::failed("failed"))
                 } else {
-                    Err("hotkey")
+                    Providers::failed("hotkey")
                 };
                 if let Err(e) = platform::listen(combination, mode, sender) {
                     eprintln!("{e}");
                     overlay.app.exit(1);
                     return;
                 }
-                run(overlay, provider, actions).await;
+                run(overlay, providers, actions).await;
             });
             Ok(())
         })
         .run(tauri::generate_context!())
         .expect("Sona could not start");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sona_mock::ScriptedCorrector;
+
+    async fn outcome(corrector: ScriptedCorrector, pressed: &[Action]) -> Option<Text> {
+        let (sender, mut actions) = unbounded_channel();
+        for action in pressed {
+            sender.send(*action).unwrap();
+        }
+        let corrector = Arc::new(corrector.reply("roh", "sauber"));
+        decide(
+            Correction::start(Some(corrector), "roh".into(), "de"),
+            &mut actions,
+        )
+        .await
+    }
+
+    #[tokio::test]
+    async fn inserts_the_correction() {
+        let text = outcome(ScriptedCorrector::new(), &[]).await;
+        assert_eq!(text, Some(("sauber".into(), None)));
+    }
+
+    #[tokio::test]
+    async fn the_user_decides_before_the_answer() {
+        let slow = || ScriptedCorrector::new().delay(Duration::from_secs(60));
+        let original = outcome(slow(), &[Action::Stop, Action::Original]).await;
+        assert_eq!(original, Some(("roh".into(), None)));
+        assert_eq!(outcome(slow(), &[Action::Cancel]).await, None);
+    }
+
+    #[tokio::test]
+    async fn a_failure_keeps_the_original_and_names_the_reason() {
+        for (error, code) in [
+            (Error::Unauthorized, "login"),
+            (Error::Rejected(429), "quota"),
+            (Error::Timeout, "timeout"),
+            (Error::ModelUnavailable, "correction-model"),
+        ] {
+            let text = outcome(ScriptedCorrector::new().fail(error), &[]).await;
+            assert_eq!(text, Some(("roh".into(), Some(code))));
+        }
+    }
 }

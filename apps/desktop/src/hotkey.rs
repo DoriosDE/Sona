@@ -171,6 +171,7 @@ pub enum Key {
     /// The key of the combination that is not a modifier.
     Main,
     Escape,
+    Tab,
     Other,
 }
 
@@ -180,6 +181,8 @@ pub enum Action {
     /// The keys were only tapped, so the dictation continues without them.
     HandsFree,
     Stop,
+    /// Insert the recognized text without waiting for the correction.
+    Original,
     /// Drops the dictation. Sent for Esc and when the keys turn out to be a system shortcut.
     Cancel,
 }
@@ -203,6 +206,7 @@ pub struct Hotkey {
     pressed: Option<Instant>,
     listening: bool,
     escape: bool,
+    tab: bool,
 }
 
 impl Hotkey {
@@ -220,9 +224,20 @@ impl Hotkey {
     }
 
     /// `held` is what the system reports for the modifiers before this event. Key releases can get
-    /// lost, for example on the lock screen. `active` stays true until the text is inserted.
-    pub fn event(&mut self, held: u8, key: Key, down: bool, now: Instant, active: bool) -> Outcome {
+    /// lost, for example on the lock screen. `active` stays true until the text is inserted,
+    /// `correcting` only while the correction runs.
+    pub fn event(
+        &mut self,
+        held: u8,
+        key: Key,
+        down: bool,
+        now: Instant,
+        active: bool,
+        correcting: bool,
+    ) -> Outcome {
         let key = match key {
+            // Alt + Tab and the like keep working.
+            Key::Tab if !(self.tab || down && correcting && held == 0) => Key::Other,
             Key::Modifier(bit) if !self.combination.uses(bit) => Key::Other,
             key => key,
         };
@@ -278,6 +293,14 @@ impl Hotkey {
                 self.escape = true;
             }
             Key::Escape => out.swallow = std::mem::take(&mut self.escape),
+            // Swallowed until released, so that a held key does not reach the field after insertion.
+            Key::Tab => {
+                out.swallow = true;
+                if down && !self.tab {
+                    out.action = Some(Action::Original);
+                }
+                self.tab = down;
+            }
             // A main key already tells the combination from a system shortcut.
             Key::Other if down && self.main().is_none() && self.pressed.take().is_some() => {
                 out.action = self.drop_dictation();
@@ -329,6 +352,7 @@ mod tests {
         hotkey: Hotkey,
         held: u8,
         active: bool,
+        correcting: bool,
         zero: Instant,
     }
 
@@ -344,12 +368,15 @@ mod tests {
                 hotkey: Hotkey::new(combination.parse().unwrap(), mode),
                 held: 0,
                 active: false,
+                correcting: false,
                 zero: Instant::now(),
             }
         }
         fn send(&mut self, key: Key, down: bool, ms: u64) -> Outcome {
             let now = self.zero + Duration::from_millis(ms);
-            let out = self.hotkey.event(self.held, key, down, now, self.active);
+            let out = self
+                .hotkey
+                .event(self.held, key, down, now, self.active, self.correcting);
             if let Key::Modifier(bit) = key {
                 self.held = if down {
                     self.held | bit
@@ -591,5 +618,46 @@ mod tests {
         k.act(WIN, false, 50);
         k.active = false;
         assert_eq!(k.act(WIN, true, 1000), Some(Action::Start));
+    }
+
+    #[test]
+    fn tab_takes_the_original_only_during_the_correction() {
+        let mut k = Keys::new();
+        k.active = true;
+        assert_eq!(k.send(Key::Tab, true, 0), Outcome::default());
+        assert_eq!(k.send(Key::Tab, false, 10), Outcome::default());
+
+        k.correcting = true;
+        let first = k.send(Key::Tab, true, 20);
+        assert_eq!(
+            (first.action, first.swallow),
+            (Some(Action::Original), true)
+        );
+        // Still held after the insertion.
+        k.correcting = false;
+        k.active = false;
+        let repeat = k.send(Key::Tab, true, 500);
+        assert_eq!((repeat.action, repeat.swallow), (None, true));
+        assert!(k.send(Key::Tab, false, 510).swallow);
+        assert!(!k.send(Key::Tab, true, 520).swallow);
+    }
+
+    #[test]
+    fn tab_with_a_modifier_stays_a_system_shortcut() {
+        let mut k = Keys::new();
+        k.active = true;
+        k.correcting = true;
+        k.send(Key::Modifier(ALT), true, 0);
+        assert_eq!(k.send(Key::Tab, true, 10), Outcome::default());
+        assert_eq!(k.send(Key::Tab, false, 20), Outcome::default());
+    }
+
+    #[test]
+    fn tab_during_a_held_combination_drops_the_dictation() {
+        let mut k = Keys::new();
+        k.act(CTRL, true, 0);
+        assert_eq!(k.act(WIN, true, 0), Some(Action::Start));
+        let tab = k.send(Key::Tab, true, 50);
+        assert_eq!((tab.action, tab.swallow), (Some(Action::Cancel), false));
     }
 }

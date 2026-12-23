@@ -47,6 +47,8 @@ const MODIFIERS: [(u16, u8); 8] = [
 
 /// Set by the hook on start and cleared by the app when a dictation is over.
 pub static ACTIVE: AtomicBool = AtomicBool::new(false);
+/// True while the user can choose between waiting for the correction and the original.
+pub static CORRECTING: AtomicBool = AtomicBool::new(false);
 static ACTIONS: OnceLock<UnboundedSender<Action>> = OnceLock::new();
 thread_local!(static HOTKEY: RefCell<Hotkey> = RefCell::default());
 
@@ -75,6 +77,7 @@ unsafe extern "system" fn on_key(code: i32, wparam: WPARAM, lparam: LPARAM) -> L
             let key = match MODIFIERS.iter().find(|(code, _)| *code == vk) {
                 Some((_, bit)) => Key::Modifier(*bit),
                 None if vk == VK_ESCAPE => Key::Escape,
+                None if vk == VK_TAB => Key::Tab,
                 None if HOTKEY.with_borrow(|hotkey| hotkey.main() == Some(vk)) => Key::Main,
                 None => Key::Other,
             };
@@ -84,8 +87,10 @@ unsafe extern "system" fn on_key(code: i32, wparam: WPARAM, lparam: LPARAM) -> L
                 .filter(|(vk, _)| is_down(*vk))
                 .fold(0, |h, (_, b)| h | b);
             let active = ACTIVE.load(Ordering::SeqCst);
-            let out = HOTKEY
-                .with_borrow_mut(|hotkey| hotkey.event(held, key, down, Instant::now(), active));
+            let correcting = CORRECTING.load(Ordering::SeqCst);
+            let out = HOTKEY.with_borrow_mut(|hotkey| {
+                hotkey.event(held, key, down, Instant::now(), active, correcting)
+            });
             if out.mask_menu {
                 send_keys(&[(MASK_KEY, true), (MASK_KEY, false)]);
             }
@@ -103,6 +108,15 @@ unsafe extern "system" fn on_key(code: i32, wparam: WPARAM, lparam: LPARAM) -> L
         }
     }
     CallNextHookEx(null_mut(), code, wparam, lparam)
+}
+
+/// A button of the overlay. Counts only while the correction runs.
+pub fn click(action: Action) {
+    if CORRECTING.load(Ordering::SeqCst) {
+        if let Some(actions) = ACTIONS.get() {
+            let _ = actions.send(action);
+        }
+    }
 }
 
 /// Windows drops hooks that answer slowly, so the hook gets a thread of its own.
@@ -169,6 +183,25 @@ impl Window {
         }
     }
 
+    /// Lets the mouse reach the window, or pass through it to whatever lies below. Changes only this
+    /// one style, because Tauri would rewrite all of them.
+    pub fn accept_clicks(self, accept: bool) {
+        unsafe {
+            let old = GetWindowLongPtrW(self.hwnd(), GWL_EXSTYLE);
+            let through = WS_EX_TRANSPARENT as isize;
+            let new = if accept {
+                old & !through
+            } else {
+                old | through
+            };
+            SetWindowLongPtrW(self.hwnd(), GWL_EXSTYLE, new);
+        }
+    }
+
+    pub fn activate(self) {
+        unsafe { SetForegroundWindow(self.hwnd()) };
+    }
+
     /// Shows the window at the bottom centre of the screen that shows `target`.
     pub fn show_near(self, target: Window) {
         const KEEP: u32 = SWP_NOACTIVATE | SWP_NOSIZE;
@@ -186,7 +219,7 @@ impl Window {
                 GetWindowRect(self.hwnd(), &mut own);
                 let (width, height) = (own.right - own.left, own.bottom - own.top);
                 let x = area.left + (area.right - area.left - width) / 2;
-                let y = area.bottom - height - height / 8;
+                let y = area.bottom - height - height / 4;
                 SetWindowPos(self.hwnd(), HWND_TOPMOST, x, y, 0, 0, flags);
             }
         }

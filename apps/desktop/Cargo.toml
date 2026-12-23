@@ -14,9 +14,9 @@ tauri-build = "2.8"
 
 [dependencies]
 sona-core = { path = "../../crates/sona-core" }
-sona-anthropic = { path = "../../crates/sona-anthropic", default-features = false, features = ["stt"] }
+sona-anthropic = { path = "../../crates/sona-anthropic", default-features = false, features = ["stt", "correction"] }
 sona-credentials = { path = "../../crates/sona-credentials" }
-sona-openai = { path = "../../crates/sona-openai", default-features = false, features = ["stt"] }
+sona-openai = { path = "../../crates/sona-openai", default-features = false, features = ["stt", "correction"] }
 sona-mock = { path = "../../crates/sona-mock" }
 sona-vosk = { path = "../../crates/sona-vosk" }
 cpal = "0.18.2"

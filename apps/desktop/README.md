@@ -23,6 +23,25 @@ $env:SONA_VOSK_MODEL = 'C:\Sona\Modelle\vosk-model-small-de-0.15'
 cargo run --manifest-path apps/desktop/Cargo.toml
 ```
 
+## Korrektur einschalten
+
+Sona kann den erkannten Text vor dem Einfügen von einem Sprachmodell bereinigen lassen. Das ist standardmäßig aus und unabhängig von der Erkennung wählbar. **Mit `openai` oder `anthropic` verlässt der Text das Gerät, auch wenn Vosk lokal erkennt.** Audio geht dabei nicht an die Korrektur.
+
+| `SONA_CORRECTION` | Korrektur | Voraussetzung |
+|---|---|---|
+| nicht gesetzt oder `off` | keine | keine |
+| `openai` | Modell aus `SONA_CORRECTION_MODEL` | Anmeldung und Modell, es gibt keine Vorgabe |
+| `anthropic` | Claude Haiku 4.5 | Anmeldung |
+| `mock` | fester Testtext nach vier Sekunden, passend zu `SONA_PROVIDER=mock` | keine |
+
+Welche Modelle dein ChatGPT-Konto anbietet, zeigt die CLI. Sona muss dabei beendet sein:
+
+```powershell
+cargo run -p sona-cli -- openai models --profile-dir "$env:APPDATA\de.sona.desktop\openai"
+```
+
+Während der Korrektur nennt das Overlay das Modell. `Tab` oder „Original“ fügt sofort den erkannten Text ein, `Esc` oder ✕ verwirft das Diktat. Scheitert die Korrektur oder dauert sie länger als zehn Sekunden, fügt Sona den erkannten Text ein und nennt den Grund.
+
 ## Kürzel wählen
 
 `SONA_HOTKEY` legt die Tasten zum Diktieren fest, verbunden mit `+`. Es gilt immer genau ein Kürzel. Auch hier gilt: nach einer Änderung Sona neu starten.
