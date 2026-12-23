@@ -117,14 +117,14 @@ function Select-Model {
     $model = 'vosk-model-small-de-0.15'
     Assert-Equal 'Hinweis auf das fehlende Modell' (Invoke-Page "return document.getElementById('noModel').hidden") $false
     Invoke-Page "document.querySelector('#noModel button').click()"
-    if (Invoke-Page "return view.models.find((m) => m.name === '$model').installed") {
-        Invoke-Page "voskModels['$model'].radio.click()"
-    } else {
+    Wait-Page 'Modellauswahl offen' "document.getElementById('voskDialog').open"
+    if (-not (Invoke-Page "return view.models.find((m) => m.name === '$model').installed")) {
         Invoke-Page "voskModels['$model'].more.click()"
-        if (-not (Wait-Until 300 { Invoke-Page "return view.models.find((m) => m.name === '$model').installed" })) { throw "Der Download ist fehlgeschlagen: $(Invoke-Page "return document.getElementById('voskNote').textContent")" }
+        if (-not (Wait-Until 300 { Invoke-Page "return view.models.find((m) => m.name === '$model').installed" })) { throw "Der Download ist fehlgeschlagen: $(Invoke-Page "return document.querySelector('[data-vosk-note]').textContent")" }
         'Bestanden: Modell heruntergeladen'
     }
-    Wait-Page 'Modell gewählt' "view.models.find((m) => m.name === '$model').chosen && voskModels['$model'].radio.checked"
+    Invoke-Page "voskModels['$model'].pick.click()"
+    Wait-Page 'Modell gewählt' "view.models.find((m) => m.name === '$model').chosen && voskModels['$model'].pick.ariaCurrent && !document.getElementById('voskDialog').open"
     Assert-Equal 'Modell gespeichert' (Read-Settings).vosk_model $model
     Assert-Equal 'Aktives Modell nicht löschbar' (Invoke-Page "return voskModels['$model'].more.disabled") $true
 }
@@ -133,16 +133,16 @@ function Test-Models {
     $french = 'vosk-model-small-fr-0.22'
     $model = "view.models.find((m) => m.name === '$french')"
     if (Invoke-Page "return $model.installed") { throw 'Das französische Modell ist schon geladen. Der Test würde es löschen.' }
-    Invoke-Page "await go('speech'); voskModels['$french'].more.click()"
+    Invoke-Page "await go('speech'); speeches.vosk.more.click(); voskModels['$french'].more.click()"
     Wait-Page 'Download läuft' "$model.percent > 0" 60
     Invoke-Page "voskModels['$french'].more.click()"
-    Wait-Page 'Download abgebrochen' "$model.percent === null && !$model.installed && !document.getElementById('voskNote').textContent"
+    Wait-Page 'Download abgebrochen' "$model.percent === null && !$model.installed && !document.querySelector('[data-vosk-note]').textContent"
     Assert-Equal 'Abbruch lässt nichts zurück' @(Get-ChildItem "$env:LOCALAPPDATA/de.sona.desktop/models" -Force | Where-Object Name -Like '.unfinished-*').Count 0
     Invoke-Page "voskModels['$french'].more.click()"
     Wait-Page 'Französisch geladen' "$model.installed" 300
     Assert-Equal 'Deutsch bleibt gewählt' (Read-Settings).vosk_model $german
-    Invoke-Page "voskModels['$french'].radio.click()"
-    Wait-Page 'Französisch gewählt und bereit' "$model.chosen && !view.problem" 60
+    Invoke-Page "voskModels['$french'].pick.click()"
+    Wait-Page 'Französisch gewählt und bereit' "!document.getElementById('voskDialog').open && $model.chosen && !view.problem" 60
     Assert-Equal 'Wechsel gespeichert' (Read-Settings).vosk_model $french
     # Der Testsatz ist deutsch. Hier zählt nur, dass Vosk mit dem Modell einen Text liefert.
     Invoke-Page "await go('start'); document.getElementById('try').value = ''"
@@ -151,13 +151,14 @@ function Test-Models {
     Send-Tap $hotkey
     Wait-Page 'Diktat mit dem französischen Modell' "document.getElementById('try').value.trim()" 45
     Invoke-Page "document.getElementById('try').value = ''; await go('speech')"
-    Invoke-Page "voskModels['$german'].radio.click()"
+    Invoke-Page "speeches.vosk.more.click(); voskModels['$german'].pick.click()"
     Wait-Page 'Zurück zu Deutsch' "!$model.chosen && !view.problem" 60
-    Invoke-Page "voskModels['$french'].more.click()"
+    Invoke-Page "speeches.vosk.more.click(); voskModels['$french'].more.click()"
     Wait-Page 'Rückfrage vor dem Löschen des Modells' "document.getElementById('dialog').open"
     Invoke-Page "document.getElementById('yes').click()"
     Wait-Page 'Modell gelöscht' "!$model.installed"
     Assert-Equal 'Modellordner gelöscht' (Test-Path "$env:LOCALAPPDATA/de.sona.desktop/models/$french") $false
+    Invoke-Page "document.getElementById('voskDialog').close()"
 }
 function Connect-Overlay {
     $page = (Invoke-RestMethod "http://127.0.0.1:$port/json" -TimeoutSec 2) | Where-Object title -EQ 'Sona Overlay'

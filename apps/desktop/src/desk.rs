@@ -329,16 +329,18 @@ impl Desk {
             .ok_or("model")
     }
 
+    /// Also makes Vosk listen.
     pub async fn use_vosk_model(&self, name: &str) -> Result<(), Code> {
         let model = self.installed(name)?;
         self.change(|settings| {
+            settings.speech = Speech::Vosk;
             settings.vosk_model = Some(model.name.into());
             Ok(())
         })
         .await
     }
 
-    /// Returns once the model is there. It is chosen only if Vosk had none to use.
+    /// Returns once the model is there.
     pub async fn download_model(&self, name: &str) -> Result<(), Code> {
         let model = VoskModel::find(name).ok_or("model")?;
         let (cancel, cancelled) = oneshot::channel();
@@ -374,10 +376,21 @@ impl Desk {
         *lock(&self.download) = None;
         self.changed();
         result?;
+        self.keep_downloaded(model).await
+    }
+
+    /// Vosk gets the model only if it had none to use. The provider stays the same.
+    async fn keep_downloaded(&self, model: &VoskModel) -> Result<(), Code> {
         let chosen = lock(&self.choice).vosk_model.clone();
         match chosen {
-            Some(other) if other != name && self.installed(&other).is_ok() => Ok(()),
-            _ => self.use_vosk_model(name).await,
+            Some(other) if other != model.name && self.installed(&other).is_ok() => Ok(()),
+            _ => {
+                self.change(|settings| {
+                    settings.vosk_model = Some(model.name.into());
+                    Ok(())
+                })
+                .await
+            }
         }
     }
 
@@ -695,12 +708,9 @@ mod tests {
         let model = |view: View| view.models.into_iter().find(|m| m.name == name).unwrap();
         let listed = model(desk.view().await);
         assert!(listed.installed && listed.chosen);
-
-        desk.store(|settings| {
-            settings.speech = Speech::Vosk;
-            Ok(())
-        })
-        .unwrap();
+        assert_eq!(desk.view().await.speech, Speech::Vosk);
+        // Whatever became of the empty files, Vosk is said to work here.
+        *lock(&desk.providers) = Arc::new(Providers::failed("loading"));
         assert_eq!(desk.delete_model(name), Err("in-use"));
         assert!(model(desk.view().await).installed);
 
@@ -713,6 +723,21 @@ mod tests {
         let listed = model(desk.view().await);
         assert!(!listed.installed && !listed.chosen);
         assert_eq!(Settings::load(&dir.file()).unwrap().vosk_model, None);
+    }
+
+    #[tokio::test]
+    async fn a_download_never_changes_the_provider() {
+        let (desk, dir) = desk("downloaded-vosk-model", mock());
+        let find = |name| VoskModel::find(name).unwrap();
+        let first = find("vosk-model-small-fr-0.22");
+        let second = find("vosk-model-small-de-0.15");
+        for model in [first, second] {
+            install(&dir, model.name);
+            assert_eq!(desk.keep_downloaded(model).await, Ok(()));
+            let settings = Settings::load(&dir.file()).unwrap();
+            assert_eq!(settings.speech, Speech::Mock);
+            assert_eq!(settings.vosk_model.as_deref(), Some(first.name));
+        }
     }
 
     #[tokio::test]

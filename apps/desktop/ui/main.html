@@ -48,10 +48,7 @@
     <p class="note" id="mock" data-t="recognition.mock" hidden></p>
     <p class="note"><span data-where data-t="account.where-window"></span> <span data-t="recognition.note"></span></p>
     <p class="note privacy"></p>
-    <h2 class="next" data-t="vosk.title"></h2>
-    <p class="lead" data-t="vosk.lead"></p>
-    <div class="card options" id="voskModels" role="radiogroup" data-t-label="vosk.title"></div>
-    <p class="note" id="voskNote" role="status"></p>
+    <p class="note" data-vosk-note role="status"></p>
   </section>
   <section id="correction" hidden>
     <h1 data-t="account.correction"></h1>
@@ -134,6 +131,19 @@
 <dialog id="models" aria-labelledby="modelsTitle">
   <h2 id="modelsTitle" data-t="model.title"></h2>
   <div class="list" id="modelList"></div>
+  <form class="end" method="dialog"><button class="button" data-t="dialog.back"></button></form>
+</dialog>
+<template id="voskModel">
+  <div class="model">
+    <button class="button" type="button" data-pick><span data-name></span><small data-detail></small></button>
+    <button class="button" type="button" data-more></button>
+  </div>
+</template>
+<dialog id="voskDialog" aria-labelledby="voskTitle">
+  <h2 id="voskTitle" data-t="vosk.title"></h2>
+  <p class="note" data-t="vosk.lead"></p>
+  <div class="list" id="voskModels"></div>
+  <p class="note" data-vosk-note role="status"></p>
   <form class="end" method="dialog"><button class="button" data-t="dialog.back"></button></form>
 </dialog>
 <dialog id="dialog" aria-labelledby="question">

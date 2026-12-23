@@ -497,6 +497,18 @@ function activate(o,fn){
 }
 /* Die Auswahl eines Modells wählt zugleich OpenAI. Abbrechen ändert nichts. */
 const chooseModel = () => ask('OpenAI-Modell',`<div role="radiogroup" aria-label="OpenAI-Modell">${MODELS.map((m,i)=>opt('model',m,m===S.model,m,i?'':'empfohlen')).join('')}</div>`,'',m=>{ S.model=m; S.corrProv='openai'; renderPage(); },'Abbrechen');
+/* Die Auswahl eines Modells wählt zugleich Vosk. Schließen ändert nichts, ein Download läuft weiter. */
+function chooseVosk(){
+  const d=$('#dlg'); if(d.open) d.close();
+  ask('Sprachmodell für Vosk',`<p>Sona lädt ein Modell nur, wenn du auf „Herunterladen“ klickst, von alphacephei.com. Danach arbeitet Vosk ohne Internet.</p><div role="radiogroup" aria-label="Sprachmodell für Vosk">${VOSK.map(([n,mb],i)=>{ const p=S.vload===n, has=S.vhas.includes(n), used=S.vosk===n&&S.provider==='vosk', a=p?'Abbrechen':has?'Löschen':'Herunterladen';
+    return `<div class="model">${opt('vosk',n,S.vosk===n,n,p?'Wird heruntergeladen … 43 %':has?'Auf diesem Gerät':`${mb} MB${i?'':' · passt zu deinem System'}`,!has)}<button class="btn" data-vact="${n}" type="button" aria-label="${n}: ${a}"${used||!has&&!p&&S.vload?' disabled':''}>${a}</button></div>`; }).join('')}</div>`,'');
+  const redraw=()=>{ renderPage(); if(d.open&&$('[data-vact]',d)) chooseVosk(); };
+  $$('[data-vosk]',d).forEach(o=>activate(o,()=>{ d.close(); S.vosk=o.dataset.vosk; S.provider='vosk'; $('#qProvider').value='vosk'; renderPage(); }));
+  $$('[data-vact]',d).forEach(b=>b.addEventListener('click',()=>{ const n=b.dataset.vact;
+    if(S.vload===n){ S.vload=null; return redraw(); }
+    if(S.vhas.includes(n)){ d.close(); return ask(`Sprachmodell „${n}“ löschen?`,'<p>Du kannst es später wieder herunterladen.</p>','Löschen',()=>{ S.vhas=S.vhas.filter(x=>x!==n); if(S.vosk===n) S.vosk=null; renderPage(); chooseVosk(); }); }
+    S.vload=n; redraw(); setTimeout(()=>{ if(S.vload!==n) return; S.vload=null; S.vhas.push(n); S.vosk??=n; redraw(); },2500); }));
+}
 /* Bearbeiten: Der Entwurf gilt erst nach „Speichern“. */
 function editStyle(id){
   const s=styleOf(id);
@@ -553,18 +565,12 @@ function renderPage(){
   } else if (S.page==='speech'){
     h=`<h2>Spracherkennung</h2><p class="lead">Unabhängig von der Korrektur wählbar.</p>${need([S.provider])}
     <div role="radiogroup" aria-label="Spracherkennung">
-    ${opt('prov','vosk',S.provider==='vosk','Vosk','Offline auf diesem Gerät. Die Sprache bestimmt das Modell. Kein Konto nötig.')}
+    <div class="model">${opt('prov','vosk',S.provider==='vosk','Vosk',[S.vosk&&`${S.vosk} · Offline auf diesem Gerät. Kein Konto nötig.`,S.vload&&`${S.vload}: Wird heruntergeladen … 43 %`].filter(Boolean).join(' ')||'Vosk braucht ein Sprachmodell.')}<button class="btn" id="voskChange" type="button"${S.vosk?' aria-label="Sprachmodell für Vosk ändern"':''}>${S.vosk?'Ändern':'Modell wählen'}</button></div>
     ${Object.keys(ACC).map(a=>opt('prov',a,S.provider===a,plan(a),fault(a)?accState(a):'Live-Erkennung in der Cloud, experimentell.',!!fault(a))).join('')}
     ${opt('prov','mock',S.provider==='mock','Mock','Fester Testtext ohne Spracherkennung.')}
     </div>
     <p class="note">${hint()}Bei einem Fehler wechselt Sona nicht zu einem anderen Anbieter. In der Cloud gilt die Sprache deines Geräts.</p>
-    <div class="privacy" id="privacy"></div>
-    <h3 style="font-size:14px;margin:18px 0 8px">Sprachmodell für Vosk</h3>
-    <p class="lead">Sona lädt ein Modell nur, wenn du auf „Herunterladen“ klickst, von alphacephei.com. Danach arbeitet Vosk ohne Internet.</p>
-    <div role="radiogroup" aria-label="Sprachmodell für Vosk">
-    ${VOSK.map(([n,mb],i)=>{ const p=S.vload===n, has=S.vhas.includes(n), used=S.vosk===n&&S.provider==='vosk', a=p?'Abbrechen':has?'Löschen':'Herunterladen';
-      return `<div class="model">${opt('vosk',n,S.vosk===n,n,p?'Wird heruntergeladen … 43 %':has?'Auf diesem Gerät':`${mb} MB${i?'':' · passt zu deinem System'}`,!has)}<button class="btn" data-vact="${n}" type="button" aria-label="${n}: ${a}"${used||!has&&!p&&S.vload?' disabled':''}>${a}</button></div>`; }).join('')}
-    </div>`;
+    <div class="privacy" id="privacy"></div>`;
   } else if (S.page==='corr'){
     const lock=S.corr?'':block();
     h=`<h2>Korrektur</h2><p class="lead">Nach dem Stopp kann ein KI-Modell den bestätigten Text bereinigen.</p>${S.corr?need([S.corrProv]):''}
@@ -623,7 +629,7 @@ function resetTryIfEmpty(){ const t=$('#tryField'); if(t) t.innerHTML='<span cla
 function bindPage(){
   const priv=$('#privacy'); if(priv) priv.textContent=privacyText();
   $$('[data-go]').forEach(b=>b.addEventListener('click',()=>{ S.page=b.dataset.go; renderPage(); }));
-  $$('[data-prov]').forEach(o=>activate(o,()=>{ S.provider=o.dataset.prov; $('#qProvider').value=S.provider; renderPage(); }));
+  $$('[data-prov]').forEach(o=>activate(o,()=>{ if(o.dataset.prov==='vosk'&&!S.vosk) return chooseVosk(); S.provider=o.dataset.prov; $('#qProvider').value=S.provider; renderPage(); }));
   $$('[data-cor]').forEach(o=>activate(o,()=>{ if(!modelName(o.dataset.cor)) return chooseModel(); S.corrProv=o.dataset.cor; renderPage(); }));
   const ch=$('#change'); if(ch) ch.addEventListener('click',chooseModel);
   $$('[data-in]').forEach(b=>b.addEventListener('click',()=>{ const a=b.dataset.in;
@@ -633,11 +639,7 @@ function bindPage(){
   $$('[data-out]').forEach(b=>b.addEventListener('click',()=>signOut(b.dataset.out)));
   const cs=$('#corrSw'); if(cs) cs.addEventListener('change',()=>{ S.corr=cs.checked; $('#qCorr').checked=S.corr; renderPage(); });
   $$('[data-style]').forEach(o=>activate(o,()=>{ S.style=+o.dataset.style; renderPage(); }));
-  $$('[data-vosk]').forEach(o=>activate(o,()=>{ S.vosk=o.dataset.vosk; renderPage(); }));
-  $$('[data-vact]').forEach(b=>b.addEventListener('click',()=>{ const n=b.dataset.vact;
-    if(S.vload===n){ S.vload=null; return renderPage(); }
-    if(S.vhas.includes(n)) return ask(`Sprachmodell „${n}“ löschen?`,'<p>Du kannst es später wieder herunterladen.</p>','Löschen',()=>{ S.vhas=S.vhas.filter(x=>x!==n); if(S.vosk===n) S.vosk=null; renderPage(); });
-    S.vload=n; renderPage(); setTimeout(()=>{ if(S.vload!==n) return; S.vload=null; S.vhas.push(n); S.vosk??=n; renderPage(); },2500); }));
+  $('#voskChange')?.addEventListener('click',chooseVosk);
   $$('[data-edit]').forEach(b=>b.addEventListener('click',()=>editStyle(+b.dataset.edit)));
   const on=(id,fn,ev='click')=>{ const e=$(id); if(e) e.addEventListener(ev,()=>fn(e)); };
   on('#newStyle',()=>editStyle(null));

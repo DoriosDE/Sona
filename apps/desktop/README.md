@@ -26,9 +26,9 @@ cargo run --manifest-path apps/desktop/Cargo.toml
 
 ## Sprachmodell für Vosk laden
 
-Vosk braucht ein Sprachmodell. Unter „Spracherkennung“ stehen Deutsch, Englisch, Französisch, Spanisch, Italienisch, Niederländisch, Polnisch, Russisch und Tschechisch zur Wahl. „Herunterladen“ holt das Modell von [alphacephei.com](https://alphacephei.com/vosk/models), je 38 bis 51 MB. Entpackt sind es 57 bis 91 MB. Sona lädt nie ohne Klick und verwirft eine Datei, deren SHA-256 nicht stimmt.
+Vosk braucht ein Sprachmodell. Unter „Spracherkennung“ öffnet „Modell wählen“ oder „Ändern“ beim Eintrag „Vosk“ die Liste. Dort stehen Deutsch, Englisch, Französisch, Spanisch, Italienisch, Niederländisch, Polnisch, Russisch und Tschechisch zur Wahl. „Herunterladen“ holt das Modell von [alphacephei.com](https://alphacephei.com/vosk/models), je 38 bis 51 MB. Entpackt sind es 57 bis 91 MB. Sona lädt nie ohne Klick und verwirft eine Datei, deren SHA-256 nicht stimmt.
 
-Das erste geladene Modell ist sofort gewählt. Danach bestimmt die Auswahl die Diktiersprache, ab dem nächsten Diktat. Das Modell, das Vosk gerade nutzt, lässt sich nicht löschen.
+Das erste geladene Modell ist sofort für Vosk gewählt. Danach bestimmt die Auswahl die Diktiersprache, ab dem nächsten Diktat. Wer ein Modell anklickt, stellt damit auch die Erkennung auf Vosk um. Schließen ändert nichts, ein Download läuft weiter. Das Modell, das Vosk gerade nutzt, lässt sich nicht löschen.
 
 Die Modelle liegen in `%LOCALAPPDATA%\de.sona.desktop\models`. Sie stehen unter Apache 2.0, das tschechische unter MIT.
 

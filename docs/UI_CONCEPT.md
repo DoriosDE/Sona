@@ -177,8 +177,9 @@ Jedes Konto ist eine Karte mit Status, Funktionsliste und genau einer Taste. Die
 | Mock | Fester Testtext | – | Keine | Nur zum Ausprobieren |
 
 - Beide Funktionen sind unabhängig wählbar, z. B. Vosk mit OpenAI-Korrektur.
-- Anbieter und Modelle ohne gültige Anmeldung sind gesperrt und nennen den Grund. Vosk ist immer wählbar. Angemeldet wird nur unter „Konten“.
-- Die Sprachmodelle für Vosk stehen unter den Anbietern, das zur Systemsprache passende zuerst. Je Modell gibt es genau eine Taste: „Herunterladen“, „Abbrechen“ oder „Löschen“. Der Fortschritt steht in Prozent dabei. Wählbar sind nur geladene Modelle, das gerade genutzte lässt sich nicht löschen. Fehlt das Modell, zeigt die Startseite einen Hinweis mit „Modell wählen“.
+- Anbieter und Modelle ohne gültige Anmeldung sind gesperrt und nennen den Grund. Vosk braucht kein Konto. Angemeldet wird nur unter „Konten“.
+- Der Vosk-Eintrag nennt die Sprache des gewählten Modells. „Ändern“ öffnet die Liste der Sprachmodelle, das zur Systemsprache passende zuerst. Fehlt das Modell, heißt die Taste „Modell wählen“. Wer dann Vosk wählt, sieht ebenfalls zuerst die Liste. Auch die Startseite führt dorthin.
+- Je Modell gibt es in der Liste genau eine Taste: „Herunterladen“, „Abbrechen“ oder „Löschen“. Wählbar sind nur geladene Modelle. Eine Auswahl stellt die Erkennung auf Vosk um, Schließen ändert nichts. Ein Download läuft dabei weiter, seinen Fortschritt zeigt auch der Vosk-Eintrag. Das gerade genutzte Modell lässt sich nicht löschen.
 - Der OpenAI-Eintrag heißt wie das gewählte Modell. „Ändern“ öffnet die Modellliste. Eine Auswahl dort stellt die Korrektur auf OpenAI um, Abbrechen ändert nichts.
 - Ist eine benötigte Anmeldung weg, bleibt die Auswahl bestehen. Startseite, Spracherkennung und Korrektur zeigen einen Hinweis mit „Zu den Konten“, das Overlay nennt z. B. „OpenAI: Anmeldung abgelaufen“. Betrifft es nur die Korrektur, fügt Sona das Original ein.
 - Es gibt keinen automatischen Wechsel zu einem anderen oder kostenpflichtigen Anbieter.

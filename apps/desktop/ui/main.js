@@ -116,9 +116,21 @@ function renderSpeech() {
     const locked = ACCOUNTS[name] && view[name] !== 'in';
     option.radio.checked = view.speech === name;
     option.radio.disabled = locked;
-    option.detail.textContent = locked ? accountText(name) : t(ACCOUNTS[name] ? 'recognition.cloud' : 'recognition.vosk-window');
+    option.detail.textContent = locked ? accountText(name) : ACCOUNTS[name] ? t('recognition.cloud') : voskText();
   }
   $('mock').hidden = view.speech !== 'mock';
+}
+
+/** The model Vosk can use, if there is one. */
+const voskModel = () => view.problem !== 'model' && view.models.find(({ chosen, installed }) => chosen && installed);
+
+function voskText() {
+  const model = voskModel();
+  const loading = view.models.find(({ percent }) => percent !== null);
+  return [
+    model && `${languages.of(model.language)} · ${t('recognition.vosk-window')}`,
+    loading && `${languages.of(loading.language)}: ${voskDetail(loading)}`,
+  ].filter(Boolean).join(' ') || t('vosk.missing');
 }
 
 const languages = new Intl.DisplayNames([window.LANGUAGE], { type: 'language' });
@@ -132,39 +144,63 @@ function voskDetail({ percent, installed, suggested, bytes }) {
 function renderVoskModels() {
   const loading = view.models.some(({ percent }) => percent !== null);
   for (const model of view.models) {
-    const option = voskModels[model.name] ??= addVoskModel(model);
+    const row = voskModels[model.name] ??= addVoskModel(model);
     const action = model.percent !== null ? 'cancel' : model.installed ? 'delete' : 'download';
-    option.radio.checked = model.chosen && model.installed;
-    option.radio.disabled = !model.installed;
-    option.detail.textContent = voskDetail(model);
-    option.more.hidden = false;
-    option.more.dataset.action = action;
-    option.more.textContent = t(action === 'download' ? 'vosk.download' : `dialog.${action}`);
-    option.more.setAttribute('aria-label', `${option.name.textContent}: ${option.more.textContent}`);
+    row.pick.disabled = !model.installed;
+    if (model.chosen && model.installed) row.pick.setAttribute('aria-current', 'true');
+    else row.pick.removeAttribute('aria-current');
+    row.detail.textContent = voskDetail(model);
+    row.more.dataset.action = action;
+    row.more.textContent = t(action === 'download' ? 'vosk.download' : `dialog.${action}`);
+    row.more.setAttribute('aria-label', `${row.name.textContent}: ${row.more.textContent}`);
     // Vosk needs the model it is using, unless it cannot load it.
-    option.more.disabled = action === 'delete' ? model.chosen && view.speech === 'vosk' && view.problem !== 'model' : action === 'download' && loading;
+    row.more.disabled = action === 'delete' ? model.chosen && view.speech === 'vosk' && view.problem !== 'model' : action === 'download' && loading;
   }
+  const { more } = speeches.vosk;
+  more.hidden = false;
+  more.textContent = t(voskModel() ? 'model.change' : 'vosk.to-models');
+  if (voskModel()) more.setAttribute('aria-label', t('vosk.change-label'));
+  else more.removeAttribute('aria-label');
   $('noModel').hidden = view.problem !== 'model';
 }
 
 function addVoskModel({ name, language }) {
-  const option = addOption('voskModels', 'voskModel', () => voskAction('use_vosk_model', name));
-  option.name.textContent = languages.of(language);
-  option.more.addEventListener('click', async () => {
-    const { action } = option.more.dataset;
+  const model = $('voskModel').content.firstElementChild.cloneNode(true);
+  const find = (part) => model.querySelector(`[data-${part}]`);
+  const row = { pick: find('pick'), name: find('name'), detail: find('detail'), more: find('more') };
+  row.name.textContent = languages.of(language);
+  row.pick.addEventListener('click', async () => {
+    $('voskDialog').close();
+    await voskAction('use_vosk_model', name);
+    speeches.vosk.radio.focus();
+  });
+  row.more.addEventListener('click', async () => {
+    const { action } = row.more.dataset;
     if (action === 'cancel') return invoke('cancel_download');
-    if (action === 'delete' && !await ask(t('vosk.delete-ask', { name: option.name.textContent }), t('vosk.delete-text'), t('dialog.delete'))) return;
+    if (action === 'delete' && !await ask(t('vosk.delete-ask', { name: row.name.textContent }), t('vosk.delete-text'), t('dialog.delete'))) return;
     await voskAction(`${action}_model`, name);
   });
-  return option;
+  $('voskModels').append(model);
+  return row;
+}
+
+/** Choosing a model also makes Vosk listen. Closing the list changes nothing, a download goes on. */
+function chooseVoskModel() {
+  voskNote('');
+  $('voskDialog').showModal();
+}
+
+/** On the page and in the list, because a download may end after the list was closed. */
+function voskNote(text) {
+  for (const note of document.querySelectorAll('[data-vosk-note]')) note.textContent = text;
 }
 
 async function voskAction(command, name) {
-  $('voskNote').textContent = '';
+  voskNote('');
   try {
     await invoke(command, { name });
   } catch (code) {
-    if (code !== 'cancelled') $('voskNote').textContent = known(`vosk.${code}`) ?? known(`settings.${code}`) ?? problemText(code);
+    if (code !== 'cancelled') voskNote(known(`vosk.${code}`) ?? known(`settings.${code}`) ?? problemText(code));
   }
   await refresh();
 }
@@ -311,6 +347,10 @@ async function refresh() {
 }
 
 async function chooseSpeech(speech) {
+  if (speech === 'vosk' && !voskModel()) {
+    render();
+    return chooseVoskModel();
+  }
   const cloud = ACCOUNTS[speech];
   if (cloud && !await ask(t('recognition.ask', cloud), t(`recognition.${speech}`), t('recognition.use'))) return render();
   await change('use_speech', { speech });
@@ -468,6 +508,7 @@ for (const name of ['vosk', ...Object.keys(ACCOUNTS)]) {
   speeches[name].name.textContent = ACCOUNTS[name] ? t('account.title', ACCOUNTS[name]) : 'Vosk';
 }
 const voskModels = {};
+speeches.vosk.more.addEventListener('click', chooseVoskModel);
 const correctors = {};
 for (const name of ['anthropic', 'openai']) correctors[name] = addOption('correctors', 'corrector', () => chooseCorrector(name));
 correctors.openai.more.textContent = t('model.change');
@@ -493,6 +534,6 @@ $('styleReset').addEventListener('click', resetStyle);
 $('styleDelete').addEventListener('click', deleteStyle);
 document.querySelector('.side').addEventListener('click', ({ target }) => target.dataset.page && go(target.dataset.page));
 for (const button of document.querySelectorAll('[data-needs] button')) button.addEventListener('click', () => go('accounts'));
-$('noModel').querySelector('button').addEventListener('click', () => go('speech'));
+$('noModel').querySelector('button').addEventListener('click', () => go('speech').then(chooseVoskModel));
 $('discard').addEventListener('click', () => invoke('discard_last'));
 window.__TAURI__.event.listen('changed', refresh).then(refresh);
