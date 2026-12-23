@@ -3,23 +3,29 @@
 #[cfg(not(windows))]
 compile_error!("The desktop scaffold supports only Windows so far.");
 
+mod accounts;
 mod audio;
+mod desk;
 mod hotkey;
 mod platform;
 mod provider;
+mod settings;
 
+use accounts::Accounts;
 use audio::{level, Microphone, Silence};
+use desk::{Desk, View as DeskView};
 use hotkey::{Action, Combination, Mode};
 use platform::{Inserted, Window, ACTIVE, CORRECTING};
-use provider::{Correcting, Providers};
+use provider::Correcting;
 use serde::Serialize;
+use settings::Service;
 use sona_core::{Correction, Error, Outcome, Phase, Session, Snapshot, Transcriber, FRAME_SAMPLES};
 use std::str::FromStr;
 use std::sync::{atomic::Ordering, Arc};
 use std::time::Duration;
 use tauri::menu::{Menu, MenuItem};
-use tauri::tray::TrayIconBuilder;
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::tray::{MouseButton, TrayIconBuilder, TrayIconEvent};
+use tauri::{AppHandle, DeviceEventFilter, Emitter, Manager, WindowEvent};
 use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver};
 use tokio::time::sleep;
 
@@ -253,6 +259,46 @@ fn choose(original: bool) {
     });
 }
 
+type Shared<'a> = tauri::State<'a, Arc<Desk>>;
+
+#[tauri::command]
+async fn view(desk: Shared<'_>) -> Result<DeskView, ()> {
+    Ok(desk.view().await)
+}
+
+#[tauri::command]
+async fn sign_in(desk: Shared<'_>, service: Service) -> Result<(), Code> {
+    desk.sign_in(service).await
+}
+
+#[tauri::command]
+fn enter_code(desk: Shared<'_>, code: String) {
+    desk.enter(code);
+}
+
+#[tauri::command]
+fn cancel_sign_in(desk: Shared<'_>) {
+    desk.cancel();
+}
+
+#[tauri::command]
+async fn sign_out(desk: Shared<'_>, service: Service) -> Result<Code, Code> {
+    desk.sign_out(service).await
+}
+
+#[tauri::command]
+fn discard_last(desk: Shared<'_>) {
+    desk.discard();
+}
+
+fn open_window(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.show();
+        let _ = window.unminimize();
+        let _ = window.set_focus();
+    }
+}
+
 /// Waits for the next dictation. False once the app ends.
 async fn started(actions: &mut UnboundedReceiver<Action>) -> bool {
     while let Some(action) = actions.recv().await {
@@ -263,10 +309,12 @@ async fn started(actions: &mut UnboundedReceiver<Action>) -> bool {
     false
 }
 
-async fn run(overlay: Overlay, providers: Providers, mut actions: UnboundedReceiver<Action>) {
+async fn run(overlay: Overlay, desk: Arc<Desk>, mut actions: UnboundedReceiver<Action>) {
     let mut again = false;
     while again || started(&mut actions).await {
         again = false;
+        let providers = desk.providers();
+        desk.changed();
         let target = Window::foreground();
         overlay.set(State::Connecting, "");
         overlay.window.show_near(target);
@@ -286,11 +334,13 @@ async fn run(overlay: Overlay, providers: Providers, mut actions: UnboundedRecei
         let Some(result) = result else {
             overlay.hide();
             ACTIVE.store(false, Ordering::SeqCst);
+            desk.changed();
             continue;
         };
         let owner = overlay.window;
         let done = match result {
             Ok((text, uncorrected)) => {
+                desk.keep(&text);
                 let insert = move || platform::insert(&text, target, owner);
                 tauri::async_runtime::spawn_blocking(insert)
                     .await
@@ -304,6 +354,7 @@ async fn run(overlay: Overlay, providers: Providers, mut actions: UnboundedRecei
             Err(code) => Err(code),
         };
         ACTIVE.store(false, Ordering::SeqCst);
+        desk.changed();
         let (state, text, visible) = match done {
             Ok((Inserted::Pasted, None)) => (State::Inserted, "", 1200),
             Ok((Inserted::Pasted, Some(code))) => (State::Original, code, 3000),
@@ -342,7 +393,24 @@ fn main() {
         return;
     }
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![choose])
+        // Raw input for the own window would keep the keys from the hotkey hook while it has the focus.
+        .device_event_filter(DeviceEventFilter::Always)
+        .invoke_handler(tauri::generate_handler![
+            choose,
+            view,
+            sign_in,
+            enter_code,
+            cancel_sign_in,
+            sign_out,
+            discard_last
+        ])
+        .on_window_event(|window, event| {
+            // Sona keeps running in the tray.
+            if let (WindowEvent::CloseRequested { api, .. }, "main") = (event, window.label()) {
+                api.prevent_close();
+                let _ = window.hide();
+            }
+        })
         .setup(|app| {
             let window = app
                 .get_webview_window("overlay")
@@ -365,12 +433,23 @@ fn main() {
                 "halten"
             };
             let quit = MenuItem::with_id(app, "quit", "Sona beenden", true, None::<&str>)?;
+            let open = MenuItem::with_id(app, "open", "Einstellungen", true, None::<&str>)?;
+            let hotkey = format!("{combination} {verb}");
             let mut tray = TrayIconBuilder::new()
-                .tooltip(format!("Sona · {combination} {verb}"))
-                .menu(&Menu::with_items(app, &[&quit])?)
-                .on_menu_event(|app, event| {
-                    if event.id() == "quit" {
-                        app.exit(0)
+                .tooltip(format!("Sona · {hotkey}"))
+                .menu(&Menu::with_items(app, &[&open, &quit])?)
+                // Otherwise the menu would cover the first half of a double click.
+                .show_menu_on_left_click(false)
+                .on_menu_event(|app, event| match event.id().as_ref() {
+                    "open" => open_window(app),
+                    "quit" => app.exit(0),
+                    _ => {}
+                })
+                .on_tray_icon_event(|tray, event| {
+                    let left = MouseButton::Left;
+                    if matches!(event, TrayIconEvent::DoubleClick { button, .. } if button == left)
+                    {
+                        open_window(tray.app_handle());
                     }
                 });
             if let Some(icon) = app.default_window_icon() {
@@ -383,24 +462,34 @@ fn main() {
                 app: app.handle().clone(),
                 window: overlay,
             };
-            // The CLI signs in here until the settings exist. It creates only the last directory.
+            // Holds one directory per account. The accounts create only that last directory.
             let profiles = app.path().app_config_dir()?;
             std::fs::create_dir_all(&profiles)?;
+            let choice = if valid {
+                provider::from_env()
+            } else {
+                Err("hotkey")
+            };
+            let handle = app.handle().clone();
+            let desk = Arc::new(Desk::new(
+                Accounts::new(&profiles),
+                hotkey,
+                choice,
+                move || {
+                    let _ = handle.emit_to("main", "changed", ());
+                },
+            ));
+            app.manage(desk.clone());
+            // Until the providers are ready, the overlay says so.
+            let loading = desk.clone();
+            tauri::async_runtime::spawn(async move { loading.reload().await });
             tauri::async_runtime::spawn(async move {
-                // The hotkey works once the model is loaded.
-                let providers = if valid {
-                    tauri::async_runtime::spawn_blocking(move || provider::load(&profiles))
-                        .await
-                        .unwrap_or_else(|_| Providers::failed("failed"))
-                } else {
-                    Providers::failed("hotkey")
-                };
                 if let Err(e) = platform::listen(combination, mode, sender) {
                     eprintln!("{e}");
                     overlay.app.exit(1);
                     return;
                 }
-                run(overlay, providers, actions).await;
+                run(overlay, desk, actions).await;
             });
             Ok(())
         })

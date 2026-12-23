@@ -21,6 +21,17 @@
         "resizable": false,
         "alwaysOnTop": true,
         "skipTaskbar": true
+      },
+      {
+        "label": "main",
+        "title": "Sona",
+        "url": "main.html",
+        "width": 880,
+        "height": 600,
+        "minWidth": 640,
+        "minHeight": 420,
+        "center": true,
+        "visible": false
       }
     ]
   }

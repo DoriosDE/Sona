@@ -136,7 +136,7 @@ Ein schmales Fenster (etwa 880 × 600 px) mit Seitenleiste links und Inhalt rech
 | Start | Status, Probierfeld, Datenschutzhinweis zum gewählten Anbieter | v0.4.0 |
 | Konten | OpenAI und Anthropic mit Status, möglichen Funktionen und genau einer Taste je Konto | v0.4.3 |
 | Spracherkennung | Vosk, OpenAI, Anthropic, Mock | v0.4.3 |
-| Korrektur | Schalter, Modell (Claude Haiku 4.5 oder ein OpenAI-Modell), editierbare Anweisung mit „Standard wiederherstellen“ | v0.4.3 |
+| Korrektur | Schalter, Modell (Claude Haiku 4.5 oder ein OpenAI-Modell), mehrere benannte Anweisungen wie in Android: „Standard“ (bearbeitbar, nicht löschbar), „Caveman“ und eigene, genau eine ist aktiv | v0.4.3 |
 | Mikrofon | Geräteauswahl, Pegeltest, Sprache | v0.4.3 |
 | Kürzel | Hotkey aufnehmen und prüfen, Konflikte anzeigen | v0.4.3 |
 | Allgemein | Autostart, Einfügemethode (Standard nach [ADR-008](DECISIONS.md#entscheidung-3--zwischenablage)), Erscheinungsbild, Overlay-Position | v0.4.2 / v0.4.3 |
@@ -173,7 +173,7 @@ Jedes Konto ist eine Karte mit Status, Funktionsliste und genau einer Taste. Die
 |---|---|---|---|---|
 | Vosk | Lokal, Standard | – | Keine | Modellstatus und Download |
 | OpenAI | Live-Erkennung, experimentell | Modell aus der Liste des Kontos | OAuth im Browser mit lokalem Rückruf auf `127.0.0.1` | Der Zugang ist für Apps nicht freigegeben und kann entfallen. „Kontingent erschöpft“ erscheint in Overlay und Diagnose |
-| Anthropic | Live-Erkennung, experimentell | Claude Haiku 4.5 | OAuth im Browser | Der Zugang zur Spracherkennung ist gesondert freigegeben und kann trotz Anmeldung fehlen |
+| Anthropic | Live-Erkennung, experimentell | Claude Haiku 4.5 | OAuth im Browser, der dort angezeigte Code wird in Sona eingefügt | Der Zugang zur Spracherkennung ist gesondert freigegeben und kann trotz Anmeldung fehlen |
 | Mock | Fester Testtext | – | Keine | Nur zum Ausprobieren |
 
 - Beide Funktionen sind unabhängig wählbar, z. B. Vosk mit OpenAI-Korrektur.
