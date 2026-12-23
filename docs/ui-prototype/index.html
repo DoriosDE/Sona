@@ -262,7 +262,8 @@ const HK = isMac ? 'Ctrl + Option' : 'Strg + Win';   // ADR-008
 const HK_SUB = 'Strg + Leertaste';                    // Ersatz im Browser, der Win-Taste und reine Modifier nicht zuverlässig sieht
 const PASTE_KEY = isMac ? '⌘ V' : 'Strg + V';
 
-const S = { view:'overlay', page:'start', provider:'vosk', corr:true, theme:'auto', pos:'bottom', motionOff:false,
+const VOSK = [['Deutsch',44],['Amerikanisches Englisch',39],['Französisch',40],['Spanisch',38],['Italienisch',47],['Niederländisch',39],['Polnisch',51],['Russisch',44],['Tschechisch',44]];
+const S = { vosk:'Deutsch', vhas:['Deutsch'], vload:null, view:'overlay', page:'start', provider:'vosk', corr:true, theme:'auto', pos:'bottom', motionOff:false,
   in:{openai:true,anthropic:true}, old:{}, wait:null, corrProv:'anthropic', model:'GPT-6.1 Terra', style:0, edit:null, draft:null, autostart:false, paste:'clip', sound:false, mic:'Standardmikrofon', lang:'de', last:null, diag:[] };
 /* Wie in Android: „Standard“ (id 0) bleibt immer erhalten, alle anderen sind löschbar. Texte aus sona-core. */
 const DEFAULT_INSTR = `Bereinige den diktierten Text und behalte den Wortlaut bei.
@@ -552,12 +553,18 @@ function renderPage(){
   } else if (S.page==='speech'){
     h=`<h2>Spracherkennung</h2><p class="lead">Unabhängig von der Korrektur wählbar.</p>${need([S.provider])}
     <div role="radiogroup" aria-label="Spracherkennung">
-    ${opt('prov','vosk',S.provider==='vosk','Vosk','Offline auf diesem Gerät, nur Deutsch. Kein Konto nötig.')}
+    ${opt('prov','vosk',S.provider==='vosk','Vosk','Offline auf diesem Gerät. Die Sprache bestimmt das Modell. Kein Konto nötig.')}
     ${Object.keys(ACC).map(a=>opt('prov',a,S.provider===a,plan(a),fault(a)?accState(a):'Live-Erkennung in der Cloud, experimentell.',!!fault(a))).join('')}
     ${opt('prov','mock',S.provider==='mock','Mock','Fester Testtext ohne Spracherkennung.')}
     </div>
     <p class="note">${hint()}Bei einem Fehler wechselt Sona nicht zu einem anderen Anbieter. In der Cloud gilt die Sprache deines Geräts.</p>
-    <div class="privacy" id="privacy"></div>`;
+    <div class="privacy" id="privacy"></div>
+    <h3 style="font-size:14px;margin:18px 0 8px">Sprachmodell für Vosk</h3>
+    <p class="lead">Sona lädt ein Modell nur, wenn du auf „Herunterladen“ klickst, von alphacephei.com. Danach arbeitet Vosk ohne Internet.</p>
+    <div role="radiogroup" aria-label="Sprachmodell für Vosk">
+    ${VOSK.map(([n,mb],i)=>{ const p=S.vload===n, has=S.vhas.includes(n), used=S.vosk===n&&S.provider==='vosk', a=p?'Abbrechen':has?'Löschen':'Herunterladen';
+      return `<div class="model">${opt('vosk',n,S.vosk===n,n,p?'Wird heruntergeladen … 43 %':has?'Auf diesem Gerät':`${mb} MB${i?'':' · passt zu deinem System'}`,!has)}<button class="btn" data-vact="${n}" type="button" aria-label="${n}: ${a}"${used||!has&&!p&&S.vload?' disabled':''}>${a}</button></div>`; }).join('')}
+    </div>`;
   } else if (S.page==='corr'){
     const lock=S.corr?'':block();
     h=`<h2>Korrektur</h2><p class="lead">Nach dem Stopp kann ein KI-Modell den bestätigten Text bereinigen.</p>${S.corr?need([S.corrProv]):''}
@@ -626,6 +633,11 @@ function bindPage(){
   $$('[data-out]').forEach(b=>b.addEventListener('click',()=>signOut(b.dataset.out)));
   const cs=$('#corrSw'); if(cs) cs.addEventListener('change',()=>{ S.corr=cs.checked; $('#qCorr').checked=S.corr; renderPage(); });
   $$('[data-style]').forEach(o=>activate(o,()=>{ S.style=+o.dataset.style; renderPage(); }));
+  $$('[data-vosk]').forEach(o=>o.getAttribute('aria-disabled')||activate(o,()=>{ S.vosk=o.dataset.vosk; renderPage(); }));
+  $$('[data-vact]').forEach(b=>b.addEventListener('click',()=>{ const n=b.dataset.vact;
+    if(S.vload===n){ S.vload=null; return renderPage(); }
+    if(S.vhas.includes(n)) return ask(`Sprachmodell „${n}“ löschen?`,'<p>Du kannst es später wieder herunterladen.</p>','Löschen',()=>{ S.vhas=S.vhas.filter(x=>x!==n); if(S.vosk===n) S.vosk=null; renderPage(); });
+    S.vload=n; renderPage(); setTimeout(()=>{ if(S.vload!==n) return; S.vload=null; S.vhas.push(n); S.vosk??=n; renderPage(); },2500); }));
   $$('[data-edit]').forEach(b=>b.addEventListener('click',()=>editStyle(+b.dataset.edit)));
   const on=(id,fn,ev='click')=>{ const e=$(id); if(e) e.addEventListener(ev,()=>fn(e)); };
   on('#newStyle',()=>editStyle(null));

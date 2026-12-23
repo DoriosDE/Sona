@@ -1,4 +1,4 @@
-//! Model metadata and native runtime selection. No network or automatic downloads.
+//! Model metadata and native runtime selection.
 use std::path::{Path, PathBuf};
 use thiserror::Error;
 

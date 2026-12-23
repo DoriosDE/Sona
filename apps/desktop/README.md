@@ -6,21 +6,31 @@ Sona nimmt das Standardmikrofon von Windows auf und speichert keine Aufnahme.
 
 ## Anbieter wählen
 
-Öffne das Fenster mit einem Doppelklick auf das Tray-Symbol oder über „Einstellungen“ im Tray-Menü. Unter „Spracherkennung“ wählst du den Anbieter. OpenAI und Anthropic erhalten die Anzeigesprache von Windows, Vosk versteht nur Deutsch. Eine Änderung gilt ab dem nächsten Diktat, ohne Neustart. Sona wechselt nie von selbst zu einem anderen Anbieter. Die Diktiersprache ist Deutsch. Die Oberfläche folgt der Anzeigesprache von Windows: Deutsch oder Englisch, bei jeder anderen Sprache Englisch.
+Öffne das Fenster mit einem Doppelklick auf das Tray-Symbol oder über „Einstellungen“ im Tray-Menü. Unter „Spracherkennung“ wählst du den Anbieter. OpenAI und Anthropic erhalten die Anzeigesprache von Windows, bei Vosk bestimmt das [Sprachmodell](#sprachmodell-für-vosk-laden) die Sprache. Eine Änderung gilt ab dem nächsten Diktat, ohne Neustart. Sona wechselt nie von selbst zu einem anderen Anbieter. Die Oberfläche folgt der Anzeigesprache von Windows: Deutsch oder Englisch, bei jeder anderen Sprache Englisch.
 
 | Auswahl | Erkennung | Voraussetzung |
 |---|---|---|
-| Vosk (Standard) | lokal | Modell in `SONA_VOSK_MODEL`, Bibliothek in `SONA_VOSK_LIBRARY` oder neben dem Programm, siehe [Vosk einrichten](../../crates/sona-vosk/README.md#desktop-einrichten) |
+| Vosk (Standard) | lokal | [Sprachmodell](#sprachmodell-für-vosk-laden) und die Vosk-DLLs neben dem Programm |
 | OpenAI | Audio geht live an OpenAI, experimentell | [Anmeldung](#anmelden) |
 | Anthropic | Audio geht live an Anthropic, experimentell | [Anmeldung](#anmelden) und freigegebener Zugang |
 
-In PowerShell im Projektverzeichnis:
+Bauen und starten, in PowerShell 7 im Projektverzeichnis:
 
 ```powershell
-$env:SONA_VOSK_LIBRARY = 'C:\Sona\Vosk\libvosk.dll'
-$env:SONA_VOSK_MODEL = 'C:\Sona\Modelle\vosk-model-small-de-0.15'
+cargo build --manifest-path apps/desktop/Cargo.toml
+pwsh apps/desktop/vosk-dlls.ps1
 cargo run --manifest-path apps/desktop/Cargo.toml
 ```
+
+`vosk-dlls.ps1` lädt das offizielle Vosk-Paket 0.3.45 (15 MB), prüft die SHA-256 und legt die vier DLLs neben die gebaute `sona-desktop.exe`. Das ist nur einmal nötig, nach `cargo clean` erneut. Sona selbst lädt keine DLLs nach.
+
+## Sprachmodell für Vosk laden
+
+Vosk braucht ein Sprachmodell. Unter „Spracherkennung“ stehen Deutsch, Englisch, Französisch, Spanisch, Italienisch, Niederländisch, Polnisch, Russisch und Tschechisch zur Wahl. „Herunterladen“ holt das Modell von [alphacephei.com](https://alphacephei.com/vosk/models), je 38 bis 51 MB. Entpackt sind es 57 bis 91 MB. Sona lädt nie ohne Klick und verwirft eine Datei, deren SHA-256 nicht stimmt.
+
+Das erste geladene Modell ist sofort gewählt. Danach bestimmt die Auswahl die Diktiersprache, ab dem nächsten Diktat. Das Modell, das Vosk gerade nutzt, lässt sich nicht löschen.
+
+Die Modelle liegen in `%LOCALAPPDATA%\de.sona.desktop\models`. Sie stehen unter Apache 2.0, das tschechische unter MIT.
 
 ## Korrektur einschalten
 
@@ -73,7 +83,7 @@ Die Seite „Allgemein“ enthält:
 | Töne bei Start und Ende | aus | Ein kurzer Ton, wenn die Aufnahme beginnt und endet |
 | Bewegung reduzieren | aus | Keine Animationen. Gilt immer, wenn Windows Animationen abschaltet |
 
-Den Autostart speichert Sona nicht selbst, er steht nur in Windows. Eine Änderung im Task-Manager zeigt das Fenster deshalb ebenfalls. Der Eintrag verweist auf die Datei, aus der er eingeschaltet wurde: Nach dem Verschieben von Sona den Schalter aus- und wieder einschalten. Vosk findet nach einem Autostart sein Modell nur, wenn `SONA_VOSK_MODEL` und `SONA_VOSK_LIBRARY` dauerhaft in Windows gesetzt sind.
+Den Autostart speichert Sona nicht selbst, er steht nur in Windows. Eine Änderung im Task-Manager zeigt das Fenster deshalb ebenfalls. Der Eintrag verweist auf die Datei, aus der er eingeschaltet wurde: Nach dem Verschieben von Sona den Schalter aus- und wieder einschalten.
 
 Zeilenumbrüche sendet die Tastatureingabe als `Umschalt + Enter`, damit ein Chat die Nachricht nicht abschickt. Wechselt währenddessen das Fenster, bricht Sona ab und legt den ganzen Text in die Zwischenablage.
 
@@ -114,7 +124,7 @@ Der ganze Ablauf läuft auch automatisch, von der simulierten Taste bis zum eing
 pwsh apps/desktop/test-diktat.ps1
 ```
 
-Der Test braucht PowerShell 7, die Stimme „Hedda“ und einen entsperrten Desktop. Sona darf nicht schon laufen. Etwa eine Minute lang nicht tippen oder klicken. Die eigenen Einstellungen bleiben unberührt. Autostart-Eintrag und Zwischenablage stellt der Test am Ende wieder her. Ohne Parameter geht nichts an einen Anbieter.
+Der Test braucht PowerShell 7, die Stimme „Hedda“ und einen entsperrten Desktop. Sona darf nicht schon laufen. Etwa eine Minute lang nicht tippen oder klicken. Die eigenen Einstellungen bleiben unberührt. Fehlen die Vosk-DLLs oder das deutsche Modell, lädt der Test sie herunter und lässt sie für Sona liegen. Autostart-Eintrag und Zwischenablage stellt der Test am Ende wieder her. Ohne Parameter geht nichts an einen Anbieter.
 
 Mit einem Anbieter laufen Testsatz und Text über das in Sona angemeldete Konto:
 
@@ -122,7 +132,9 @@ Mit einem Anbieter laufen Testsatz und Text über das in Sona angemeldete Konto:
 pwsh apps/desktop/test-diktat.ps1 -Speech openai -Corrector anthropic
 ```
 
-Dafür öffnet der Debug-Build mit `SONA_DEBUG_PORT` einen lokalen Port, über den der Test das Fenster steuert. Solange er offen ist, kann jedes Programm auf dem Rechner das Fenster bedienen. Release-Builds ignorieren die Variable.
+`-Models` prüft zusätzlich die Modellverwaltung: Der Test lädt das französische Modell, bricht dabei einmal ab, wechselt dorthin und zurück und löscht es wieder.
+
+Zum Steuern des Fensters öffnet der Debug-Build mit `SONA_DEBUG_PORT` einen lokalen Port. Solange er offen ist, kann jedes Programm auf dem Rechner das Fenster bedienen. Release-Builds ignorieren die Variable.
 
 ## Fehlersuche
 

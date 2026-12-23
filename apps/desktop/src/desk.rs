@@ -10,6 +10,7 @@ use sona_anthropic::AnthropicOAuth;
 use sona_core::{correction_prompt, AuthStatus, Error};
 use sona_openai::{OpenAiCorrector, OpenAiOAuth};
 use sona_texts::Texts;
+use sona_vosk::{DownloadError, Model as VoskModel, Models, MODELS};
 use std::future::Future;
 use std::path::PathBuf;
 use std::sync::{atomic::Ordering, Arc, Mutex, MutexGuard, PoisonError};
@@ -27,8 +28,31 @@ struct Waiting {
     cancel: Option<oneshot::Sender<()>>,
 }
 
+/// The one speech model that is being downloaded.
+struct Download {
+    name: &'static str,
+    percent: u8,
+    cancel: Option<oneshot::Sender<()>>,
+}
+
+/// A speech model for Vosk, as the window lists it.
+#[derive(Serialize)]
+struct Listed {
+    name: &'static str,
+    /// Language tag. The window knows its name.
+    language: &'static str,
+    bytes: u64,
+    /// Matches the system.
+    suggested: bool,
+    installed: bool,
+    chosen: bool,
+    /// None unless it is being downloaded.
+    percent: Option<u8>,
+}
+
 pub struct Desk {
     accounts: Accounts,
+    models: Models,
     texts: Texts,
     /// Where the choice is stored.
     file: PathBuf,
@@ -39,6 +63,7 @@ pub struct Desk {
     /// One reload at a time, so the last one sees the last choice.
     reloading: tokio::sync::Mutex<()>,
     waiting: Mutex<Option<Waiting>>,
+    download: Mutex<Option<Download>>,
     /// The last dictation. Never leaves the memory.
     last: Mutex<String>,
     changed: Box<dyn Fn() + Send + Sync>,
@@ -56,6 +81,7 @@ pub struct View {
     general: General,
     notice: Option<Code>,
     speech: Speech,
+    models: Vec<Listed>,
     /// None while the correction is off.
     corrector: Option<Corrector>,
     /// Stays chosen while the correction is off.
@@ -111,6 +137,7 @@ fn browse(url: String) -> Result<(), Code> {
 impl Desk {
     pub fn new(
         accounts: Accounts,
+        models: Models,
         texts: Texts,
         file: PathBuf,
         changed: impl Fn() + Send + Sync + 'static,
@@ -124,6 +151,7 @@ impl Desk {
         };
         Self {
             accounts,
+            models,
             texts,
             file,
             choice: Mutex::new(choice),
@@ -131,6 +159,7 @@ impl Desk {
             providers: Mutex::new(Arc::new(Providers::failed("loading"))),
             reloading: tokio::sync::Mutex::default(),
             waiting: Mutex::default(),
+            download: Mutex::default(),
             last: Mutex::default(),
             changed: Box::new(changed),
         }
@@ -160,12 +189,12 @@ impl Desk {
         let _one = self.reloading.lock().await;
         let settings = lock(&self.choice).clone();
         // Reading the model again would take seconds.
-        let vosk = self.providers().vosk();
+        let vosk = self.providers().vosk(settings.vosk_model.as_deref());
         if settings.speech == Speech::Vosk && vosk.is_none() {
             *lock(&self.providers) = Arc::new(Providers::failed("loading"));
             self.changed();
         }
-        let providers = provider::load(&settings, &self.accounts, vosk).await;
+        let providers = provider::load(&settings, &self.accounts, &self.models, vosk).await;
         *lock(&self.providers) = Arc::new(providers);
         self.changed();
     }
@@ -294,6 +323,115 @@ impl Desk {
         .await
     }
 
+    fn installed(&self, name: &str) -> Result<&'static VoskModel, Code> {
+        VoskModel::find(name)
+            .filter(|model| self.models.spec(model).is_ok())
+            .ok_or("model")
+    }
+
+    pub async fn use_vosk_model(&self, name: &str) -> Result<(), Code> {
+        let model = self.installed(name)?;
+        self.change(|settings| {
+            settings.vosk_model = Some(model.name.into());
+            Ok(())
+        })
+        .await
+    }
+
+    /// Returns once the model is there. It is chosen only if Vosk had none to use.
+    pub async fn download_model(&self, name: &str) -> Result<(), Code> {
+        let model = VoskModel::find(name).ok_or("model")?;
+        let (cancel, cancelled) = oneshot::channel();
+        {
+            let mut download = lock(&self.download);
+            if download.is_some() {
+                return Err("downloading");
+            }
+            *download = Some(Download {
+                name: model.name,
+                percent: 0,
+                cancel: Some(cancel),
+            });
+        }
+        self.changed();
+        let progress = |percent| {
+            if let Some(download) = lock(&self.download).as_mut() {
+                download.percent = percent;
+            }
+            self.changed();
+        };
+        let result = tokio::select! {
+            result = self.models.download(model, progress) => result.map_err(|e| {
+                eprintln!("{e}");
+                match e {
+                    DownloadError::Network(_) => "network",
+                    DownloadError::Damaged => "damaged",
+                    DownloadError::Storage(_) => "disk",
+                }
+            }),
+            _ = cancelled => Err("cancelled"),
+        };
+        *lock(&self.download) = None;
+        self.changed();
+        result?;
+        let chosen = lock(&self.choice).vosk_model.clone();
+        match chosen {
+            Some(other) if other != name && self.installed(&other).is_ok() => Ok(()),
+            _ => self.use_vosk_model(name).await,
+        }
+    }
+
+    pub fn cancel_download(&self) {
+        let sender = lock(&self.download).as_mut().and_then(|d| d.cancel.take());
+        if let Some(sender) = sender {
+            let _ = sender.send(());
+        }
+    }
+
+    /// Refuses the model that Vosk is using.
+    pub fn delete_model(&self, name: &str) -> Result<(), Code> {
+        let model = VoskModel::find(name).ok_or("model")?;
+        self.store(|settings| {
+            if settings.vosk_model.as_deref() == Some(name) {
+                if settings.speech == Speech::Vosk {
+                    return Err("in-use");
+                }
+                settings.vosk_model = None;
+            }
+            Ok(())
+        })?;
+        let deleted = self.models.delete(model).map_err(|e| {
+            eprintln!("{e}");
+            "disk"
+        });
+        self.changed();
+        deleted
+    }
+
+    /// The one for the language of the system comes first.
+    fn listed(&self, chosen: Option<&str>) -> Vec<Listed> {
+        let system = platform::languages();
+        let system = system.first().and_then(|tag| tag.split('-').next());
+        let download = lock(&self.download);
+        let download = download.as_ref().map(|d| (d.name, d.percent));
+        let mut models: Vec<_> = MODELS
+            .iter()
+            .map(|model| Listed {
+                name: model.name,
+                language: model.language,
+                bytes: model.bytes,
+                suggested: system == Some(model.code()),
+                installed: self.models.spec(model).is_ok(),
+                chosen: chosen == Some(model.name),
+                percent: download
+                    .filter(|(name, _)| *name == model.name)
+                    .map(|(_, percent)| percent),
+            })
+            .collect();
+        models.sort_by_key(|model| !model.suggested);
+        models
+    }
+
     /// Switching off always works.
     pub async fn use_correction(&self, on: bool) -> Result<(), Code> {
         if on {
@@ -387,6 +525,7 @@ impl Desk {
             general: settings.general,
             notice: *lock(&self.notice),
             speech: settings.speech,
+            models: self.listed(settings.vosk_model.as_deref()),
             corrector: settings.correct.then_some(settings.corrector),
             chosen_corrector: settings.corrector,
             openai_model: settings.openai_model,
@@ -530,7 +669,56 @@ mod tests {
     use crate::settings::tests::Dir;
 
     fn open(dir: &Dir) -> Desk {
-        Desk::new(accounts(), Texts::new(["de"]), dir.file(), || {})
+        let models = Models::new(dir.file().with_file_name("models"));
+        Desk::new(accounts(), models, Texts::new(["de"]), dir.file(), || {})
+    }
+
+    /// Complete for Sona, not for Vosk.
+    fn install(dir: &Dir, name: &str) {
+        let model = dir.file().with_file_name("models").join(name);
+        for file in ["am/final.mdl", "conf/model.conf"] {
+            let file = model.join(file);
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(file, "").unwrap();
+        }
+    }
+
+    #[tokio::test]
+    async fn a_speech_model_can_be_deleted_unless_vosk_uses_it() {
+        let (desk, dir) = desk("vosk-model", mock());
+        let name = "vosk-model-small-fr-0.22";
+        assert_eq!(desk.use_vosk_model(name).await, Err("model"));
+        assert_eq!(desk.use_vosk_model("../models").await, Err("model"));
+        install(&dir, name);
+        assert_eq!(desk.use_vosk_model(name).await, Ok(()));
+        let model = |view: View| view.models.into_iter().find(|m| m.name == name).unwrap();
+        let listed = model(desk.view().await);
+        assert!(listed.installed && listed.chosen);
+
+        desk.store(|settings| {
+            settings.speech = Speech::Vosk;
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(desk.delete_model(name), Err("in-use"));
+        assert!(model(desk.view().await).installed);
+
+        desk.store(|settings| {
+            settings.speech = Speech::Mock;
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(desk.delete_model(name), Ok(()));
+        let listed = model(desk.view().await);
+        assert!(!listed.installed && !listed.chosen);
+        assert_eq!(Settings::load(&dir.file()).unwrap().vosk_model, None);
+    }
+
+    #[tokio::test]
+    async fn without_a_speech_model_vosk_says_so() {
+        let (desk, _dir) = desk("no-vosk-model", Settings::default());
+        desk.reload().await;
+        assert_eq!(desk.view().await.problem, Some("model"));
     }
 
     /// The directory has to outlive the desk.

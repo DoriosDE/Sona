@@ -68,6 +68,7 @@ input[role=switch]:disabled { opacity: .5; cursor: default; }
 .rows .row + .row { border-top: 1px solid var(--line); }
 select { flex: none; max-width: 55%; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; }
 .after { margin: 0 0 18px; }
+.next { margin-top: 24px; }
 .note + .note { margin-top: 8px; }
 #keys { margin-left: auto; font-size: 14px; padding: 4px 10px; }
 #recordNote:not(:empty) { margin-top: 10px; }

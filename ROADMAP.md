@@ -127,7 +127,8 @@ Oberfläche und Bedienung: [UI-Konzept](docs/UI_CONCEPT.md).
 - [x] Seite „Allgemein“ mit Erscheinungsbild, Overlay-Position, Tönen und reduzierter Bewegung
 - [x] Automatischer Test von Diktat und Fenster (`test-diktat.ps1`)
 - [ ] Mikrofon- und Sprachauswahl
-- [ ] Vosk-Modellverwaltung: Sprachmodelle für weitere Sprachen zur Laufzeit herunterladen, für Android und Desktop. Umsetzung in Rust in `sona-vosk`. Bisher ist nur das deutsche Modell in der APK enthalten.
+- [x] Vosk-Modellverwaltung am Desktop: neun Sprachen zur Laufzeit herunterladen, wählen und löschen (`sona-vosk`)
+- [ ] Vosk-Modellverwaltung für Android, mit demselben Rust-Code. Das deutsche Modell bleibt in der APK.
 - [x] Konfigurierbare Hotkeys in der Oberfläche
 - [x] Autostart
 - [ ] [Ersteinrichtung](docs/UI_CONCEPT.md#ersteinrichtung) beim ersten Start. Setzt Mikrofonauswahl und Vosk-Modellverwaltung voraus.

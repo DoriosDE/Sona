@@ -1,7 +1,9 @@
 //! Vosk C API. Model is immutable and shared, each stream owns its recognizer.
 mod config;
+mod models;
 pub use config::{LoadError, ModelSpec};
 use libloading::Library;
+pub use models::{DownloadError, Model, Models, MODELS};
 use sona_core::{async_trait, Error, Result, Stream, Transcriber, SAMPLE_RATE};
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::ptr::NonNull;

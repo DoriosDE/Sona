@@ -2,6 +2,13 @@
 
 Die Einträge beschreiben den Entwicklungsverlauf. Die Zuordnung früherer Beobachtungen zu veröffentlichten Builds ist offen.
 
+## Unveröffentlicht
+
+- Desktop: Sprachmodelle für Vosk lassen sich im Fenster herunterladen, wählen und löschen. Zur Wahl stehen neun Sprachen, das Modell bestimmt die Diktiersprache.
+- Desktop: OpenAI und Anthropic erhalten die Anzeigesprache von Windows statt immer Deutsch.
+- Desktop und CLI: `SONA_VOSK_MODEL` entfällt. Die CLI braucht für Vosk jetzt `--model`.
+- Desktop: `vosk-dlls.ps1` legt die Vosk-DLLs neben das Programm, `SONA_VOSK_LIBRARY` ist dafür nicht mehr nötig.
+
 ## v0.4.2 – Desktop-App für Windows
 
 - Desktop: Neue App für Windows. Sona läuft im Tray, nimmt per Kürzel auf und fügt den Text in das aktive Feld ein. macOS und Linux werden noch nicht unterstützt. Ein Installationspaket gibt es noch nicht.

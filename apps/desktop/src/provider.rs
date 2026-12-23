@@ -9,11 +9,8 @@ use sona_core::{Corrector, Transcriber};
 use sona_mock::{MockStt, ScriptedCorrector};
 use sona_openai::{OpenAiClient, OpenAiCorrector, OpenAiStt};
 use sona_texts::Texts;
-use sona_vosk::{LoadError, ModelSpec, VoskStt};
+use sona_vosk::{LoadError, Model as VoskModel, ModelSpec, Models, VoskStt};
 use std::{sync::Arc, time::Duration};
-
-/// Language of the Vosk model.
-const VOSK_LANGUAGE: &str = "de";
 
 pub struct Correcting {
     pub corrector: Arc<dyn Corrector>,
@@ -27,22 +24,23 @@ pub struct Providers {
     pub correcting: Option<Result<Correcting, Code>>,
     /// Two-letter code of the spoken language.
     pub language: String,
-    speech: Option<Speech>,
+    /// Name of the Vosk model that listens.
+    vosk: Option<String>,
 }
 
 impl Providers {
-    /// The loaded Vosk model, if it is the one in use.
-    pub fn vosk(&self) -> Option<Arc<dyn Transcriber>> {
-        let local = self.speech == Some(Speech::Vosk);
-        self.transcriber.clone().ok().filter(|_| local)
+    /// The Vosk model with this name, if it is already in memory.
+    pub fn vosk(&self, name: Option<&str>) -> Option<Arc<dyn Transcriber>> {
+        let same = self.vosk.is_some() && self.vosk.as_deref() == name;
+        self.transcriber.clone().ok().filter(|_| same)
     }
 
     pub fn failed(code: Code) -> Self {
         Self {
             transcriber: Err(code),
             correcting: None,
-            language: VOSK_LANGUAGE.into(),
-            speech: None,
+            language: String::new(),
+            vosk: None,
         }
     }
 }
@@ -53,11 +51,12 @@ pub fn window_language() -> &'static str {
 }
 
 /// The cloud services get the system language, as on Android. Vosk only knows that of its model.
-fn dictation_language(speech: Speech, system: &str) -> String {
+fn dictation_language(speech: Speech, system: &str, model: Option<&VoskModel>) -> String {
     match speech {
         Speech::OpenAi => OpenAiStt::dictation_language(system),
         Speech::Anthropic => AnthropicStt::dictation_language(system).into(),
-        Speech::Vosk | Speech::Mock => VOSK_LANGUAGE.into(),
+        Speech::Vosk => model.map_or("", VoskModel::code).into(),
+        Speech::Mock => "de".into(),
     }
 }
 
@@ -65,14 +64,19 @@ fn dictation_language(speech: Speech, system: &str) -> String {
 pub async fn load(
     settings: &Settings,
     accounts: &Accounts,
+    models: &Models,
     loaded: Option<Arc<dyn Transcriber>>,
 ) -> Providers {
+    let model = settings.vosk_model.as_deref().and_then(VoskModel::find);
     let transcriber: Result<Arc<dyn Transcriber>, Code> = match settings.speech {
         Speech::Vosk => match loaded {
             Some(vosk) => Ok(vosk),
-            None => tauri::async_runtime::spawn_blocking(vosk)
-                .await
-                .unwrap_or(Err("failed")),
+            None => match model.map(|model| models.spec(model)) {
+                Some(Ok(spec)) => tauri::async_runtime::spawn_blocking(|| vosk(spec))
+                    .await
+                    .unwrap_or(Err("failed")),
+                _ => Err("model"),
+            },
         },
         Speech::OpenAi => match accounts.openai().await {
             Ok(client) => Ok(Arc::new(OpenAiStt::with_client(client))),
@@ -94,8 +98,11 @@ pub async fn load(
     Providers {
         transcriber,
         correcting,
-        language: dictation_language(settings.speech, system),
-        speech: Some(settings.speech),
+        language: dictation_language(settings.speech, system, model),
+        vosk: settings
+            .vosk_model
+            .clone()
+            .filter(|_| settings.speech == Speech::Vosk),
     }
 }
 
@@ -152,20 +159,14 @@ fn anthropic_corrector(
 }
 
 /// Blocks while Vosk reads its model.
-fn vosk() -> Result<Arc<dyn Transcriber>, Code> {
-    let model = std::env::var_os("SONA_VOSK_MODEL").ok_or_else(|| {
-        eprintln!("Set SONA_VOSK_MODEL to an unpacked Vosk model.");
-        "model"
+fn vosk(spec: ModelSpec) -> Result<Arc<dyn Transcriber>, Code> {
+    let vosk = VoskStt::load(spec).map_err(|e| {
+        eprintln!("{e}");
+        match e {
+            LoadError::LibraryPath | LoadError::Library(_) => "library",
+            _ => "model",
+        }
     })?;
-    let vosk = ModelSpec::new(model, VOSK_LANGUAGE)
-        .and_then(VoskStt::load)
-        .map_err(|e| {
-            eprintln!("{e}");
-            match e {
-                LoadError::LibraryPath | LoadError::Library(_) => "library",
-                _ => "model",
-            }
-        })?;
     Ok(Arc::new(vosk))
 }
 
@@ -182,10 +183,24 @@ mod tests {
             (Speech::Anthropic, "de-DE", "de"),
             (Speech::OpenAi, "", "en"),
             (Speech::Anthropic, "", "en"),
-            (Speech::Vosk, "fr-CA", "de"),
+            (Speech::Vosk, "fr-CA", "en"),
             (Speech::Mock, "fr-CA", "de"),
         ] {
-            assert_eq!(dictation_language(speech, system), language);
+            let model = VoskModel::find("vosk-model-small-en-us-0.15");
+            assert_eq!(dictation_language(speech, system, model), language);
         }
+    }
+
+    #[test]
+    fn only_the_same_model_is_reused() {
+        let providers = Providers {
+            transcriber: Ok(Arc::new(MockStt::default())),
+            vosk: Some("a".into()),
+            ..Providers::failed("loading")
+        };
+        assert!(providers.vosk(Some("a")).is_some());
+        assert!(providers.vosk(Some("b")).is_none());
+        assert!(providers.vosk(None).is_none());
+        assert!(Providers::failed("model").vosk(None).is_none());
     }
 }

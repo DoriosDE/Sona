@@ -10,7 +10,9 @@ sona-core.workspace = true
 async-trait.workspace = true
 serde_json.workspace = true
 libloading = "0.8"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
+ring = "0.17"
+tempfile = "3"
 thiserror.workspace = true
-
-[dev-dependencies]
 tokio.workspace = true
+zip = { version = "9.10.1", default-features = false, features = ["deflate-flate2-zlib-rs"] }

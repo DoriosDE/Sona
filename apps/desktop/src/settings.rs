@@ -92,6 +92,8 @@ pub struct General {
 #[serde(default)]
 pub struct Settings {
     pub speech: Speech,
+    /// Name of the speech model for Vosk. Stays chosen while another provider listens.
+    pub vosk_model: Option<String>,
     pub correct: bool,
     /// Stays chosen while the correction is off.
     pub corrector: Corrector,
@@ -113,6 +115,7 @@ impl Default for Settings {
         };
         Self {
             speech: Speech::default(),
+            vosk_model: None,
             correct: false,
             corrector: Corrector::default(),
             openai_model: None,

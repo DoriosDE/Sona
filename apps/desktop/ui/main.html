@@ -20,6 +20,7 @@
     <p class="lead" data-t="start.lead"></p>
     <div class="status" id="status" role="status"><i></i><div><b id="state"></b><small id="using"></small></div></div>
     <div class="notice" data-needs="start" hidden><span class="warn"></span><button class="button" data-t="start.to-accounts"></button></div>
+    <div class="notice" id="noModel" hidden><span class="warn" data-t="vosk.missing"></span><button class="button" data-t="vosk.to-models"></button></div>
     <div class="card">
       <h2><label for="try" data-t="start.try"></label></h2>
       <p><span data-t="start.try-hint"></span> <kbd id="hotkey"></kbd></p>
@@ -47,6 +48,10 @@
     <p class="note" id="mock" data-t="recognition.mock" hidden></p>
     <p class="note"><span data-where data-t="account.where-window"></span> <span data-t="recognition.note"></span></p>
     <p class="note privacy"></p>
+    <h2 class="next" data-t="vosk.title"></h2>
+    <p class="lead" data-t="vosk.lead"></p>
+    <div class="card options" id="voskModels" role="radiogroup" data-t-label="vosk.title"></div>
+    <p class="note" id="voskNote" role="status"></p>
   </section>
   <section id="correction" hidden>
     <h1 data-t="account.correction"></h1>

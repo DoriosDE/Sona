@@ -116,9 +116,57 @@ function renderSpeech() {
     const locked = ACCOUNTS[name] && view[name] !== 'in';
     option.radio.checked = view.speech === name;
     option.radio.disabled = locked;
-    option.detail.textContent = locked ? accountText(name) : t(ACCOUNTS[name] ? 'recognition.cloud' : 'recognition.vosk');
+    option.detail.textContent = locked ? accountText(name) : t(ACCOUNTS[name] ? 'recognition.cloud' : 'recognition.vosk-window');
   }
   $('mock').hidden = view.speech !== 'mock';
+}
+
+const languages = new Intl.DisplayNames([window.LANGUAGE], { type: 'language' });
+
+function voskDetail({ percent, installed, suggested, bytes }) {
+  if (percent !== null) return percent < 100 ? t('vosk.loading', { percent }) : t('vosk.unpacking');
+  if (installed) return t('vosk.installed');
+  return t(suggested ? 'vosk.size-suggested' : 'vosk.size', { size: Math.round(bytes / 2 ** 20) });
+}
+
+function renderVoskModels() {
+  const loading = view.models.some(({ percent }) => percent !== null);
+  for (const model of view.models) {
+    const option = voskModels[model.name] ??= addVoskModel(model);
+    const action = model.percent !== null ? 'cancel' : model.installed ? 'delete' : 'download';
+    option.radio.checked = model.chosen && model.installed;
+    option.radio.disabled = !model.installed;
+    option.detail.textContent = voskDetail(model);
+    option.more.hidden = false;
+    option.more.dataset.action = action;
+    option.more.textContent = t(action === 'download' ? 'vosk.download' : `dialog.${action}`);
+    option.more.setAttribute('aria-label', `${option.name.textContent}: ${option.more.textContent}`);
+    // Vosk needs the model it is using.
+    option.more.disabled = action === 'delete' ? model.chosen && view.speech === 'vosk' : action === 'download' && loading;
+  }
+  $('noModel').hidden = view.problem !== 'model';
+}
+
+function addVoskModel({ name, language }) {
+  const option = addOption('voskModels', 'voskModel', () => voskAction('use_vosk_model', name));
+  option.name.textContent = languages.of(language);
+  option.more.addEventListener('click', async () => {
+    const { action } = option.more.dataset;
+    if (action === 'cancel') return invoke('cancel_download');
+    if (action === 'delete' && !await ask(t('vosk.delete-ask', { name: option.name.textContent }), t('vosk.delete-text'), t('dialog.delete'))) return;
+    await voskAction(`${action}_model`, name);
+  });
+  return option;
+}
+
+async function voskAction(command, name) {
+  $('voskNote').textContent = '';
+  try {
+    await invoke(command, { name });
+  } catch (code) {
+    if (code !== 'cancelled') $('voskNote').textContent = known(`vosk.${code}`) ?? known(`settings.${code}`) ?? problemText(code);
+  }
+  await refresh();
 }
 
 /** What keeps the correction from being switched on. */
@@ -213,6 +261,7 @@ function render() {
   renderNotices();
   renderStart();
   renderSpeech();
+  renderVoskModels();
   renderCorrection();
   renderShortcut();
   renderGeneral();
@@ -418,6 +467,7 @@ for (const name of ['vosk', ...Object.keys(ACCOUNTS)]) {
   speeches[name] = addOption('speeches', 'speech', () => chooseSpeech(name));
   speeches[name].name.textContent = ACCOUNTS[name] ? t('account.title', ACCOUNTS[name]) : 'Vosk';
 }
+const voskModels = {};
 const correctors = {};
 for (const name of ['anthropic', 'openai']) correctors[name] = addOption('correctors', 'corrector', () => chooseCorrector(name));
 correctors.openai.more.textContent = t('model.change');
@@ -443,5 +493,6 @@ $('styleReset').addEventListener('click', resetStyle);
 $('styleDelete').addEventListener('click', deleteStyle);
 document.querySelector('.side').addEventListener('click', ({ target }) => target.dataset.page && go(target.dataset.page));
 for (const button of document.querySelectorAll('[data-needs] button')) button.addEventListener('click', () => go('accounts'));
+$('noModel').querySelector('button').addEventListener('click', () => go('speech'));
 $('discard').addEventListener('click', () => invoke('discard_last'));
 window.__TAURI__.event.listen('changed', refresh).then(refresh);

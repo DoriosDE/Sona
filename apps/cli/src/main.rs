@@ -15,8 +15,8 @@ use std::{
 use tokio::sync::mpsc;
 
 const HELP: &str = "sona-cli demo | mock [lang] | anthropic [lang] [--token-helper ABSOLUTE_PATH | --oauth-dir ABSOLUTE_DIR]
-sona-cli vosk [lang] [--model MODEL_DIR]
-Use an unpacked model (--model or SONA_VOSK_MODEL). Set SONA_VOSK_LIBRARY to an absolute library path or place the native library beside sona-cli.
+sona-cli vosk [lang] --model MODEL_DIR
+Use an unpacked model. Set SONA_VOSK_LIBRARY to an absolute library path or place the native library beside sona-cli.
 sona-cli (login | status | logout) --oauth-dir ABSOLUTE_DIR
 sona-cli auth-check (--token-helper ABSOLUTE_PATH | --oauth-dir ABSOLUTE_DIR)
 sona-cli correct [lang] --model (claude-haiku-4-5-20251001 | scripted) [--token-helper ABSOLUTE_PATH | --oauth-dir ABSOLUTE_DIR]
@@ -63,13 +63,10 @@ async fn run() -> Result<()> {
         }
         let model = match (source.as_deref(), path) {
             (Some("--model"), Some(dir)) => dir,
-            (None, None) => std::env::var_os("SONA_VOSK_MODEL")
-                .map(std::path::PathBuf::from)
-                .ok_or_else(|| {
-                    eprintln!("Specify --model MODEL_DIR or set SONA_VOSK_MODEL.");
-                    Error::Protocol
-                })?,
-            _ => return Err(Error::Protocol),
+            _ => {
+                eprintln!("Specify --model MODEL_DIR.");
+                return Err(Error::Protocol);
+            }
         };
         let vosk = sona_vosk::ModelSpec::new(model, &language)
             .and_then(sona_vosk::VoskStt::load)

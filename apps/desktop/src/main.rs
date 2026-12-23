@@ -22,6 +22,7 @@ use serde::Serialize;
 use settings::{Corrector, General, Model, Service, Speech, Theme};
 use sona_core::{Correction, Error, Outcome, Phase, Session, Snapshot, Transcriber, FRAME_SAMPLES};
 use sona_texts::Texts;
+use sona_vosk::Models;
 use std::path::PathBuf;
 use std::sync::{atomic::Ordering, Arc};
 use std::time::Duration;
@@ -304,6 +305,26 @@ async fn use_speech(desk: Shared<'_>, speech: Speech) -> Result<(), Code> {
 }
 
 #[tauri::command]
+async fn use_vosk_model(desk: Shared<'_>, name: String) -> Result<(), Code> {
+    desk.use_vosk_model(&name).await
+}
+
+#[tauri::command]
+async fn download_model(desk: Shared<'_>, name: String) -> Result<(), Code> {
+    desk.download_model(&name).await
+}
+
+#[tauri::command]
+fn cancel_download(desk: Shared<'_>) {
+    desk.cancel_download();
+}
+
+#[tauri::command]
+async fn delete_model(desk: Shared<'_>, name: String) -> Result<(), Code> {
+    desk.delete_model(&name)
+}
+
+#[tauri::command]
 async fn use_correction(desk: Shared<'_>, on: bool) -> Result<(), Code> {
     desk.use_correction(on).await
 }
@@ -549,6 +570,10 @@ fn main() {
             cancel_sign_in,
             sign_out,
             use_speech,
+            use_vosk_model,
+            download_model,
+            cancel_download,
+            delete_model,
             use_correction,
             use_corrector,
             models,
@@ -617,6 +642,8 @@ fn main() {
             let handle = app.handle().clone();
             let desk = Arc::new(Desk::new(
                 Accounts::new(&profiles),
+                // Too large for the roaming profile.
+                Models::new(app.path().app_local_data_dir()?.join("models")),
                 texts,
                 file,
                 move || {

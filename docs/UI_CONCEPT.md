@@ -171,13 +171,14 @@ Jedes Konto ist eine Karte mit Status, Funktionsliste und genau einer Taste. Die
 
 | Anbieter | Spracherkennung | Korrektur | Anmeldung | Hinweise |
 |---|---|---|---|---|
-| Vosk | Lokal, Standard | – | Keine | Modellstatus und Download |
+| Vosk | Lokal, Standard | – | Keine | Sprachmodell herunterladen, neun Sprachen |
 | OpenAI | Live-Erkennung, experimentell | Modell aus der Liste des Kontos | OAuth im Browser mit lokalem Rückruf auf `127.0.0.1` | Der Zugang ist für Apps nicht freigegeben und kann entfallen. „Kontingent erschöpft“ erscheint in Overlay und Diagnose |
 | Anthropic | Live-Erkennung, experimentell | Claude Haiku 4.5 | OAuth im Browser, der dort angezeigte Code wird in Sona eingefügt | Der Zugang zur Spracherkennung ist gesondert freigegeben und kann trotz Anmeldung fehlen |
 | Mock | Fester Testtext | – | Keine | Nur zum Ausprobieren |
 
 - Beide Funktionen sind unabhängig wählbar, z. B. Vosk mit OpenAI-Korrektur.
 - Anbieter und Modelle ohne gültige Anmeldung sind gesperrt und nennen den Grund. Vosk ist immer wählbar. Angemeldet wird nur unter „Konten“.
+- Die Sprachmodelle für Vosk stehen unter den Anbietern, das zur Systemsprache passende zuerst. Je Modell gibt es genau eine Taste: „Herunterladen“, „Abbrechen“ oder „Löschen“. Der Fortschritt steht in Prozent dabei. Wählbar sind nur geladene Modelle, das gerade genutzte lässt sich nicht löschen. Fehlt das Modell, zeigt die Startseite einen Hinweis mit „Modell wählen“.
 - Der OpenAI-Eintrag heißt wie das gewählte Modell. „Ändern“ öffnet die Modellliste. Eine Auswahl dort stellt die Korrektur auf OpenAI um, Abbrechen ändert nichts.
 - Ist eine benötigte Anmeldung weg, bleibt die Auswahl bestehen. Startseite, Spracherkennung und Korrektur zeigen einen Hinweis mit „Zu den Konten“, das Overlay nennt z. B. „OpenAI: Anmeldung abgelaufen“. Betrifft es nur die Korrektur, fügt Sona das Original ein.
 - Es gibt keinen automatischen Wechsel zu einem anderen oder kostenpflichtigen Anbieter.

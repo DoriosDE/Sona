@@ -3,7 +3,9 @@
 # Braucht einen entsperrten Desktop. Mit OpenAI oder Anthropic gehen Testsatz und Text über das angemeldete Konto.
 param(
     [ValidateSet('vosk', 'openai', 'anthropic')][string]$Speech = 'vosk',
-    [ValidateSet('', 'openai', 'anthropic')][string]$Corrector = ''
+    [ValidateSet('', 'openai', 'anthropic')][string]$Corrector = '',
+    # Lädt zusätzlich das französische Modell, wechselt dorthin und löscht es wieder.
+    [switch]$Models
 )
 $ErrorActionPreference = 'Stop'
 if (Get-Process sona-desktop -ErrorAction Ignore) { throw 'Sona läuft bereits. Bitte zuerst beenden.' }
@@ -99,12 +101,55 @@ function Start-Sona {
     if (-not $found) { throw 'Das Fenster von Sona war nach 30 Sekunden nicht erreichbar.' }
     $script:socket = [Net.WebSockets.ClientWebSocket]::new()
     [void]$socket.ConnectAsync($script:page.webSocketDebuggerUrl, [Threading.CancellationToken]::None).GetAwaiter().GetResult()
+    # Die Testeinstellungen nennen beim ersten Start kein Modell. Das geladene bleibt für den nächsten Lauf und für Sona selbst liegen.
+    [void](Wait-Until 30 { Invoke-Page "return typeof view !== 'undefined' && !!view && view.problem !== 'loading'" })
+    if ((Invoke-Page 'return view.problem') -eq 'model') { Select-Model }
     # Solange das Modell lädt, lehnt Sona Diktate ab.
     $loading = Get-Date
     if (-not (Wait-Until 60 { Invoke-Page "return typeof view !== 'undefined' && !!view && !view.problem" })) {
         throw "Sona war nach 60 Sekunden nicht bereit: $(Invoke-Page 'return view?.problem')"
     }
     'Sona bereit nach {0:n1} s' -f ((Get-Date) - $loading).TotalSeconds
+}
+# Wählt das deutsche Modell im Fenster und lädt es vorher herunter, falls es fehlt.
+function Select-Model {
+    $model = 'vosk-model-small-de-0.15'
+    Assert-Equal 'Hinweis auf das fehlende Modell' (Invoke-Page "return document.getElementById('noModel').hidden") $false
+    Invoke-Page "document.querySelector('#noModel button').click()"
+    if (Invoke-Page "return view.models.find((m) => m.name === '$model').installed") {
+        Invoke-Page "voskModels['$model'].radio.click()"
+    } else {
+        Invoke-Page "voskModels['$model'].more.click()"
+        if (-not (Wait-Until 300 { Invoke-Page "return view.models.find((m) => m.name === '$model').installed" })) { throw "Der Download ist fehlgeschlagen: $(Invoke-Page "return document.getElementById('voskNote').textContent")" }
+        'Bestanden: Modell heruntergeladen'
+    }
+    Wait-Page 'Modell gewählt' "view.models.find((m) => m.name === '$model').chosen && voskModels['$model'].radio.checked"
+    Assert-Equal 'Modell gespeichert' (Read-Settings).vosk_model $model
+    Assert-Equal 'Aktives Modell nicht löschbar' (Invoke-Page "return voskModels['$model'].more.disabled") $true
+}
+function Test-Models {
+    $german = 'vosk-model-small-de-0.15'
+    $french = 'vosk-model-small-fr-0.22'
+    $model = "view.models.find((m) => m.name === '$french')"
+    if (Invoke-Page "return $model.installed") { throw 'Das französische Modell ist schon geladen. Der Test würde es löschen.' }
+    Invoke-Page "await go('speech'); voskModels['$french'].more.click()"
+    Wait-Page 'Download läuft' "$model.percent > 0" 60
+    Invoke-Page "voskModels['$french'].more.click()"
+    Wait-Page 'Download abgebrochen' "$model.percent === null && !$model.installed && !document.getElementById('voskNote').textContent"
+    Assert-Equal 'Abbruch lässt nichts zurück' @(Get-ChildItem "$env:LOCALAPPDATA/de.sona.desktop/models" -Force | Where-Object Name -Like '.unfinished-*').Count 0
+    Invoke-Page "voskModels['$french'].more.click()"
+    Wait-Page 'Französisch geladen' "$model.installed" 300
+    Assert-Equal 'Deutsch bleibt gewählt' (Read-Settings).vosk_model $german
+    Invoke-Page "voskModels['$french'].radio.click()"
+    Wait-Page 'Französisch gewählt und bereit' "$model.chosen && !view.problem" 60
+    Assert-Equal 'Wechsel gespeichert' (Read-Settings).vosk_model $french
+    Invoke-Page "voskModels['$german'].radio.click()"
+    Wait-Page 'Zurück zu Deutsch' "!$model.chosen && !view.problem" 60
+    Invoke-Page "voskModels['$french'].more.click()"
+    Wait-Page 'Rückfrage vor dem Löschen des Modells' "document.getElementById('dialog').open"
+    Invoke-Page "document.getElementById('yes').click()"
+    Wait-Page 'Modell gelöscht' "!$model.installed"
+    Assert-Equal 'Modellordner gelöscht' (Test-Path "$env:LOCALAPPDATA/de.sona.desktop/models/$french") $false
 }
 function Connect-Overlay {
     $page = (Invoke-RestMethod "http://127.0.0.1:$port/json" -TimeoutSec 2) | Where-Object title -EQ 'Sona Overlay'
@@ -174,6 +219,7 @@ function Set-Hotkey([string]$Name, [byte[]]$Keys, [string]$Message, [string]$Sav
 $root = (Resolve-Path "$PSScriptRoot/../..").Path
 cargo build --locked --manifest-path "$PSScriptRoot/Cargo.toml"
 if ($LASTEXITCODE) { throw 'Der Build ist fehlgeschlagen.' }
+if (-not (Test-Path "$root/target/debug/libvosk.dll")) { & "$PSScriptRoot/vosk-dlls.ps1" }
 
 $base = Join-Path ([IO.Path]::GetTempPath()) "sona-diktat-$PID"
 $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0)
@@ -191,8 +237,6 @@ $environment = @{
     SONA_DEBUG_PORT            = "$port"
     # Eine eigene Datei: Bis auf das Kürzel gelten die Standardwerte, also Vosk ohne Korrektur.
     SONA_SETTINGS              = "$base.json"
-    SONA_VOSK_LIBRARY          = $env:SONA_VOSK_LIBRARY ?? 'C:\Sona\Vosk\libvosk.dll'
-    SONA_VOSK_MODEL            = $env:SONA_VOSK_MODEL ?? 'C:\Sona\Modelle\vosk-model-small-de-0.15'
     WEBVIEW2_USER_DATA_FOLDER  = "$base.webview"
 }
 '{"hotkey":"f24"}' | Set-Content "$base.json"
@@ -214,6 +258,8 @@ $request = 0
 $correcting = $false
 try {
     Start-Sona
+
+    if ($Models) { Test-Models }
 
     # Die Auswahl über das Fenster. Abmelden kommt hier nie vor: Die Konten sind die echten.
     if ($Speech -ne 'vosk') {
